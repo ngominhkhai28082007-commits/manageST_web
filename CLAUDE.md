@@ -1,7 +1,7 @@
 # CLAUDE.md — Quy định làm việc giữa AI và người dùng
 
 App: **quản lý thời gian sử dụng màn hình của trẻ em** (phụ huynh – trẻ).
-Ngôn ngữ trao đổi: tiếng Việt. Thư mục dự án: `D:\manageST_web`.
+Ngôn ngữ trao đổi: tiếng Việt. Thư mục dự án: `D:\Projects\manageST_web`.
 
 **Thứ tự ưu tiên khi các quy định mâu thuẫn:**
 Quy định 4 (minh bạch/pháp lý) > Quy định 3 (người dùng hiểu code) > Quy định 5 (git) > Quy định 2 (UI/UX) > Quy định 1.
