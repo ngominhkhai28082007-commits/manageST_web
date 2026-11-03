@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/*
+ * Bảng màu lấy từ bản thiết kế trên canvas (theme.css).
+ * Mỗi màu trong JSX là một class (bg-primary, text-muted...), không viết mã màu trực tiếp.
+ * - Màu "đậm" dùng cho chữ và nền nút; "soft" dùng cho nền nhạt; tên nhóm (cat-*) dùng cho biểu đồ.
+ */
+@theme {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-canvas: #f1f6fc;
+  --color-surface: #ffffff;
+  --color-line: #e1eaf4;
+  --color-grid: #e8eef5;
+  --color-axis: #c5d2e0;
+  --color-ink: #0e2433;
+  --color-muted: #44596a;
+  --color-faint: #5b7080;
+
+  --color-primary: #256abf;
+  --color-primary-hover: #1c5cab;
+  --color-primary-soft: #e6f0fc;
+
+  --color-accent: #0b6b47;
+  --color-accent-soft: #dcf5ea;
+  --color-warning: #7a4a00;
+  --color-warning-soft: #fff2cc;
+  --color-danger: #a52222;
+  --color-danger-soft: #fde4e4;
+  --color-danger-solid: #d03b3b;
+  --color-danger-solid-hover: #b53030;
+
+  --color-blue: #2a78d6;
+  --color-blue-soft: #e4effc;
+  --color-blue-ink: #184f95;
+  --color-orange: #eb6834;
+  --color-orange-soft: #ffeadf;
+  --color-orange-ink: #9a3412;
+  --color-aqua: #1baf7a;
+  --color-yellow: #eda100;
+  --color-yellow-soft: #fff2cc;
+  --color-yellow-ink: #7a4a00;
+  --color-pink: #e87ba4;
+  --color-pink-soft: #fce6ee;
+  --color-pink-ink: #a3224f;
+  --color-gray-soft: #ebf0f5;
+
+  /* Bốn nhóm ứng dụng trong biểu đồ. Thứ tự đã kiểm tra phân biệt được cả khi bị mù màu. */
+  --color-cat-game: #eb6834;
+  --color-cat-study: #2a78d6;
+  --color-cat-fun: #1baf7a;
+  --color-cat-other: #eda100;
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-dialog: 20px;
+
+  --shadow-float: 0 12px 32px rgb(14 36 51 / 0.16);
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+  }
+
+  body {
+    margin: 0;
+    min-width: 1280px;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* Người dùng bật "giảm chuyển động" thì bỏ hết hiệu ứng. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
