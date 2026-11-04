@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ClipboardEvent, KeyboardEvent } from 'react'
 import { cn } from '../../lib/cn.ts'
 
@@ -21,22 +21,38 @@ export function OtpInput({ value, onChange, length = 6, label, invalid = false, 
   const refs = useRef<(HTMLInputElement | null)[]>([])
   const focus = (i: number) => refs.current[Math.min(Math.max(i, 0), length - 1)]?.focus()
 
+  // Gõ rất nhanh (hoặc trình duyệt tự điền mã) có thể bắn nhiều phím trước khi React kịp vẽ lại; nếu mỗi phím cứ đọc `value`
+  // cũ thì các số trước bị mất. Nên giữ bản mới nhất ở đây và cập nhật ngay khi có phím.
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  }, [value])
+  const commit = (next: string) => {
+    latest.current = next
+    onChange(next)
+  }
+
   const onType = (i: number, raw: string) => {
-    const digit = raw.replace(/\D/g, '').slice(-1)
-    if (!digit) return
-    const chars = value.split('')
-    chars[Math.min(i, chars.length)] = digit
-    onChange(chars.join('').slice(0, length))
-    focus(i + 1)
+    const digits = raw.replace(/\D/g, '')
+    if (!digits) return
+    // Nhiều số vào một ô cùng lúc là trình duyệt tự điền mã SMS (autocomplete="one-time-code") hoặc dán bằng cách khác:
+    // chia cho các ô từ ô này trở đi. Một số thì là gõ phím bình thường: ghi đè ô này.
+    const chars = latest.current.split('')
+    const at = Math.min(i, chars.length)
+    const typed = digits.length > 1 ? digits : digits.slice(-1)
+    chars.splice(at, digits.length > 1 ? typed.length : 1, ...typed)
+    commit(chars.join('').slice(0, length))
+    focus(at + typed.length)
   }
 
   const onKeyDown = (i: number, e: KeyboardEvent) => {
     if (e.key === 'Backspace') {
       e.preventDefault()
-      if (value[i] !== undefined) {
-        onChange(value.slice(0, i) + value.slice(i + 1))
+      const current = latest.current
+      if (current[i] !== undefined) {
+        commit(current.slice(0, i) + current.slice(i + 1))
       } else {
-        onChange(value.slice(0, Math.max(i - 1, 0)) + value.slice(i))
+        commit(current.slice(0, Math.max(i - 1, 0)) + current.slice(i))
         focus(i - 1)
       }
     } else if (e.key === 'ArrowLeft') {
@@ -52,7 +68,7 @@ export function OtpInput({ value, onChange, length = 6, label, invalid = false, 
     const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length)
     if (!digits) return
     e.preventDefault()
-    onChange(digits)
+    commit(digits)
     focus(digits.length >= length ? length - 1 : digits.length)
   }
 
