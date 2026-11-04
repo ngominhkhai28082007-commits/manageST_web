@@ -1,0 +1,44 @@
+import { formatShortHours } from '../../lib/time.ts'
+
+// Biểu đồ cột vẽ bằng SVG trong một khung cố định 482 x 270; trình duyệt tự co giãn theo chiều rộng thẻ.
+export const CHART = { width: 482, height: 270, left: 36, right: 476, top: 14, base: 224 } as const
+
+export type Scale = {
+  /** Số phút ở vạch cao nhất của trục. */
+  max: number
+  /** Số phút tại mỗi vạch kẻ ngang (0, 60, 120...). */
+  ticks: number[]
+  /** Đổi số phút thành toạ độ y (0 phút nằm sát đáy). */
+  y: (minutes: number) => number
+}
+
+/** Trục tung theo giờ, một trục duy nhất cho cả cột và đường quota. Vạch cách nhau 1 giờ, hoặc 2 giờ nếu cột cao quá 6 giờ. */
+export function makeScale(peakMinutes: number): Scale {
+  const step = peakMinutes > 360 ? 120 : 60
+  const max = Math.max(step, Math.ceil(peakMinutes / step) * step)
+  const ticks = Array.from({ length: max / step + 1 }, (_, i) => i * step)
+  const span = CHART.base - CHART.top
+  return { max, ticks, y: (minutes) => CHART.base - (Math.min(Math.max(minutes, 0), max) / max) * span }
+}
+
+/** Chia chiều ngang thành `count` ô bằng nhau; `centerOf(i)` là tâm của ô thứ i. */
+export function slotsOf(count: number) {
+  const slot = (CHART.right - CHART.left) / Math.max(count, 1)
+  return { slot, centerOf: (i: number) => CHART.left + slot * (i + 0.5) }
+}
+
+/** Đường viền của một cột có hai góc trên bo tròn. Cột thấp hơn 4px thì bo vừa đủ để không méo. */
+export function columnPath(x: number, width: number, top: number, bottom: number, round = true): string {
+  const height = bottom - top
+  if (height <= 0) return ''
+  const r = round ? Math.min(4, height, width / 2) : 0
+  const right = x + width
+  return `M${x} ${bottom}V${top + r}Q${x} ${top} ${x + r} ${top}H${right - r}Q${right} ${top} ${right} ${top + r}V${bottom}Z`
+}
+
+/** Dòng nhỏ trong chú giải khi di chuột: "Quota 4g00 · 56%". Dùng quá quota thì nói thẳng là vượt. */
+export function quotaNote(minutes: number, quota: number): string {
+  if (quota <= 0) return 'Chưa đặt quota'
+  const text = `Quota ${formatShortHours(quota)}`
+  return minutes > quota ? `${text} · vượt quota` : `${text} · ${Math.round((minutes / quota) * 100)}%`
+}

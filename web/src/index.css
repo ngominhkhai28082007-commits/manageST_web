@@ -58,6 +58,59 @@
   --shadow-float: 0 12px 32px rgb(14 36 51 / 0.16);
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Cột của các ngày đã qua trong biểu đồ tuần (cột "hôm nay" dùng màu blue đậm hơn). */
+  --color-blue-light: #6da7ec;
+
+  /*
+   * Chuyển động ngắn, ease-out. Biểu đồ "mọc" bằng clip-path (không đổi kích thước thật nên không gây reflow).
+   * --animate-* trong @theme tự sinh class animate-rise, animate-dlg-in...
+   */
+  --animate-rise: rise 480ms var(--ease-out-strong) both;
+  --animate-rise-x: rise-x 520ms var(--ease-out-strong) both;
+  --animate-fade-in: fade-in 300ms ease-out both;
+  --animate-arc: arc-grow 640ms var(--ease-out-strong) both;
+  --animate-dlg-in: dlg-in 200ms var(--ease-out-strong) both;
+  --animate-menu-in: menu-in 150ms var(--ease-out-strong) both;
+
+  @keyframes rise {
+    from {
+      clip-path: inset(100% 0 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  @keyframes rise-x {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes arc-grow {
+    from {
+      stroke-dasharray: 0 400;
+    }
+  }
+  @keyframes dlg-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
 }
 
 @layer base {
