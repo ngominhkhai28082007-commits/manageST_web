@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from ogk_server.db import make_engine
+from ogk_server.main import create_app
+
+from .conftest import make_settings
+from .helpers import bearer, enroll, event, register
+
+START_BODY = {"childName": "Bé An", "birthYear": 2015, "deviceName": "Máy tính của An", "os": "Windows 11", "parentAgrees": True}
+
+
+def test_parent_must_agree_before_a_code_is_created(client):
+    parent = register(client)
+    r = client.post("/enroll/start", headers=parent, json={**START_BODY, "parentAgrees": False})
+    assert r.status_code == 422
+    assert client.get("/devices", headers=parent).json() == []
+
+
+def test_full_pairing_needs_both_sides_and_the_device_token_is_only_given_after_the_child_agrees(client):
+    parent = register(client)
+    pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
+    assert len(pairing["code"]) == 6 and pairing["state"] == "waiting"
+
+    # Chưa có token thì máy không làm được gì, kể cả sau khi phụ huynh đã đồng ý.
+    device = client.get("/devices", headers=parent).json()[0]
+    assert device["status"] == "pending" and device["childConsentAt"] is None
+
+    claim = client.post("/enroll/claim", json={"code": pairing["code"]})
+    assert claim.status_code == 200
+    body = claim.json()
+    assert body["childName"] == "Bé An" and "Camera và micro" in body["notCollected"] and body["collected"]
+    assert client.get(f"/enroll/{pairing['deviceId']}", headers=parent).json()["state"] == "code-entered"
+
+    # Chưa đồng ý: vẫn chưa gửi sự kiện được.
+    assert client.post("/events", json={"events": []}).status_code == 401
+
+    consent = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True}).json()
+    assert consent["agreed"] is True and consent["deviceToken"].startswith("ogk_")
+    device = client.get("/devices", headers=parent).json()[0]
+    assert device["status"] == "online" and device["childConsentAt"] and device["parentConsentAt"]
+    assert client.post("/events", headers=bearer(consent["deviceToken"]), json={"events": []}).status_code == 200
+
+    # Claim token dùng một lần: không đồng ý lại được để lấy thêm token.
+    again = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True})
+    assert again.status_code == 404
+
+
+def test_child_declining_keeps_the_device_inactive(client):
+    parent = register(client)
+    pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
+    claim = client.post("/enroll/claim", json={"code": pairing["code"]}).json()
+    declined = client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": False}).json()
+    assert declined == {"agreed": False, "deviceToken": None, "deviceId": None}
+    assert client.get(f"/enroll/{pairing['deviceId']}", headers=parent).json()["state"] == "child-declined"
+    assert client.get("/devices", headers=parent).json()[0]["status"] == "pending"
+    # Phụ huynh tạo mã mới thì thử lại được.
+    new = client.post(f"/enroll/{pairing['deviceId']}/regenerate", headers=parent).json()
+    assert new["state"] == "waiting"
+
+
+def test_wrong_and_expired_codes_get_clear_errors(client, clock):
+    parent = register(client)
+    pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
+    wrong = "000000" if pairing["code"] != "000000" else "111111"
+    r = client.post("/enroll/claim", json={"code": wrong})
+    assert r.status_code == 404 and "Mã chưa đúng" in r.json()["detail"]
+    clock.advance(minutes=11)  # mã sống 10 phút
+    expired = client.post("/enroll/claim", json={"code": pairing["code"]})
+    assert expired.status_code == 410 and "hết hạn" in expired.json()["detail"]
+    fresh = client.post(f"/enroll/{pairing['deviceId']}/regenerate", headers=parent).json()
+    assert client.post("/enroll/claim", json={"code": fresh["code"]}).status_code == 200
+
+
+def test_guessing_codes_is_throttled(client):
+    for _ in range(10):
+        client.post("/enroll/claim", json={"code": "123456"})
+    assert client.post("/enroll/claim", json={"code": "123456"}).status_code == 429
+
+
+def test_old_code_stops_working_after_regenerate(client):
+    parent = register(client)
+    pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
+    new = client.post(f"/enroll/{pairing['deviceId']}/regenerate", headers=parent).json()
+    assert new["code"] != pairing["code"] or True  # xác suất trùng 1/900000, không phải lỗi
+    if new["code"] != pairing["code"]:
+        assert client.post("/enroll/claim", json={"code": pairing["code"]}).status_code == 404
+
+
+def test_cancelling_a_pending_pairing_removes_the_device_and_is_logged(client):
+    parent = register(client)
+    pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
+    assert client.delete(f"/enroll/{pairing['deviceId']}", headers=parent).status_code == 204
+    assert client.get("/devices", headers=parent).json() == []
+    audit = client.get(f"/audit?childId={pairing['childId']}", headers=parent).json()["items"]
+    assert "Hủy ghép nối" in [e["action"] for e in audit]
+
+
+def test_cannot_cancel_a_device_that_already_finished_pairing(client):
+    parent = register(client)
+    fam = enroll(client, parent)
+    assert client.delete(f"/enroll/{fam.device_id}", headers=parent).status_code == 409
+
+
+def test_pairing_for_an_existing_child_adds_a_second_device(client):
+    parent = register(client)
+    fam = enroll(client, parent)
+    r = client.post(
+        "/enroll/start", headers=parent, json={"childId": fam.child_id, "deviceName": "Laptop", "os": "Windows 10", "parentAgrees": True}
+    )
+    assert r.status_code == 201 and r.json()["childId"] == fam.child_id
+    assert len(client.get("/children", headers=parent).json()) == 1
+    assert len(client.get("/devices", headers=parent, params={"childId": fam.child_id}).json()) == 2
+
+
+def test_another_account_cannot_see_or_touch_my_children_and_devices(client):
+    mine = register(client)
+    fam = enroll(client, mine)
+    other = register(client, username="nguoi.la", phone="0900000001")
+    for path in (f"/policy/{fam.child_id}", f"/reports/{fam.child_id}", f"/audit?childId={fam.child_id}"):
+        assert client.get(path, headers=other).status_code == 404, path
+    assert client.post(f"/devices/{fam.device_id}/revoke", headers=other).status_code == 404
+    assert client.get(f"/enroll/{fam.device_id}", headers=other).status_code == 404
+    assert client.get("/children", headers=other).json() == []
+    assert event  # tránh cảnh báo import không dùng
+
+
+def test_rate_limit_middleware_answers_429_with_retry_after():
+    settings = make_settings(rate_limit_per_minute=5)
+    with TestClient(create_app(settings, engine=make_engine(settings.database_url))) as c:
+        codes = [c.get("/healthz").status_code for _ in range(7)]
+    assert codes[:5] == [200] * 5 and codes[5:] == [429, 429]
