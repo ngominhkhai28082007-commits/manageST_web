@@ -83,13 +83,16 @@ export function usageByDay(s: AppState, childId: string, days: 7 | 30): DayUsage
 
 export type TopApp = { appId: string; name: string; minutes: number; share: number }
 
-function daysOfRange(s: AppState, childId: string, range: 'today' | '7d'): UsageDay[] {
-  const dates = new Set(dateRange(s, range === 'today' ? 1 : 7))
+export type UsageRange = 'today' | '7d' | '30d'
+const RANGE_DAYS: Record<UsageRange, number> = { today: 1, '7d': 7, '30d': 30 }
+
+function daysOfRange(s: AppState, childId: string, range: UsageRange): UsageDay[] {
+  const dates = new Set(dateRange(s, RANGE_DAYS[range]))
   return (s.usage[childId] ?? []).filter((u) => dates.has(u.date))
 }
 
 /** Ứng dụng dùng nhiều nhất. `share` là tỉ lệ trên tổng thời gian dùng trong khoảng đó (0 đến 1). */
-export function topApps(s: AppState, childId: string, range: 'today' | '7d', limit: number): TopApp[] {
+export function topApps(s: AppState, childId: string, range: UsageRange, limit: number): TopApp[] {
   const totals = new Map<string, number>()
   for (const day of daysOfRange(s, childId, range)) {
     for (const [appId, minutes] of Object.entries(day.byApp)) {
@@ -107,7 +110,7 @@ export function topApps(s: AppState, childId: string, range: 'today' | '7d', lim
 
 export type TopDomain = { domain: string; minutes: number }
 
-export function topDomains(s: AppState, childId: string, range: 'today' | '7d', limit: number): TopDomain[] {
+export function topDomains(s: AppState, childId: string, range: UsageRange, limit: number): TopDomain[] {
   const totals = new Map<string, number>()
   for (const day of daysOfRange(s, childId, range)) {
     for (const [domain, minutes] of Object.entries(day.byDomain)) {
@@ -207,6 +210,13 @@ export type ChildDashboard = {
   remaining: number
   topApps: TopApp[]
   topDomains: TopDomain[]
+  /** Cùng hai danh sách trên nhưng tính trong 7 ngày gần nhất (tab "7 ngày" của trẻ, màn Báo cáo của phụ huynh). */
+  topApps7d: TopApp[]
+  topDomains7d: TopDomain[]
+  /** 30 ngày: màn Báo cáo của phụ huynh có tab 30 ngày, nên Màn hình minh bạch của trẻ cũng phải có đúng chừng đó (Quy định 4). */
+  last30: DayUsage[]
+  topApps30d: TopApp[]
+  topDomains30d: TopDomain[]
   last7: DayUsage[]
   requests: ChildRequest[]
   parentViews: AuditEntry[]
@@ -231,9 +241,96 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
     remaining: remainingToday(s, childId),
     topApps: topApps(s, childId, 'today', 4),
     topDomains: topDomains(s, childId, 'today', 4),
+    topApps7d: topApps(s, childId, '7d', 5),
+    topDomains7d: topDomains(s, childId, '7d', 5),
+    last30: usageByDay(s, childId, 30),
+    topApps30d: topApps(s, childId, '30d', 5),
+    topDomains30d: topDomains(s, childId, '30d', 5),
     last7: usageByDay(s, childId, 7),
     requests: s.requests.filter((r) => r.childId === childId && r.kind !== 'revoke'),
     parentViews: parentViewsOfChild(s, childId),
     lastSyncLabel: device?.lastSeen ? formatClock(device.lastSeen) : '',
   }
+}
+
+// ---- Khóa máy, nhắc giờ, chặn tên miền, so sánh kỳ báo cáo ---------------------------------
+
+/** Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn tên miền có trong danh sách; "chỉ cho phép" chặn mọi tên miền khác. */
+export function isDomainBlocked(s: AppState, childId: string, domain: string): boolean {
+  const policy = s.policies[childId]
+  if (!policy) return false
+  const d = domain.trim().toLowerCase()
+  return policy.domainMode === 'blocklist' ? policy.domains.includes(d) : !policy.domains.includes(d)
+}
+
+export type LockInfo = {
+  /** quota: dùng hết giờ hôm nay. schedule: đang trong khung giờ khóa máy (giờ ngủ). */
+  reason: 'quota' | 'schedule'
+  /** Lúc máy dùng lại được. */
+  unlockAt: string
+}
+
+const MINUTES_PER_HOUR = 60
+const LOOKAHEAD_MINUTES = 48 * MINUTES_PER_HOUR
+
+/**
+ * Tìm phút đầu tiên (kể từ `fromIso`) mà máy dùng lại được: ngoài mọi khung khóa máy, và ngày đó còn quota.
+ * Quota chỉ được cấp lại khi sang ngày mới, nên nếu hôm nay đã hết quota thì chỉ xét từ nửa đêm trở đi.
+ */
+function findUnlock(s: AppState, childId: string, fromIso: string, quotaGoneToday: boolean): string | null {
+  const policy = s.policies[childId]
+  if (!policy) return null
+  const startDate = dateOf(fromIso)
+  const locks = policy.schedules.filter((sch) => sch.kind === 'lock')
+  for (let m = 1; m <= LOOKAHEAD_MINUTES; m += 1) {
+    const t = addMinutes(fromIso, m)
+    const sameDay = dateOf(t) === startDate
+    const quotaLocked = sameDay ? quotaGoneToday : policy.dailyQuota[dayKeyOf(t)] <= 0
+    if (!quotaLocked && !locks.some((sch) => isScheduleActive(sch, t))) return t
+  }
+  return null
+}
+
+/** Máy đang bị khóa không (hết quota hoặc tới giờ khóa), và khi nào dùng lại được. null nghĩa là đang dùng được. */
+export function lockInfo(s: AppState, childId: string): LockInfo | null {
+  const policy = s.policies[childId]
+  if (!policy) return null
+  const quotaGone = remainingToday(s, childId) === 0
+  const scheduleLocked = policy.schedules.some((sch) => sch.kind === 'lock' && isScheduleActive(sch, s.now))
+  if (!quotaGone && !scheduleLocked) return null
+  const unlockAt = findUnlock(s, childId, s.now, quotaGone)
+  return unlockAt ? { reason: scheduleLocked && !quotaGone ? 'schedule' : 'quota', unlockAt } : null
+}
+
+export type Reminder =
+  | { kind: 'lock'; minutes: number; name: string; at: string; unlockAt: string | null }
+  | { kind: 'quota'; minutes: number }
+
+/** Lời nhắc sắp tới giờ khóa hoặc sắp hết quota, theo số phút "Nhắc trẻ trước" của phụ huynh. null nếu chưa cần nhắc hoặc đã tắt nhắc. */
+export function activeReminder(s: AppState, childId: string): Reminder | null {
+  const policy = s.policies[childId]
+  if (!policy || policy.reminderMinutes <= 0 || lockInfo(s, childId)) return null
+
+  const lock = nextLock(s, childId)
+  if (lock) {
+    const minutes = minutesOfDay(lock.at) - minuteOfDay(s.now)
+    if (minutes > 0 && minutes <= policy.reminderMinutes) {
+      const lockStart = `${dateOf(s.now)}T${lock.at}:00`
+      return { kind: 'lock', minutes, name: lock.name, at: lock.at, unlockAt: findUnlock(s, childId, lockStart, false) }
+    }
+  }
+  const remaining = remainingToday(s, childId)
+  return remaining > 0 && remaining <= policy.reminderMinutes ? { kind: 'quota', minutes: remaining } : null
+}
+
+function minutesInDates(s: AppState, childId: string, dates: Set<string>): number {
+  return sum((s.usage[childId] ?? []).filter((u) => dates.has(u.date)).flatMap((u) => Object.values(u.byApp)))
+}
+
+/** Tổng số phút dùng trong `days` ngày gần nhất và trong `days` ngày liền trước đó, để so sánh ("ít hơn tuần trước 12 phút"). */
+export function periodComparison(s: AppState, childId: string, days: 7 | 30): { total: number; previous: number } {
+  const today = dateOf(s.now)
+  const current = new Set(Array.from({ length: days }, (_, i) => shiftDays(today, -i)))
+  const before = new Set(Array.from({ length: days }, (_, i) => shiftDays(today, -days - i)))
+  return { total: minutesInDates(s, childId, current), previous: minutesInDates(s, childId, before) }
 }

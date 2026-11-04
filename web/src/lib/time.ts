@@ -6,6 +6,17 @@ export type DayKey = 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'CN'
 /** Thứ tự một tuần theo cách nói của người Việt: bắt đầu từ Thứ Hai. */
 export const DAY_KEYS: readonly DayKey[] = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
+/** Tên đầy đủ của từng thứ, dùng ở tiêu đề ("Hôm nay · Thứ Năm"). */
+export const DAY_NAMES: Record<DayKey, string> = {
+  T2: 'Thứ Hai',
+  T3: 'Thứ Ba',
+  T4: 'Thứ Tư',
+  T5: 'Thứ Năm',
+  T6: 'Thứ Sáu',
+  T7: 'Thứ Bảy',
+  CN: 'Chủ nhật',
+}
+
 // Date.getDay() trả 0 = Chủ nhật ... 6 = Thứ Bảy
 const DAY_BY_JS_INDEX: readonly DayKey[] = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 
@@ -53,6 +64,11 @@ export function addMinutes(iso: string, min: number): string {
   const d = parse(iso)
   d.setMinutes(d.getMinutes() + min)
   return toIso(d)
+}
+
+/** Số phút từ mốc `from` tới mốc `to` (âm nếu `to` đứng trước). */
+export function diffMinutes(from: string, to: string): number {
+  return Math.round((parse(to).getTime() - parse(from).getTime()) / 60_000)
 }
 
 /** Số phút đã trôi qua kể từ 00:00 của ngày trong chuỗi ISO. */

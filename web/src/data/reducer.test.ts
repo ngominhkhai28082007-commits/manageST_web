@@ -153,6 +153,45 @@ describe('thu hồi đồng thuận và gỡ app', () => {
   })
 })
 
+describe('phụ huynh thu hồi hoặc gỡ thiết bị', () => {
+  it('thu hồi: máy ngừng ghi ngay, yêu cầu đang chờ bị hủy, ghi nhật ký cho trẻ thấy', () => {
+    const r = reducer(createSeed(), { type: 'revokeDevice', deviceId: 'device-an-pc' })
+    expect(r.devices.find((d) => d.id === 'device-an-pc')?.status).toBe('revoked')
+    expect(r.requests.filter((x) => x.deviceId === 'device-an-pc' && x.status === 'pending')).toEqual([])
+    expect(r.commands.at(-1)).toMatchObject({ kind: 'revoke', state: 'applied' })
+    expect(r.audit.at(-1)).toMatchObject({ actor: 'parent', action: 'Thu hồi đồng thuận' })
+    // máy đã thu hồi thì mọi thao tác sau đó bị bỏ qua
+    expect(reducer(r, { type: 'revokeDevice', deviceId: 'device-an-pc' })).toBe(r)
+    expect(reducer(r, { type: 'demoAddUsage', deviceId: 'device-an-pc', minutes: 15 })).toBe(r)
+  })
+
+  it('gỡ thiết bị: biến khỏi danh sách, hủy lệnh đang đi, dọn mã ghép nối của máy đó', () => {
+    const s = createSeed()
+    const r = reducer(s, { type: 'unlinkDevice', deviceId: 'device-minh-pc' })
+    expect(r.devices.some((d) => d.id === 'device-minh-pc')).toBe(false)
+    expect(r.pairing).toBeUndefined()
+    expect(r.audit.at(-1)).toMatchObject({ actor: 'parent', action: 'Gỡ thiết bị' })
+    expect(reducer(r, { type: 'unlinkDevice', deviceId: 'device-minh-pc' })).toBe(r)
+  })
+})
+
+describe('sửa thông tin trẻ', () => {
+  it('đổi tên và năm sinh, ghi nhật ký để trẻ thấy', () => {
+    const r = reducer(createSeed(), { type: 'updateChild', childId: 'child-an', name: '  An Nhiên ', birthYear: 2014 })
+    expect(r.children.find((c) => c.id === 'child-an')).toEqual({ id: 'child-an', name: 'An Nhiên', birthYear: 2014 })
+    expect(r.audit.at(-1)).toMatchObject({ actor: 'parent', childId: 'child-an', action: 'Sửa thông tin trẻ' })
+  })
+
+  it('tên trống, năm sinh sai, trẻ không tồn tại hoặc không đổi gì thì không làm gì', () => {
+    const s = createSeed()
+    expect(reducer(s, { type: 'updateChild', childId: 'child-an', name: '   ', birthYear: 2015 })).toBe(s)
+    expect(reducer(s, { type: 'updateChild', childId: 'child-an', name: 'Bé An', birthYear: 1990 })).toBe(s)
+    expect(reducer(s, { type: 'updateChild', childId: 'child-an', name: 'Bé An', birthYear: 2099 })).toBe(s)
+    expect(reducer(s, { type: 'updateChild', childId: 'nope', name: 'X', birthYear: 2015 })).toBe(s)
+    expect(reducer(s, { type: 'updateChild', childId: 'child-an', name: 'Bé An', birthYear: 2015 })).toBe(s)
+  })
+})
+
 describe('xóa toàn bộ dữ liệu', () => {
   it('xóa số liệu và yêu cầu, giữ chính sách và nhật ký, ghi nhật ký', () => {
     const seed = createSeed()

@@ -14,6 +14,9 @@ export type Action =
   | { type: 'rejectRequest'; requestId: string; message?: string }
   | { type: 'sendRevokeRequest'; deviceId: string; note?: string }
   | { type: 'confirmRevoke'; requestId: string }
+  // phụ huynh chủ động thu hồi đồng thuận hoặc gỡ một thiết bị (không cần trẻ gửi yêu cầu)
+  | { type: 'revokeDevice'; deviceId: string }
+  | { type: 'unlinkDevice'; deviceId: string }
   // máy của trẻ
   | { type: 'uninstallApp'; deviceId: string }
   // chính sách
@@ -27,6 +30,7 @@ export type Action =
   | { type: 'setDeviceOnline'; deviceId: string; online: boolean }
   | { type: 'deleteChildData'; childId: string }
   | { type: 'removeDevice'; deviceId: string }
+  | { type: 'updateChild'; childId: string; name: string; birthYear: number }
   | { type: 'logView'; childId: string; what: 'Báo cáo' | 'Nhật ký truy cập'; range?: 7 | 30 }
   // ghép nối thiết bị
   | {

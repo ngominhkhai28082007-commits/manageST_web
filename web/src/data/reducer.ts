@@ -257,6 +257,49 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
       )
     }
 
+    // Phụ huynh tự thu hồi đồng thuận: giống xác nhận yêu cầu của trẻ, máy ngừng ghi ngay.
+    case 'revokeDevice': {
+      const dev = device(a.deviceId)
+      if (!dev || !isDeviceActive(dev)) return s
+      const command = newCommand({ deviceId: dev.id, kind: 'revoke' })
+      return withAudit(
+        {
+          ...s,
+          devices: patchDevice(dev.id, { status: 'revoked', lastSeen: s.now }),
+          commands: [
+            ...s.commands.map((c): Command =>
+              c.deviceId === dev.id && (c.state === 'sent' || c.state === 'received') ? { ...c, state: 'cancelled' } : c,
+            ),
+            { ...command, state: 'applied', appliedAt: s.now },
+          ],
+          requests: s.requests.map((r) =>
+            r.deviceId === dev.id && r.status === 'pending' ? { ...r, status: 'cancelled', decidedAt: s.now } : r,
+          ),
+        },
+        { actor: 'parent', childId: dev.childId, action: 'Thu hồi đồng thuận', detail: dev.name },
+      )
+    }
+
+    // Gỡ hẳn một thiết bị khỏi tài khoản: máy ngừng ghi và biến mất khỏi danh sách. Dữ liệu đã ghi vẫn thuộc về trẻ cho tới khi xóa.
+    case 'unlinkDevice': {
+      const dev = device(a.deviceId)
+      if (!dev) return s
+      return withAudit(
+        {
+          ...s,
+          devices: s.devices.filter((d) => d.id !== dev.id),
+          requests: s.requests.map((r) =>
+            r.deviceId === dev.id && r.status === 'pending' ? { ...r, status: 'cancelled', decidedAt: s.now } : r,
+          ),
+          commands: s.commands.map((c) =>
+            c.deviceId === dev.id && (c.state === 'sent' || c.state === 'received') ? { ...c, state: 'cancelled' } : c,
+          ),
+          pairing: s.pairing?.deviceId === dev.id ? undefined : s.pairing,
+        },
+        { actor: 'parent', childId: dev.childId, action: 'Gỡ thiết bị', detail: dev.name },
+      )
+    }
+
     // ===== Máy của trẻ =====
     case 'uninstallApp': {
       const dev = device(a.deviceId)
@@ -401,6 +444,18 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
           pairing: s.pairing?.deviceId === dev.id ? undefined : s.pairing,
         },
         { actor: 'parent', childId: dev.childId, action: 'Xóa thiết bị khỏi danh sách', detail: dev.name },
+      )
+    }
+
+    case 'updateChild': {
+      const child = s.children.find((c) => c.id === a.childId)
+      const name = a.name.trim()
+      const thisYear = Number(dateOf(s.now).slice(0, 4))
+      if (!child || !name || !Number.isInteger(a.birthYear) || a.birthYear < MIN_BIRTH_YEAR || a.birthYear > thisYear) return s
+      if (child.name === name && child.birthYear === a.birthYear) return s
+      return withAudit(
+        { ...s, children: s.children.map((c) => (c.id === child.id ? { ...c, name, birthYear: a.birthYear } : c)) },
+        { actor: 'parent', childId: child.id, action: 'Sửa thông tin trẻ', detail: `${child.name} → ${name} · sinh năm ${a.birthYear}` },
       )
     }
 
