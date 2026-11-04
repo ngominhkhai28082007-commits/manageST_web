@@ -40,10 +40,16 @@
   --color-yellow: #eda100;
   --color-yellow-soft: #fff2cc;
   --color-yellow-ink: #7a4a00;
+  --color-yellow-bright: #ffd772;
   --color-pink: #e87ba4;
   --color-pink-soft: #fce6ee;
   --color-pink-ink: #a3224f;
   --color-gray-soft: #ebf0f5;
+
+  /* Nền màn hình Windows giả của trẻ. */
+  --color-desk: #d4e7f8;
+  /* Nền các màn tài khoản (đăng nhập, đăng ký). */
+  --color-auth: #eaf3fc;
 
   /* Bốn nhóm ứng dụng trong biểu đồ. Thứ tự đã kiểm tra phân biệt được cả khi bị mù màu. */
   --color-cat-game: #eb6834;
@@ -72,6 +78,20 @@
   --animate-arc: arc-grow 640ms var(--ease-out-strong) both;
   --animate-dlg-in: dlg-in 200ms var(--ease-out-strong) both;
   --animate-menu-in: menu-in 150ms var(--ease-out-strong) both;
+  --animate-pop: pop-in 220ms var(--ease-out-strong) both;
+  --animate-wait: wait-spin 4s linear infinite;
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.97);
+    }
+  }
+  @keyframes wait-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   @keyframes rise {
     from {

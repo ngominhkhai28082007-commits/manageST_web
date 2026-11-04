@@ -41,7 +41,7 @@ export function ProgressBar({ value, max, tone = 'primary', label, className, de
     >
       <div
         className={cn(
-          'h-full origin-left animate-rise-x rounded-full transition-transform duration-500 ease-out-strong',
+          'h-full origin-left animate-rise-x rounded-full transition-transform duration-300 ease-out-strong',
           TONE[tone],
         )}
         style={{ transform: `scaleX(${ratio})`, animationDelay: `${delayMs}ms` }}

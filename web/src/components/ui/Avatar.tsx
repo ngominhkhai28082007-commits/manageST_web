@@ -9,6 +9,7 @@ const SIZE = {
 const TONE = {
   pink: 'bg-pink-soft text-pink-ink',
   blue: 'bg-blue-soft text-blue-ink',
+  yellow: 'bg-yellow-soft text-yellow-ink',
 } as const
 
 type Props = {

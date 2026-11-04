@@ -1,6 +1,8 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
+import { cn } from '../../lib/cn.ts'
+import { useModalDialog } from './useModalDialog.ts'
 
 type Props = {
   open: boolean
@@ -9,48 +11,22 @@ type Props = {
   title: string
   children: ReactNode
   footer?: ReactNode
+  /** Hộp rộng cho nội dung nhiều cột (ví dụ bản xem trước Màn hình minh bạch). */
+  wide?: boolean
 }
 
-/**
- * Hộp thoại dùng thẻ <dialog> gốc của trình duyệt. showModal() lo sẵn ba việc khó:
- * khóa con trỏ bàn phím bên trong hộp, làm mờ phần còn lại và trả focus về nút đã mở khi đóng.
- */
-export function Dialog({ open, onClose, title, children, footer }: Props) {
-  const ref = useRef<HTMLDialogElement>(null)
+export function Dialog({ open, onClose, title, children, footer, wide = false }: Props) {
+  const modal = useModalDialog(open, onClose)
   const titleId = useId()
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
-
-  // Trang phía sau không cuộn được khi hộp đang mở.
-  useEffect(() => {
-    if (!open) return
-    const html = document.documentElement
-    const before = html.style.overflow
-    html.style.overflow = 'hidden'
-    return () => {
-      html.style.overflow = before
-    }
-  }, [open])
 
   return (
     <dialog
-      ref={ref}
+      {...modal}
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        // Esc: để React quyết định đóng, đừng để trình duyệt tự đóng.
-        e.preventDefault()
-        onClose()
-      }}
-      onClick={(e) => {
-        // Hộp không có padding nên chỉ khi bấm vào nền tối thì target mới là chính thẻ dialog.
-        if (e.target === e.currentTarget) onClose()
-      }}
-      className="m-auto w-[480px] max-w-[calc(100%-32px)] rounded-dialog bg-surface p-0 text-ink shadow-float backdrop:bg-ink/50 backdrop:animate-fade-in open:animate-dlg-in"
+      className={cn(
+        'm-auto max-h-[calc(100vh-32px)] max-w-[calc(100%-32px)] overflow-y-auto rounded-dialog bg-surface p-0 text-ink shadow-float backdrop:bg-ink/50 backdrop:animate-fade-in open:animate-dlg-in',
+        wide ? 'w-[1040px]' : 'w-[480px]',
+      )}
     >
       {open && (
         <div className="flex flex-col gap-4 p-7">
