@@ -1,57 +1,20 @@
 import { Eye, Hourglass, Inbox, Monitor, Plus, Wifi } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AppUsageList } from '../../components/AppUsageList.tsx'
+import { StatCard } from '../../components/StatCard.tsx'
 import { QuotaRing } from '../../components/charts/QuotaRing.tsx'
 import { WeekBars } from '../../components/charts/WeekBars.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { Dialog } from '../../components/ui/Dialog.tsx'
 import { EmptyState } from '../../components/ui/EmptyState.tsx'
-import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
 import { getChildDashboard, isDeviceActive, pendingRequests, primaryDevice } from '../../data/selectors.ts'
 import { useStore } from '../../data/useStore.ts'
-import { cn } from '../../lib/cn.ts'
-import { groupStyleOf } from '../../lib/appGroup.ts'
 import { formatDuration, formatWhen } from '../../lib/time.ts'
 import { Topbar } from '../Topbar.tsx'
 import { RequestsCard } from './RequestsCard.tsx'
 import { TransparencyPreview } from './TransparencyPreview.tsx'
-
-const STAT_TONE = {
-  blue: { box: 'bg-blue-soft', icon: 'text-blue-ink' },
-  green: { box: 'bg-accent-soft', icon: 'text-accent' },
-  yellow: { box: 'bg-yellow-soft', icon: 'text-yellow-ink' },
-  pink: { box: 'bg-pink-soft', icon: 'text-pink-ink' },
-} as const
-
-function StatCard({
-  tone,
-  icon: Icon,
-  label,
-  value,
-  sub,
-}: {
-  tone: keyof typeof STAT_TONE
-  icon: LucideIcon
-  label: string
-  value: string
-  sub: string
-}) {
-  return (
-    <div className={cn('relative flex flex-col gap-0.5 rounded-card px-[18px] py-4', STAT_TONE[tone].box)}>
-      <dt className="text-[13px] font-medium text-muted">{label}</dt>
-      <span
-        aria-hidden
-        className={cn('absolute top-3 right-3 grid size-[34px] place-items-center rounded-[10px] bg-surface', STAT_TONE[tone].icon)}
-      >
-        <Icon className="size-[18px]" />
-      </span>
-      <dd className="mt-3 text-[28px] leading-tight font-bold tracking-tight tabular-nums">{value}</dd>
-      <dd className="text-xs text-muted">{sub}</dd>
-    </div>
-  )
-}
 
 export default function Overview() {
   const { state } = useStore()
@@ -101,7 +64,6 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
   const lastSeen = primaryDevice(state, childId)?.lastSeen
 
   const apps = state.policies[childId]?.apps ?? []
-  const topPeak = dash.topApps[0]?.minutes ?? 0
 
   return (
     <>
@@ -175,33 +137,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
               Khi {childName} dùng máy, các ứng dụng dùng nhiều nhất sẽ hiện ở đây.
             </EmptyState>
           ) : (
-            <ol className="flex flex-col">
-              {dash.topApps.map((app, i) => {
-                const style = groupStyleOf(apps.find((a) => a.id === app.appId)?.group)
-                return (
-                  <li key={app.appId} className="flex items-center gap-2.5 py-2">
-                    <span className="w-4 shrink-0 text-[13px] text-faint tabular-nums">{i + 1}</span>
-                    <span className={cn('grid size-9 shrink-0 place-items-center rounded-control', style.tile)}>
-                      <style.icon className="size-[18px]" aria-hidden />
-                    </span>
-                    <span className="w-[118px] shrink-0 truncate text-sm font-medium" title={app.name}>
-                      {app.name}
-                    </span>
-                    <ProgressBar
-                      className="flex-1"
-                      label={`${app.name}: ${formatDuration(app.minutes)}`}
-                      value={app.minutes}
-                      max={topPeak}
-                      tone={style.tone}
-                      delayMs={i * 60}
-                    />
-                    <span className="w-[72px] shrink-0 text-right text-[13px] font-semibold tabular-nums">
-                      {formatDuration(app.minutes)}
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
+            <AppUsageList apps={dash.topApps} entries={apps} />
           )}
         </Card>
       </div>
@@ -210,9 +146,10 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         title={`Xem như ${childName}`}
+        wide
         footer={<Button onClick={() => setPreviewOpen(false)}>Đóng</Button>}
       >
-        <TransparencyPreview childName={childName} />
+        <TransparencyPreview childId={childId} />
       </Dialog>
     </>
   )
