@@ -10,6 +10,7 @@ import ChildDesktop from './child/ChildDesktop.tsx'
 import PairingFlow from './child/PairingFlow.tsx'
 import RemotePairingFlow from './child/RemotePairingFlow.tsx'
 import Home from './pages/Home.tsx'
+import Landing from './pages/Landing.tsx'
 import NotFound from './pages/NotFound.tsx'
 import PublicPolicy from './pages/PublicPolicy.tsx'
 import ParentLayout from './parent/ParentLayout.tsx'
@@ -29,7 +30,8 @@ import Requests from './parent/pages/Requests.tsx'
 const router = createBrowserRouter(
   createRoutesFromElements(
     <>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<Landing />} />
+      <Route path="/vao" element={<Home />} />
       <Route path="/chinh-sach" element={<PublicPolicy />} />
       <Route element={<ParentArea />}>
       <Route path="/dang-nhap" element={<Login />} />
