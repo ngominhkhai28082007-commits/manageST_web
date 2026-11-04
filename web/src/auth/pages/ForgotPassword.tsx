@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
+import { useAuthApi } from '../authApi.ts'
 import { AuthLayout } from '../AuthLayout.tsx'
 
 /**
@@ -11,16 +12,27 @@ import { AuthLayout } from '../AuthLayout.tsx'
  */
 export default function ForgotPassword() {
   const navigate = useNavigate()
+  const auth = useAuthApi()
   const [id, setId] = useState('')
   const [error, setError] = useState<string | undefined>()
+  const [loading, setLoading] = useState(false)
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (loading) return
     if (!id.trim()) {
       setError('Nhập số điện thoại hoặc tên đăng nhập.')
       return
     }
-    navigate('/quen-mat-khau/ma', { state: { id: id.trim() } })
+    setLoading(true)
+    const result = await auth.forgot(id.trim())
+    if (!result.ok) {
+      setLoading(false)
+      setError(result.message)
+      return
+    }
+    // Chế độ phát triển: máy chủ chưa nối cổng SMS nên gửi kèm mã để thử được; bản thật không có devCode.
+    navigate('/quen-mat-khau/ma', { state: { id: id.trim(), devCode: result.devCode } })
   }
 
   return (
@@ -37,9 +49,10 @@ export default function ForgotPassword() {
           }}
           error={error}
           placeholder="Nhập số điện thoại hoặc tên đăng nhập"
+          disabled={loading}
         />
-        <Button type="submit" variant="primary" className="h-12 w-full">
-          Gửi mã xác minh
+        <Button type="submit" variant="primary" className="h-12 w-full" loading={loading}>
+          {loading ? 'Đang gửi…' : 'Gửi mã xác minh'}
         </Button>
       </form>
       <p className="rounded-control bg-gray-soft px-3.5 py-3 text-[13px] text-muted">

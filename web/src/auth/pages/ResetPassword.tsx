@@ -3,48 +3,64 @@ import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
 import { PasswordField } from '../../components/ui/PasswordField.tsx'
-import { findAccount, validatePassword, validatePasswordConfirm } from '../../data/validation.ts'
-import { useStore } from '../../data/useStore.ts'
+import { validatePassword, validatePasswordConfirm } from '../../data/validation.ts'
+import { useAuthApi } from '../authApi.ts'
 import { AuthLayout } from '../AuthLayout.tsx'
-
-const FAKE_DELAY_MS = 700
+import { Notice } from '../parts.tsx'
 
 /**
  * Đặt mật khẩu mới sau khi xác minh. Đổi xong thì các phiên đăng nhập cũ bị đăng xuất (reducer lo) và quay về Đăng nhập.
  * Với tên không có tài khoản, màn này vẫn báo thành công để không lộ ai có tài khoản; chỉ là không có gì được đổi.
  */
 export default function ResetPassword() {
-  const { state, dispatch } = useStore()
+  const auth = useAuthApi()
   const navigate = useNavigate()
-  const id = (useLocation().state as { id?: string } | null)?.id
+  const routeState = useLocation().state as { id?: string; resetToken?: string } | null
+  const id = routeState?.id
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({})
+  const [failure, setFailure] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Rời màn hình khi đang chờ máy chủ thì đừng cập nhật gì nữa.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   if (!id) return <Navigate to="/quen-mat-khau" replace />
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (loading) return
+    setFailure(null)
     const found = {
       ...(validatePassword(password) ? { password: validatePassword(password)! } : {}),
       ...(validatePasswordConfirm(password, confirm) ? { confirm: validatePasswordConfirm(password, confirm)! } : {}),
     }
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    const account = findAccount(state.accounts, id)
     setLoading(true)
-    timer.current = window.setTimeout(() => {
-      if (account) dispatch({ type: 'resetPassword', username: account.username, password })
-      navigate('/dang-nhap', { replace: true, state: { notice: 'Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.' } })
-    }, FAKE_DELAY_MS)
+    const result = await auth.resetPassword(id, routeState?.resetToken, password)
+    if (!mounted.current) return
+    if (!result.ok) {
+      setLoading(false)
+      setFailure(result.message)
+      return
+    }
+    navigate('/dang-nhap', { replace: true, state: { notice: 'Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.' } })
   }
 
   return (
     <AuthLayout title="Đặt mật khẩu mới" subtitle="Lưu xong, bạn đăng nhập lại bằng mật khẩu mới. Các phiên đăng nhập cũ sẽ bị đăng xuất.">
+      {failure && (
+        <Notice tone="error" title="Chưa đổi được mật khẩu.">
+          {failure}
+        </Notice>
+      )}
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <PasswordField
           label="Mật khẩu mới"

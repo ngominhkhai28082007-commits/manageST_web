@@ -6,12 +6,10 @@ import { PasswordField } from '../../components/ui/PasswordField.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
 import { digitsOnly, validateRegister } from '../../data/validation.ts'
 import type { RegisterErrors } from '../../data/validation.ts'
-import { useStore } from '../../data/useStore.ts'
+import { useAuthApi } from '../authApi.ts'
 import { AuthLayout, SkipIfLoggedIn } from '../AuthLayout.tsx'
 import { GoogleFlow } from '../GoogleFlow.tsx'
-import { GoogleButton, OrDivider } from '../parts.tsx'
-
-const FAKE_DELAY_MS = 700
+import { GoogleButton, Notice, OrDivider } from '../parts.tsx'
 
 /** "0912345678" -> "0912 345 678" cho dễ đọc khi gõ. */
 function groupPhone(value: string): string {
@@ -20,29 +18,44 @@ function groupPhone(value: string): string {
 }
 
 export default function Register() {
-  const { state, dispatch } = useStore()
+  const auth = useAuthApi()
   const navigate = useNavigate()
   const [phone, setPhone] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState<RegisterErrors>({})
+  const [failure, setFailure] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [googleOpen, setGoogleOpen] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Rời màn hình khi đang chờ máy chủ thì đừng cập nhật gì nữa.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (loading) return
-    const found = validateRegister({ phone, username, password, confirm }, state.accounts)
+    const form = { phone, username, password, confirm }
+    // Kiểm tra dạng dữ liệu ngay trên máy; chuyện "đã có người dùng" thì chỉ máy chủ biết.
+    const found = validateRegister(form, [])
     setErrors(found)
+    setFailure(null)
     if (Object.keys(found).length > 0) return
     setLoading(true)
-    timer.current = window.setTimeout(() => {
-      dispatch({ type: 'register', phone, username: username.trim(), password })
+    const result = await auth.register(form)
+    if (!mounted.current) return
+    if (result.ok) {
       navigate('/phu-huynh/them-thiet-bi?tre=moi')
-    }, FAKE_DELAY_MS)
+      return
+    }
+    setLoading(false)
+    if (result.errors) setErrors(result.errors)
+    if (result.failure) setFailure(result.failure)
   }
 
   // Sửa ô nào thì lỗi của ô đó biến mất ngay, không đợi bấm lại.
@@ -51,6 +64,7 @@ export default function Register() {
   return (
     <AuthLayout title="Tạo tài khoản phụ huynh" subtitle="Cùng con xây dựng thói quen sử dụng thiết bị.">
       <SkipIfLoggedIn />
+      {failure && <Notice tone="error" title="Chưa tạo được tài khoản.">{failure}</Notice>}
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <TextField
           label="Số điện thoại"

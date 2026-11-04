@@ -1,6 +1,7 @@
 import { ArrowRight, Clock, Columns2, LayoutDashboard, MonitorSmartphone } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { IS_REMOTE } from '../api/config.ts'
 
 type Entry = {
   to: string
@@ -46,7 +47,7 @@ export default function Home() {
       <main className="relative z-10 mx-auto flex w-full max-w-[880px] flex-1 flex-col justify-center gap-10 px-8 pb-24">
         <div className="flex flex-col gap-3">
           <span className="w-fit rounded-full bg-primary-soft px-3.5 py-1 text-[13px] font-semibold text-blue-ink">
-            Bản bấm thử · dữ liệu mẫu
+            {IS_REMOTE ? 'Đang nối với máy chủ thật' : 'Bản bấm thử · dữ liệu mẫu'}
           </span>
           <h1 className="text-[40px] leading-[1.15] font-bold tracking-tight">Bạn muốn xem bên nào?</h1>
           <p className="max-w-xl text-lg text-muted">

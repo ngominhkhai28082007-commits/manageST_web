@@ -1,32 +1,21 @@
-# React + TypeScript + Vite
+# Giờ Xanh: web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Giao diện web của hệ thống quản lý thời gian sử dụng màn hình của trẻ em: dashboard phụ huynh, màn hình máy trẻ (mô phỏng),
+đăng nhập và ghép nối. React 19, Vite, TypeScript, Tailwind v4, react-router.
 
-Currently, two official plugins are available:
+## Hai cách chạy
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Lệnh | Dữ liệu | Cần máy chủ? |
+|---|---|---|
+| `npm run dev` | "Máy chủ giả" trong trình duyệt (`localStorage`), có dữ liệu mẫu và đồng hồ giả | Không |
+| `npm run dev:api` | OGK-Server thật qua HTTP và WebSocket (địa chỉ trong `.env.api`) | Có: chạy `server/` trước (xem `server/README.md`) |
 
-## React Compiler
+Mở `http://localhost:5173` (đúng là `localhost`, vì máy chủ chỉ cho phép địa chỉ này gọi API). Hai tab cạnh nhau (phụ huynh và máy trẻ)
+sẽ thấy nhau: bản giả đồng bộ qua `localStorage`, bản thật đồng bộ qua máy chủ.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Các lệnh khác: `npm test` (kiểm thử), `npm run lint`, `npm run build` (hoặc `build:api`) và `npm run preview`.
 
-## Expanding the Oxlint configuration
+## Tài liệu
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- `../docs/bao-cao-web.md`: báo cáo giải thích luồng chạy, API, nơi lưu dữ liệu, kiến thức mạng, đăng nhập, SMS và OTP.
+- `src/data/remote/`: kho dữ liệu nối máy chủ thật. `src/data/`: kho dữ liệu giả.

@@ -4,18 +4,15 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
 import { PasswordField } from '../../components/ui/PasswordField.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
-import { findAccount, verifyLogin } from '../../data/validation.ts'
-import { useStore } from '../../data/useStore.ts'
+import { useAuthApi } from '../authApi.ts'
 import { AuthLayout, SkipIfLoggedIn } from '../AuthLayout.tsx'
 import { GoogleFlow } from '../GoogleFlow.tsx'
 import { GoogleButton, Notice, OrDivider } from '../parts.tsx'
 
-const FAKE_DELAY_MS = 700
-
 type RouteState = { notice?: string; from?: string } | null
 
 export default function Login() {
-  const { state, dispatch } = useStore()
+  const auth = useAuthApi()
   const navigate = useNavigate()
   const location = useLocation()
   const routeState = location.state as RouteState
@@ -23,13 +20,19 @@ export default function Login() {
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ id?: string; password?: string }>({})
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ title?: string; message: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [googleOpen, setGoogleOpen] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Rời màn hình khi đang chờ máy chủ thì đừng cập nhật gì nữa.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (loading) return
     const errors = {
@@ -40,23 +43,15 @@ export default function Login() {
     setFailure(null)
     if (Object.keys(errors).length > 0) return
 
-    const account = verifyLogin(state.accounts, id, password)
     setLoading(true)
-    timer.current = window.setTimeout(() => {
-      if (!account) {
-        setLoading(false)
-        // Tài khoản tạo bằng Google không có mật khẩu riêng: nói rõ để người dùng không loay hoay thử mật khẩu.
-        const found = findAccount(state.accounts, id)
-        setFailure(
-          found && found.password === undefined
-            ? 'Tài khoản này tạo bằng Google, không có mật khẩu riêng. Hãy dùng nút “Tiếp tục với Google”.'
-            : 'Kiểm tra lại số điện thoại / tên đăng nhập và mật khẩu.',
-        )
-        return
-      }
-      dispatch({ type: 'login', username: account.username })
+    const result = await auth.login(id, password)
+    if (!mounted.current) return
+    if (result.ok) {
       navigate(routeState?.from ?? '/phu-huynh/tong-quan', { replace: true })
-    }, FAKE_DELAY_MS)
+      return
+    }
+    setLoading(false)
+    setFailure({ title: result.title, message: result.message })
   }
 
   return (
@@ -64,8 +59,8 @@ export default function Login() {
       <SkipIfLoggedIn />
       {routeState?.notice && <Notice tone="ok" title={routeState.notice} />}
       {failure && (
-        <Notice tone="error" title="Thông tin đăng nhập không đúng.">
-          {failure}
+        <Notice tone="error" title={failure.title ?? 'Thông tin đăng nhập không đúng.'}>
+          {failure.message}
         </Notice>
       )}
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>

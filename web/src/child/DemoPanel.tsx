@@ -4,22 +4,27 @@ import { Button } from '../components/ui/Button.tsx'
 import { LinkButton } from '../components/ui/LinkButton.tsx'
 import { isDeviceActive } from '../data/selectors.ts'
 import type { Device } from '../data/types.ts'
+import { useRemote } from '../data/remote/useRemote.ts'
 import { useStore } from '../data/useStore.ts'
 import { dateOf } from '../lib/time.ts'
 import { cn } from '../lib/cn.ts'
 
 type Props = {
   device: Device
-  onOpenApp: () => void
-  onOpenSite: () => void
+  /** Bỏ trống thì nút ẩn đi (máy chủ thật chưa có ứng dụng / tên miền nào bị chặn để thử). */
+  onOpenApp?: (() => void) | undefined
+  appLabel?: string | undefined
+  onOpenSite?: (() => void) | undefined
+  siteLabel?: string | undefined
 }
 
 /**
  * Bảng điều khiển demo, chỉ có ở bản bấm thử. Nó tạo ra các tình huống để trình bày (hết giờ, mất mạng...) mà không phải đợi.
  * Có nhãn rõ để không ai nhầm đây là một tính năng của sản phẩm.
  */
-export function DemoPanel({ device, onOpenApp, onOpenSite }: Props) {
+export function DemoPanel({ device, onOpenApp, appLabel, onOpenSite, siteLabel }: Props) {
   const { state, dispatch } = useStore()
+  const remote = useRemote()
   const [open, setOpen] = useState(false)
   const active = isDeviceActive(device)
   const online = device.status === 'online'
@@ -47,28 +52,40 @@ export function DemoPanel({ device, onOpenApp, onOpenSite }: Props) {
           <Button size="sm" disabled={!active} onClick={() => dispatch({ type: 'demoUseAllQuota', deviceId: device.id })}>
             Dùng hết quota hôm nay
           </Button>
+          {!remote && (
+            <>
+              <Button
+                size="sm"
+                disabled={!active}
+                onClick={() => dispatch({ type: 'demoSetNow', iso: `${dateOf(state.now)}T20:50:00` })}
+              >
+                Nhảy tới 20:50
+              </Button>
+              <Button
+                size="sm"
+                disabled={!active}
+                onClick={() => dispatch({ type: 'demoSetNow', iso: `${dateOf(state.now)}T21:05:00` })}
+              >
+                Nhảy tới 21:05 (giờ ngủ)
+              </Button>
+            </>
+          )}
+          {onOpenApp && (
+            <Button size="sm" disabled={!active} onClick={onOpenApp}>
+              {appLabel ?? 'Mở Trò chơi A (bị chặn)'}
+            </Button>
+          )}
+          {onOpenSite && (
+            <Button size="sm" disabled={!active} onClick={onOpenSite}>
+              {siteLabel ?? 'Vào game-online.example'}
+            </Button>
+          )}
           <Button
             size="sm"
             disabled={!active}
-            onClick={() => dispatch({ type: 'demoSetNow', iso: `${dateOf(state.now)}T20:50:00` })}
+            onClick={() => dispatch({ type: 'setDeviceOnline', deviceId: device.id, online: remote ? !remote.agentOnline : !online })}
           >
-            Nhảy tới 20:50
-          </Button>
-          <Button
-            size="sm"
-            disabled={!active}
-            onClick={() => dispatch({ type: 'demoSetNow', iso: `${dateOf(state.now)}T21:05:00` })}
-          >
-            Nhảy tới 21:05 (giờ ngủ)
-          </Button>
-          <Button size="sm" disabled={!active} onClick={onOpenApp}>
-            Mở Trò chơi A (bị chặn)
-          </Button>
-          <Button size="sm" disabled={!active} onClick={onOpenSite}>
-            Vào game-online.example
-          </Button>
-          <Button size="sm" disabled={!active} onClick={() => dispatch({ type: 'setDeviceOnline', deviceId: device.id, online: !online })}>
-            {online ? 'Cho máy trẻ ngoại tuyến' : 'Cho máy trẻ trực tuyến'}
+            {(remote ? remote.agentOnline : online) ? 'Cho máy trẻ ngoại tuyến' : 'Cho máy trẻ trực tuyến'}
           </Button>
           <p className="text-xs text-faint">
             Máy này: {device.name} · {deviceStatusLabel(device)}
@@ -76,11 +93,19 @@ export function DemoPanel({ device, onOpenApp, onOpenSite }: Props) {
           <LinkButton to="/may-tre/ghep-noi" size="sm">
             Mở máy mới để ghép nối
           </LinkButton>
-          <hr className="border-line" />
-          <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'reset' })}>
-            Đặt lại dữ liệu mẫu
-          </Button>
-          <p className="text-xs text-faint">Tài khoản mẫu: an.me hoặc 0912 345 678, mật khẩu matkhau123.</p>
+          {remote ? (
+            <p className="text-xs text-faint">
+              Đang nối với máy chủ thật: số liệu là của máy chủ. “Ngoại tuyến” chỉ làm máy này ngừng báo về; sau ít phút máy chủ sẽ hiện máy là ngoại tuyến.
+            </p>
+          ) : (
+            <>
+              <hr className="border-line" />
+              <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'reset' })}>
+                Đặt lại dữ liệu mẫu
+              </Button>
+              <p className="text-xs text-faint">Tài khoản mẫu: an.me hoặc 0912 345 678, mật khẩu matkhau123.</p>
+            </>
+          )}
         </div>
       )}
     </div>

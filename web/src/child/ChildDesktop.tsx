@@ -1,11 +1,12 @@
 import { Monitor, ShieldOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { activeReminder, getChildDashboard, isDeviceActive, lockInfo } from '../data/selectors.ts'
 import { isScheduleActive } from '../data/schedule.ts'
+import { useRemote } from '../data/remote/useRemote.ts'
 import { useStore } from '../data/useStore.ts'
 import { ChildWindow } from './ChildWindow.tsx'
 import { DemoPanel } from './DemoPanel.tsx'
@@ -30,6 +31,8 @@ const DEMO_SITE = 'game-online.example'
 /** Màn hình Windows giả của trẻ: nền, thanh tác vụ có đồng hồ ở khay, và các cửa sổ mở từ khay. */
 export default function ChildDesktop() {
   const link = useChildDevice()
+  const remote = useRemote()
+  const navigate = useNavigate()
   const { state, dispatch } = useStore()
   const [trayOpen, setTrayOpen] = useState(true)
   const [win, setWin] = useState<Win | null>(null)
@@ -43,6 +46,31 @@ export default function ChildDesktop() {
     if (wasOpen.current && win === null) trayRef.current?.focus()
     wasOpen.current = win !== null
   }, [win])
+
+  if (!link && remote) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-desk p-6">
+        <Card className="w-[480px]">
+          <EmptyState
+            icon={Monitor}
+            title="Máy này chưa ghép nối"
+            action={
+              <div className="flex gap-2">
+                <Link to="/may-tre/ghep-noi" className="inline-flex h-11 items-center rounded-control bg-primary px-[18px] text-sm font-semibold text-white">
+                  Nhập mã ghép nối
+                </Link>
+                <Link to="/" className="inline-flex h-11 items-center rounded-control border border-axis bg-surface px-[18px] text-sm font-semibold">
+                  Về trang đầu
+                </Link>
+              </div>
+            }
+          >
+            Giờ Xanh chỉ hoạt động khi cả bố mẹ và bạn cùng đồng ý. Nhờ bố mẹ tạo mã ghép nối, rồi nhập mã ở đây.
+          </EmptyState>
+        </Card>
+      </main>
+    )
+  }
 
   if (!link) {
     return (
@@ -78,6 +106,10 @@ export default function ChildDesktop() {
   const reminder = active ? activeReminder(state, child.id) : null
   const reminderKey = reminder ? (reminder.kind === 'lock' ? `lock-${reminder.at}` : 'quota') : null
   const dash = getChildDashboard(state, child.id)
+  // Máy chủ thật không có "Trò chơi A" sẵn: Công cụ demo dùng ứng dụng bị chặn / giới hạn và tên miền chặn đầu tiên trong chính sách.
+  const policy = state.policies[child.id]
+  const demoApp = remote ? policy?.apps.find((a) => a.rule !== 'allow') : policy?.apps.find((a) => a.id === DEMO_APP)
+  const demoSite = remote ? (policy?.domainMode === 'blocklist' ? policy.domains[0] : undefined) : DEMO_SITE
   const lockingSchedule = state.policies[child.id]?.schedules.find((s) => s.kind === 'lock' && isScheduleActive(s, state.now))
 
   // Mở một cửa sổ thì đóng popup khay (giống Windows: bấm vào việc gì thì flyout biến đi).
@@ -88,7 +120,13 @@ export default function ChildDesktop() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-desk">
-      <DemoPanel device={device} onOpenApp={() => open('app-blocked')} onOpenSite={() => open('site-blocked')} />
+      <DemoPanel
+        device={device}
+        onOpenApp={demoApp ? () => open('app-blocked') : undefined}
+        appLabel={demoApp ? `Mở ${demoApp.name}` : undefined}
+        onOpenSite={demoSite ? () => open('site-blocked') : undefined}
+        siteLabel={demoSite ? `Vào ${demoSite}` : undefined}
+      />
 
       <main className="grid min-h-screen place-items-center px-6 pb-[52px] text-center">
         {active ? (
@@ -97,7 +135,19 @@ export default function ChildDesktop() {
             <p className="text-sm">Bấm biểu tượng đồng hồ ở góc dưới bên phải để xem giờ còn lại của {child.name}.</p>
           </div>
         ) : (
-          <InactiveNotice status={device.status} deviceName={device.name} onReset={() => dispatch({ type: 'reset' })} />
+          <InactiveNotice
+            status={device.status}
+            deviceName={device.name}
+            actionLabel={remote ? 'Ghép nối lại' : 'Đặt lại dữ liệu mẫu'}
+            onAction={() => {
+              if (!remote) {
+                dispatch({ type: 'reset' })
+                return
+              }
+              remote.forgetDevice()
+              navigate('/may-tre/ghep-noi')
+            }}
+          />
         )}
       </main>
 
@@ -146,13 +196,23 @@ export default function ChildDesktop() {
         </ChildWindow>
       )}
       {win === 'policy' && <ChildPolicyWindow device={device} onClose={() => setWin(null)} />}
-      {win === 'app-blocked' && <AppBlockedWindow device={device} appId={DEMO_APP} onClose={() => setWin(null)} onOpenPolicy={() => setWin('policy')} />}
-      {win === 'site-blocked' && <SiteBlockedWindow device={device} domain={DEMO_SITE} onClose={() => setWin(null)} onOpenPolicy={() => setWin('policy')} />}
+      {win === 'app-blocked' && demoApp && <AppBlockedWindow device={device} appId={demoApp.id} onClose={() => setWin(null)} onOpenPolicy={() => setWin('policy')} />}
+      {win === 'site-blocked' && demoSite && <SiteBlockedWindow device={device} domain={demoSite} onClose={() => setWin(null)} onOpenPolicy={() => setWin('policy')} />}
     </div>
   )
 }
 
-function InactiveNotice({ status, deviceName, onReset }: { status: string; deviceName: string; onReset: () => void }) {
+function InactiveNotice({
+  status,
+  deviceName,
+  actionLabel,
+  onAction,
+}: {
+  status: string
+  deviceName: string
+  actionLabel: string
+  onAction: () => void
+}) {
   const text =
     status === 'uninstalled'
       ? { title: 'Giờ Xanh đã được gỡ khỏi máy này', body: 'App đã ngừng ghi dữ liệu và biểu tượng đồng hồ đã biến khỏi khay hệ thống. Bố mẹ được báo là máy đã gỡ app.' }
@@ -168,8 +228,8 @@ function InactiveNotice({ status, deviceName, onReset }: { status: string; devic
       <p className="text-sm text-muted">{deviceName}</p>
       <p className="text-sm text-muted">{text.body}</p>
       <div className="mt-1 flex gap-2">
-        <Button variant="primary" onClick={onReset}>
-          Đặt lại dữ liệu mẫu
+        <Button variant="primary" onClick={onAction}>
+          {actionLabel}
         </Button>
         {status === 'pending' && (
           <Link to="/may-tre/ghep-noi" className="inline-flex h-11 items-center rounded-control border border-axis bg-surface px-[18px] text-sm font-semibold">

@@ -4,19 +4,18 @@ import { Avatar } from '../components/ui/Avatar.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Dialog } from '../components/ui/Dialog.tsx'
 import { TextField } from '../components/ui/TextField.tsx'
-import { useStore } from '../data/useStore.ts'
 import { validateEmail } from '../data/validation.ts'
+import { useAuthApi } from './authApi.ts'
 
 /** Email Google mẫu theo thiết kế (chưa có tài khoản, nên đi qua bước "Tạo tài khoản bằng Google này?"). */
 const SAMPLE_GOOGLE = 'tenminhhoa@gmail.com'
-const FAKE_DELAY_MS = 700
 
 /**
  * "Tiếp tục với Google" giả lập, gồm hai hộp thoại nối nhau: chọn tài khoản, rồi (nếu là email mới) xác nhận tạo tài khoản.
  * Ứng dụng không bao giờ nhận mật khẩu Gmail: thật ra cửa sổ chọn tài khoản là của Google, ở đây chỉ vẽ lại để trình bày.
  */
 export function GoogleFlow({ onClose }: { onClose: () => void }) {
-  const { state, dispatch } = useStore()
+  const auth = useAuthApi()
   const navigate = useNavigate()
   const [step, setStep] = useState<'choose' | 'create'>('choose')
   const [email, setEmail] = useState(SAMPLE_GOOGLE)
@@ -24,12 +23,16 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
   const [otherEmail, setOtherEmail] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Rời màn hình khi đang chờ máy chủ thì đừng cập nhật gì nữa.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
-  const exists = (e: string) => state.accounts.some((a) => a.googleEmail?.toLowerCase() === e.trim().toLowerCase())
-
-  const choose = () => {
+  const choose = async () => {
     const chosen = (other ? otherEmail : email).trim()
     const problem = validateEmail(chosen)
     if (problem) {
@@ -37,23 +40,27 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
       return
     }
     setEmail(chosen)
-    if (!exists(chosen)) {
-      setStep('create')
-      return
-    }
     setLoading(true)
-    timer.current = window.setTimeout(() => {
-      dispatch({ type: 'googleSignIn', email: chosen, create: false })
-      navigate('/phu-huynh/tong-quan')
-    }, FAKE_DELAY_MS)
+    // Chưa có tài khoản dùng email này thì hỏi có muốn tạo không (create=false chỉ đăng nhập, không tự tạo).
+    const result = await auth.google(chosen, false)
+    if (!mounted.current) return
+    setLoading(false)
+    if (result === 'ok') navigate('/phu-huynh/tong-quan')
+    else if (result === 'not-found') setStep('create')
+    else setError(result.error)
   }
 
-  const create = () => {
+  const create = async () => {
     setLoading(true)
-    timer.current = window.setTimeout(() => {
-      dispatch({ type: 'googleSignIn', email, create: true })
+    const result = await auth.google(email, true)
+    if (!mounted.current) return
+    if (result === 'ok') {
       navigate('/phu-huynh/them-thiet-bi?tre=moi')
-    }, FAKE_DELAY_MS)
+      return
+    }
+    setLoading(false)
+    setError(typeof result === 'object' ? result.error : 'Chưa tạo được tài khoản.')
+    setStep('choose')
   }
 
   if (step === 'create') {
@@ -67,7 +74,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
             <Button onClick={onClose} disabled={loading}>
               Hủy
             </Button>
-            <Button variant="primary" loading={loading} onClick={create}>
+            <Button variant="primary" loading={loading} onClick={() => void create()}>
               {loading ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
             </Button>
           </>
@@ -93,7 +100,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
           <Button onClick={onClose} disabled={loading}>
             Hủy
           </Button>
-          <Button variant="primary" loading={loading} onClick={choose}>
+          <Button variant="primary" loading={loading} onClick={() => void choose()}>
             {loading ? 'Đang đăng nhập…' : 'Tiếp tục'}
           </Button>
         </>
