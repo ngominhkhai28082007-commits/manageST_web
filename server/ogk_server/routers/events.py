@@ -1,0 +1,114 @@
+"""/events: agent gửi dữ liệu sử dụng và heartbeat 60 giây.
+
+Quy tắc cứng (Quy định 4): máy đã thu hồi hoặc đã gỡ thì KHÔNG nhận thêm bất cứ dữ liệu nào (403 từ `active_device`).
+Chỉ lưu tên ứng dụng và tên miền, không lưu nội dung nào khác."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..clock import to_iso
+from ..context import AppContext
+from ..deps import active_device, get_ctx, get_db
+from ..models import Device, UsageEvent
+from ..schemas import EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
+from ..services import commands as command_service
+from ..services import policy as policy_service
+
+router = APIRouter(prefix="/events", tags=["events"])
+
+#: Sự kiện có giờ ở tương lai quá ngần này phút là đồng hồ máy trẻ chạy sai: bỏ.
+MAX_FUTURE = timedelta(minutes=5)
+
+
+def _parse(at: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+@router.post("", response_model=EventsOut)
+def ingest(
+    body: EventsIn, device: Device = Depends(active_device), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> EventsOut:
+    """Nhận một lô sự kiện. Gửi lại cùng lô (mất mạng, thử lại) không bị đếm trùng nhờ client_event_id."""
+    now = ctx.clock.now()
+    oldest = now - timedelta(days=ctx.settings.retention_days)
+    existing = set(
+        db.scalars(
+            select(UsageEvent.client_event_id).where(
+                UsageEvent.device_id == device.id, UsageEvent.client_event_id.in_([e.client_event_id for e in body.events])
+            )
+        )
+    )
+    policy = policy_service.ensure(db, device.child)
+    known_apps = {a["id"] for a in policy.data["apps"]}
+    new_apps: list[dict] = []
+
+    accepted = duplicates = rejected = 0
+    seen: set[str] = set()
+    for event in body.events:
+        if event.client_event_id in existing or event.client_event_id in seen:
+            duplicates += 1
+            continue
+        moment = _parse(event.at)
+        if moment is None or moment < oldest or moment > now + MAX_FUTURE:
+            rejected += 1
+            continue
+        name = event.name
+        if event.kind == "domain":
+            name = normalize_domain(name)
+            if not name:
+                rejected += 1
+                continue
+        elif name not in known_apps and name not in {a["id"] for a in new_apps}:
+            new_apps.append({"id": name, "name": name, "group": "Chưa phân loại", "rule": "allow", "isNew": True})
+        seen.add(event.client_event_id)
+        db.add(
+            UsageEvent(
+                device_id=device.id,
+                child_id=device.child_id,
+                client_event_id=event.client_event_id,
+                at=moment.astimezone(timezone.utc).replace(tzinfo=None),
+                local_date=ctx.clock.local_date(moment),
+                kind=event.kind,
+                name=name,
+                minutes=event.minutes,
+            )
+        )
+        accepted += 1
+
+    if new_apps:
+        # Ứng dụng lạ lần đầu xuất hiện: thêm vào chính sách như "Ứng dụng mới cài" để phụ huynh phân loại.
+        data = dict(policy.data)
+        data["apps"] = [*data["apps"], *new_apps]
+        policy_service.replace_data(policy, data)
+        if data["notifyNewApps"]:
+            for app in new_apps:
+                audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Phát hiện ứng dụng mới", detail=app["name"])
+    device.last_seen = ctx.clock.db_now()
+    device.status = "online"
+    return EventsOut(accepted=accepted, duplicates=duplicates, rejected=rejected)
+
+
+@router.post("/heartbeat", response_model=HeartbeatOut)
+def heartbeat(
+    body: HeartbeatIn, device: Device = Depends(active_device), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> HeartbeatOut:
+    """Agent báo "còn sống" mỗi 60 giây. Phản hồi mang theo lệnh đang chờ và cho biết chính sách có cũ không."""
+    device.last_seen = ctx.clock.db_now()
+    device.status = "online"
+    policy = policy_service.ensure(db, device.child)
+    return HeartbeatOut(
+        server_time=to_iso(ctx.clock.db_now()) or "",
+        latest_policy_version=policy.version,
+        policy_stale=body.policy_version != policy.version,
+        commands=[command_service.to_out(c) for c in command_service.pending_for(db, device.id)],
+    )

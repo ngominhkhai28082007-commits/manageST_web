@@ -1,0 +1,19 @@
+"""Nội dung đồng thuận mà máy trẻ phải hiện cho trẻ đọc trước khi đồng ý. Khớp với nội dung màn hình của giao diện web."""
+
+POLICY_VERSION = "1.0"
+
+#: Cách nói với trẻ ("Bố mẹ sẽ thấy ...").
+COLLECTED_FOR_CHILD = [
+    "Thời gian bạn dùng máy",
+    "Tên ứng dụng bạn đang mở",
+    "Tên các trang web bạn vào (không có nội dung)",
+    "Yêu cầu xin thêm giờ của bạn",
+]
+
+NOT_COLLECTED_FOR_CHILD = [
+    "Tin nhắn của bạn",
+    "Phím bạn gõ",
+    "Ảnh chụp màn hình",
+    "Camera và micro",
+    "Mật khẩu",
+]

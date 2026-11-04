@@ -1,0 +1,395 @@
+"""Hình dạng dữ liệu vào/ra của API. JSON dùng camelCase để khớp với các kiểu dữ liệu của giao diện web (types.ts)."""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic.alias_generators import to_camel
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+
+# ---- kiểu nhỏ dùng lại -------------------------------------------------------------
+
+DayKey = Literal["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+DAY_KEYS: tuple[str, ...] = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+Text200 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Minutes = Annotated[int, Field(ge=1, le=240)]
+
+_DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+
+
+def normalize_domain(value: str) -> str:
+    """"https://Game.Example:8080/abc?x=1" -> "game.example"."""
+    v = value.strip().lower()
+    v = re.sub(r"^[a-z][a-z0-9+.-]*://", "", v)
+    v = re.split(r"[/?#]", v, maxsplit=1)[0]
+    v = re.sub(r":\d+$", "", v)
+    return v.rstrip(".")
+
+
+def validate_domain(value: str) -> str:
+    domain = normalize_domain(value)
+    if not _DOMAIN.match(domain):
+        raise ValueError("Tên miền không hợp lệ.")
+    return domain
+
+
+# ---- tài khoản ----------------------------------------------------------------------
+
+
+class RegisterIn(ApiModel):
+    phone: str
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    password: Annotated[str, Field(min_length=8, max_length=128)]
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        digits = re.sub(r"\D", "", v)
+        if not re.fullmatch(r"0\d{9}", digits):
+            raise ValueError("Số điện thoại không hợp lệ.")
+        return digits
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        if len(v) < 3:
+            raise ValueError("Tên đăng nhập cần ít nhất 3 ký tự.")
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", v):
+            raise ValueError("Chỉ dùng chữ không dấu, số, dấu chấm, gạch ngang và gạch dưới.")
+        if not re.search(r"[A-Za-z]", v):
+            raise ValueError("Tên đăng nhập cần có ít nhất một chữ cái.")
+        return v
+
+
+class LoginIn(ApiModel):
+    id: str  # số điện thoại, tên đăng nhập hoặc email Google
+    password: str
+
+
+class GoogleIn(ApiModel):
+    email: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=255)]
+    #: False: chỉ đăng nhập nếu đã có tài khoản. True: tạo tài khoản mới nếu chưa có.
+    create: bool = False
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", v):
+            raise ValueError("Email không hợp lệ.")
+        return v
+
+
+class ForgotIn(ApiModel):
+    id: str
+
+
+class VerifyOtpIn(ApiModel):
+    id: str
+    code: Annotated[str, StringConstraints(pattern=r"^\d{6}$")]
+
+
+class ResetPasswordIn(ApiModel):
+    reset_token: str
+    password: Annotated[str, Field(min_length=8, max_length=128)]
+
+
+class AccountOut(ApiModel):
+    id: str
+    username: str
+    display_name: str
+    phone: str | None
+    google_email: str | None
+
+
+class TokenOut(ApiModel):
+    token: str
+    account: AccountOut
+    #: True khi vừa tạo tài khoản mới (giao diện đưa người dùng sang bước Thêm thiết bị).
+    created: bool = False
+
+
+# ---- trẻ và thiết bị ----------------------------------------------------------------
+
+
+class ChildIn(ApiModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    birth_year: Annotated[int, Field(ge=2000, le=2100)]
+
+
+class ChildOut(ApiModel):
+    id: str
+    name: str
+    birth_year: int
+
+
+class DeviceOut(ApiModel):
+    id: str
+    child_id: str
+    name: str
+    os: str
+    status: str
+    last_seen: str | None
+    parent_consent_at: str | None
+    child_consent_at: str | None
+
+
+# ---- ghép nối -----------------------------------------------------------------------
+
+
+class EnrollStartIn(ApiModel):
+    #: Có child_id thì thêm máy cho trẻ đã có; không thì tạo trẻ mới từ child_name và birth_year.
+    child_id: str | None = None
+    child_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    birth_year: Annotated[int, Field(ge=2000, le=2100)] | None = None
+    device_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    os: Literal["Windows 10", "Windows 11"]
+    #: Phụ huynh phải xác nhận đã đọc chính sách trước khi mã được tạo.
+    parent_agrees: bool
+
+    @model_validator(mode="after")
+    def _child(self) -> EnrollStartIn:
+        if not self.child_id and not (self.child_name and self.birth_year):
+            raise ValueError("Cần child_id, hoặc cả child_name và birth_year.")
+        return self
+
+
+class PairingOut(ApiModel):
+    device_id: str
+    child_id: str
+    code: str
+    expires_at: str
+    state: str
+
+
+class ClaimIn(ApiModel):
+    code: Annotated[str, StringConstraints(pattern=r"^\d{6}$")]
+
+
+class ClaimOut(ApiModel):
+    """Những gì trẻ cần đọc trước khi quyết định (màn đồng thuận trên máy trẻ)."""
+
+    claim_token: str
+    device_name: str
+    child_name: str
+    policy_version: str
+    collected: list[str]
+    not_collected: list[str]
+
+
+class ConsentIn(ApiModel):
+    claim_token: str
+    agree: bool
+
+
+class ConsentOut(ApiModel):
+    agreed: bool
+    #: Chỉ có khi trẻ đồng ý, và chỉ trả MỘT lần. Agent phải lưu lại ngay.
+    device_token: str | None = None
+    device_id: str | None = None
+
+
+# ---- chính sách ---------------------------------------------------------------------
+
+
+class ScheduleIn(ApiModel):
+    id: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    kind: Literal["lock", "block-games"]
+    from_: HHMM = Field(alias="from")
+    to: HHMM
+    days: Annotated[list[DayKey], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _differ(self) -> ScheduleIn:
+        if self.from_ == self.to:
+            raise ValueError("Giờ bắt đầu và giờ kết thúc không được giống nhau.")
+        return self
+
+
+class AppEntryIn(ApiModel):
+    id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    name: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    group: Literal["Trò chơi", "Công cụ", "Học tập", "Giải trí", "Liên lạc", "Sáng tạo", "Chưa phân loại"]
+    rule: Literal["allow", "limit", "block"]
+    limit_minutes: Annotated[int, Field(ge=1, le=1440)] | None = None
+    blocked_by: str | None = None
+    is_new: bool | None = None
+
+    @model_validator(mode="after")
+    def _limit(self) -> AppEntryIn:
+        if self.rule == "limit" and self.limit_minutes is None:
+            raise ValueError("Quy tắc giới hạn cần có số phút.")
+        return self
+
+
+class PolicyIn(ApiModel):
+    quota_mode: Literal["same", "per-day"]
+    daily_quota: dict[DayKey, Annotated[int, Field(ge=0, le=1440)]]
+    reminder_minutes: Annotated[int, Field(ge=0, le=120)]
+    schedules: list[ScheduleIn]
+    apps: list[AppEntryIn]
+    domain_mode: Literal["blocklist", "allowlist"]
+    domains: list[str]
+    notify_new_apps: bool
+
+    @field_validator("daily_quota")
+    @classmethod
+    def _all_days(cls, v: dict[str, int]) -> dict[str, int]:
+        if set(v) != set(DAY_KEYS):
+            raise ValueError("Cần quota đủ 7 ngày T2..CN.")
+        return v
+
+    @field_validator("domains")
+    @classmethod
+    def _domains(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for item in v:
+            domain = validate_domain(item)
+            if domain not in out:
+                out.append(domain)
+        return out
+
+    @model_validator(mode="after")
+    def _consistency(self) -> PolicyIn:
+        if self.quota_mode == "same" and len(set(self.daily_quota.values())) > 1:
+            raise ValueError('Kiểu "giống nhau mọi ngày" thì quota bảy ngày phải bằng nhau.')
+        ids = [s.id for s in self.schedules]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Mã khung giờ bị trùng.")
+        schedule_ids = set(ids)
+        biggest = max(self.daily_quota.values())
+        for app in self.apps:
+            if app.blocked_by and app.blocked_by not in schedule_ids:
+                raise ValueError(f"Ứng dụng “{app.name}” gắn với khung giờ không tồn tại.")
+            if app.rule == "limit" and app.limit_minutes is not None and app.limit_minutes > biggest:
+                raise ValueError(f"Giới hạn của “{app.name}” không được vượt quota ngày.")
+        return self
+
+
+class BonusIn(ApiModel):
+    minutes: Minutes
+
+
+# ---- sự kiện từ agent ---------------------------------------------------------------
+
+
+class UsageEventIn(ApiModel):
+    client_event_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    #: Thời điểm xảy ra (ISO 8601). Quá cũ so với hạn lưu thì bị bỏ.
+    at: str
+    kind: Literal["app", "domain"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    minutes: Annotated[int, Field(ge=1, le=1440)]
+
+
+class EventsIn(ApiModel):
+    events: Annotated[list[UsageEventIn], Field(max_length=500)]
+
+
+class EventsOut(ApiModel):
+    accepted: int
+    duplicates: int
+    rejected: int
+
+
+class HeartbeatIn(ApiModel):
+    #: Bản chính sách agent đang giữ. Khác bản mới nhất thì phản hồi nhắc agent tải lại.
+    policy_version: int = 0
+    app_version: str | None = Field(default=None, max_length=32)
+
+
+class CommandOut(ApiModel):
+    id: str
+    device_id: str
+    kind: str
+    state: str
+    created_at: str
+    applied_at: str | None
+    request_id: str | None
+    payload: dict
+
+
+class HeartbeatOut(ApiModel):
+    server_time: str
+    latest_policy_version: int
+    policy_stale: bool
+    commands: list[CommandOut]
+
+
+class AckIn(ApiModel):
+    state: Literal["received", "applied", "failed"]
+
+
+# ---- yêu cầu của trẻ ----------------------------------------------------------------
+
+
+class RequestIn(ApiModel):
+    kind: Literal["time", "app", "site", "revoke"]
+    minutes: Minutes | None = None
+    app_id: str | None = None
+    domain: str | None = None
+    reason: Text200 | None = None
+    note: Text200 | None = None
+
+    @model_validator(mode="after")
+    def _by_kind(self) -> RequestIn:
+        if self.kind == "time" and (self.minutes is None or not self.reason):
+            raise ValueError("Xin thêm giờ cần có số phút và lý do.")
+        if self.kind == "app" and (self.minutes is None or not self.app_id):
+            raise ValueError("Xin mở ứng dụng cần có ứng dụng và số phút.")
+        if self.kind == "site":
+            if not self.domain:
+                raise ValueError("Xin mở trang web cần có tên miền.")
+            self.domain = validate_domain(self.domain)
+        return self
+
+
+class ApproveIn(ApiModel):
+    #: Số phút phụ huynh chọn cho phép (có thể khác số trẻ xin). Bỏ qua với yêu cầu mở trang web.
+    minutes: Minutes | None = None
+    message: Text200 | None = None
+
+
+class RejectIn(ApiModel):
+    message: Text200 | None = None
+
+
+class RequestOut(ApiModel):
+    id: str
+    child_id: str
+    device_id: str
+    kind: str
+    created_at: str
+    minutes: int | None
+    app_id: str | None
+    domain: str | None
+    reason: str | None
+    note: str | None
+    status: str
+    decided_at: str | None
+    granted_minutes: int | None
+    parent_message: str | None
+    command_id: str | None
+
+
+class Page[T](ApiModel):
+    items: list[T]
+    page: int
+    page_size: int
+    total: int
+
+
+class AuditOut(ApiModel):
+    id: int
+    at: str
+    actor: str
+    child_id: str | None
+    action: str
+    detail: str
