@@ -15,7 +15,7 @@ from .context import AppContext
 from .db import Base, make_engine, make_session_factory
 from .ratelimit import RateLimitMiddleware, SlidingWindow
 from .retention import purge_loop
-from .routers import agent_ws, audit_log, auth, children, commands, enroll, events, policy, reports, requests
+from .routers import agent_ws, audit_log, auth, children, commands, enroll, events, policy, reports, requests, sync
 from .ws import ConnectionManager
 
 
@@ -61,7 +61,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, eng
         allow_credentials=False,
     )
 
-    for module in (auth, children, enroll, policy, events, commands, requests, reports, audit_log, agent_ws):
+    for module in (auth, children, enroll, policy, events, commands, requests, reports, audit_log, sync, agent_ws):
         app.include_router(module.router)
 
     @app.get("/healthz", tags=["meta"])

@@ -4,8 +4,9 @@ Máy chủ của hệ thống quản lý thời gian sử dụng màn hình củ
 **FastAPI + Uvicorn**, lưu trữ **SQLite (WAL) + SQLAlchemy**, giao thức HTTPS, heartbeat 60 giây và
 WebSocket cho lệnh gấp, có phân trang và giới hạn tần suất.
 
-Giao diện web trong `web/` hiện vẫn chạy bằng "máy chủ giả" trong trình duyệt. API ở đây dùng **JSON camelCase** và
-cùng hình dạng dữ liệu (`types.ts`) để lần sau thay máy chủ giả bằng máy chủ thật mà không phải đổi giao diện.
+Giao diện web trong `web/` chạy được theo hai cách: bằng "máy chủ giả" trong trình duyệt (mặc định), hoặc nối vào máy chủ này
+(`npm run dev:api`, xem `web/README.md`). API dùng **JSON camelCase** và cùng hình dạng dữ liệu với `types.ts` của web, nên giao diện
+không phải đổi gì khi chuyển từ máy chủ giả sang máy chủ thật. Phần giải thích chi tiết nằm ở `docs/bao-cao-web.md`.
 
 ## Chạy thử
 
@@ -48,7 +49,7 @@ Kiến trúc yêu cầu TLS 1.2 trở lên. Hoặc đặt sau một reverse prox
 
 ## Các nhóm API
 
-Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token thiết bị (`Bearer ogk_...`).
+Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token thiết bị (`Bearer ogk_...`).
 
 | Nhóm | Endpoint chính | Ai gọi |
 |---|---|---|
@@ -61,6 +62,8 @@ Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent tr�
 | `/requests` | trẻ gửi yêu cầu; phụ huynh `approve`, `reject`, `confirm-revoke` | cả hai |
 | `/reports/{childId}`, `/transparency` | cùng một hàm dựng báo cáo cho cả hai bên | phụ huynh; agent |
 | `/audit`, `/audit/views` | nhật ký phân trang; trẻ xem những lần phụ huynh đụng tới dữ liệu | phụ huynh; agent |
+| `/sync/parent`, `/sync/device` | "Ảnh chụp trạng thái" đúng hình dạng AppState của web; phụ huynh mặc định nhận 7 ngày sử dụng (`?usageDays=`), trẻ nhận 30 ngày | web phụ huynh; web máy trẻ |
+| `POST /devices/self/uninstall` | trẻ tự gỡ app, máy ngừng được quản lý ngay | máy trẻ |
 | `/ws/agent` | WebSocket báo "có lệnh mới" tới agent | agent |
 
 ## Những điều được bảo đảm trong mã (Quy định 4)
@@ -85,6 +88,6 @@ Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent tr�
 ## Chưa làm (ghi rõ để khỏi hiểu nhầm)
 
 - **OGK-Agent** (dịch vụ Windows, Tray UI, DNS proxy) chưa có; máy chủ đã sẵn API cho nó.
-- **Chưa nối giao diện web vào máy chủ**: web vẫn dùng kho giả trong trình duyệt.
+- Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật.
 - Đăng nhập Google chưa kiểm tra `id_token` do Google ký; gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
 - Chưa có migration (Alembic): bảng tạo bằng `create_all`. Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.
