@@ -1,8 +1,17 @@
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useStore } from '../data/useStore.ts'
 import { Sidebar } from './Sidebar.tsx'
 
 /** Khung chung của mọi màn phụ huynh: menu trái đứng yên, nội dung đổi theo địa chỉ. */
 export default function ParentLayout() {
+  const { state } = useStore()
+  const location = useLocation()
+
+  // Chưa đăng nhập (hoặc tài khoản đã bị xóa) thì sang màn Đăng nhập, nhớ trang đang định vào để quay lại sau.
+  if (!state.accounts.some((a) => a.username === state.sessionUser)) {
+    return <Navigate to="/dang-nhap" replace state={{ from: location.pathname + location.search }} />
+  }
+
   return (
     <div className="flex min-h-screen">
       <a

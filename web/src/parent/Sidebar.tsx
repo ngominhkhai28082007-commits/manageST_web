@@ -12,8 +12,7 @@ export function Sidebar() {
 
   const logout = () => {
     dispatch({ type: 'logout' })
-    // Màn đăng nhập làm ở Bước 7; từ giờ tới đó "Đăng xuất" đưa về trang chọn bên.
-    navigate('/')
+    navigate('/dang-nhap')
   }
 
   return (
