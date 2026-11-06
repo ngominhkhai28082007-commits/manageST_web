@@ -8,7 +8,7 @@ import { cn } from '../lib/cn.ts'
 import { NAV_ITEMS } from './nav.ts'
 
 /** Ô vuông chứa icon: cùng kích cỡ và cùng kiểu rê chuột cho mọi mục, kể cả nút Đăng xuất. */
-const CELL = 'group/rail relative grid size-12 place-items-center rounded-xl transition-[background-color,color,transform] duration-150 ease-out-strong active:scale-[0.97]'
+const CELL = 'group/rail relative grid size-11 place-items-center rounded-xl transition-[background-color,color,transform] duration-150 ease-out-strong active:scale-[0.97]'
 
 /** Tên mục hiện ngay khi rê chuột hoặc Tab tới (không chờ như chú thích mặc định của trình duyệt). Tên đọc cho trình đọc màn hình nằm ở aria-label của ô. */
 function RailTip({ children }: { children: ReactNode }) {
@@ -38,7 +38,7 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-3 z-20 my-3 ml-3 flex h-[calc(100vh-24px)] min-h-[560px] w-[72px] shrink-0 flex-col items-center gap-2 rounded-[20px] border border-line bg-surface px-2.5 py-3.5 shadow-[0_4px_16px_rgb(14_36_51/0.06)]">
-      <Logo variant="tile" label="Giờ Xanh" className="mb-3 size-10" />
+      <Logo variant="tile" label="Giờ Xanh" className="mb-3 size-12" />
 
       <nav aria-label="Menu chính" className="flex flex-1 flex-col items-center gap-2">
         {NAV_ITEMS.map((item) => (
@@ -48,7 +48,7 @@ export function Sidebar() {
             aria-label={item.label}
             className={({ isActive }) => cn(CELL, isActive ? 'bg-primary text-white' : 'text-muted hover:bg-primary-soft hover:text-ink')}
           >
-            <item.icon className="size-6" aria-hidden />
+            <item.icon className="size-7" aria-hidden />
             {item.path === 'yeu-cau' && pending > 0 && (
               <span className="absolute top-0.5 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger-solid px-1 text-[11px] font-bold text-white ring-2 ring-surface">
                 {pending > 99 ? '99+' : pending}
@@ -61,7 +61,7 @@ export function Sidebar() {
       </nav>
 
       <button type="button" aria-label="Đăng xuất" onClick={logout} className={cn(CELL, 'text-muted hover:bg-primary-soft hover:text-ink')}>
-        <LogOut className="size-6" aria-hidden />
+        <LogOut className="size-7" aria-hidden />
         <RailTip>Đăng xuất</RailTip>
       </button>
     </aside>
