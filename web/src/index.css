@@ -43,6 +43,9 @@
   --color-yellow-soft: #fff2cc;
   --color-yellow-ink: #7a4a00;
   --color-yellow-bright: #ffd772;
+  /* Hai tông xanh của chiếc lá trong logo. */
+  --color-leaf: #36c26f;
+  --color-leaf-dark: #22a458;
   --color-pink: #e87ba4;
   --color-pink-soft: #fce6ee;
   --color-pink-ink: #a3224f;
