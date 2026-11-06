@@ -6,10 +6,11 @@ import type { DayKey } from '../../lib/time.ts'
 import { cn } from '../../lib/cn.ts'
 
 const MINUTES = 1440
+/** Màu đặc, chữ đậm. Vàng sáng nên dùng chữ tối để đọc rõ; hai màu còn lại đủ đậm cho chữ trắng. */
 const SEGMENT_STYLE: Record<RunKind, string> = {
-  free: 'bg-accent-soft text-accent',
+  free: 'bg-accent-solid text-white',
   lock: 'bg-primary text-white',
-  study: 'bg-yellow-bright text-yellow-ink',
+  study: 'bg-yellow text-ink',
 }
 
 const hourLabel = (minute: number): string => `${Math.floor(minute / 60)}h`
@@ -28,16 +29,12 @@ export function DayTimeline({ schedules, day, now }: { schedules: Schedule[]; da
   return (
     <div>
       <div className="relative">
-        <div role="img" aria-label={`Một ngày 24 giờ: ${summary}`} className="flex h-11 gap-0.5">
+        {/* Các đoạn liền sát nhau, không khe; khung bo nhẹ hai đầu bằng cách cắt theo khung. */}
+        <div role="img" aria-label={`Một ngày 24 giờ: ${summary}`} className="flex h-11 overflow-hidden rounded-lg">
           {runs.map((r, i) => (
             <div
               key={`${r.start}-${r.kind}`}
-              className={cn(
-                'grid animate-rise-x place-items-center overflow-hidden rounded text-[13px] font-semibold whitespace-nowrap',
-                SEGMENT_STYLE[r.kind],
-                i === 0 && 'rounded-l-[10px]',
-                i === runs.length - 1 && 'rounded-r-[10px]',
-              )}
+              className={cn('grid animate-rise-x place-items-center overflow-hidden text-[13px] font-bold whitespace-nowrap', SEGMENT_STYLE[r.kind])}
               style={{ width: `${((r.end - r.start) / MINUTES) * 100}%`, animationDelay: `${i * 60}ms` }}
             >
               {(r.end - r.start) / MINUTES > 0.07 ? r.label : ''}

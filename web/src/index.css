@@ -23,6 +23,8 @@
 
   --color-accent: #0b6b47;
   --color-accent-soft: #dcf5ea;
+  /* Xanh lá đặc đủ đậm để chữ trắng đọc rõ (đoạn "được dùng" trên thanh 24 giờ). */
+  --color-accent-solid: #12875b;
   --color-warning: #7a4a00;
   --color-warning-soft: #fff2cc;
   --color-danger: #a52222;
@@ -152,6 +154,90 @@
   :focus-visible {
     outline: 2px solid var(--color-blue);
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Thanh quota mỗi ngày: thanh dày bo tròn giống biểu đồ "Tên miền vào nhiều nhất", vẫn là <input type="range"> thật
+ * (kéo chuột, chạm, phím mũi tên, trình đọc màn hình). Núm kéo chỉ hiện khi rê chuột vào hàng hoặc khi đang chọn bằng bàn phím;
+ * màn hình cảm ứng không có "rê chuột" nên núm luôn hiện.
+ * --r là tỉ lệ 0..1 của giá trị; phần xanh dừng đúng tâm núm (tính cả nửa bề rộng núm ở hai đầu).
+ */
+.quota-range {
+  --r: 0;
+  --thumb: 0;
+  --fill: calc(10px + (100% - 20px) * var(--r));
+  appearance: none;
+  background: transparent;
+  height: 24px;
+  margin: 0;
+  width: 100%;
+  cursor: grab;
+}
+.quota-range:active {
+  cursor: grabbing;
+}
+.quota-range:focus-visible {
+  outline: none;
+}
+.quota-range::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(to right, var(--color-blue) var(--fill), var(--color-gray-soft) var(--fill));
+}
+.quota-range::-moz-range-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-gray-soft);
+}
+.quota-range::-moz-range-progress {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-blue);
+}
+.quota-range::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin-top: -5px;
+  border: 3px solid var(--color-blue);
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--thumb);
+  transform: scale(calc(0.9 + var(--thumb) * 0.1));
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
+}
+.quota-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--color-blue);
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--thumb);
+  transform: scale(calc(0.9 + var(--thumb) * 0.1));
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
+}
+.quota-row:hover .quota-range,
+.quota-range:focus-visible {
+  --thumb: 1;
+}
+.quota-range:focus-visible::-webkit-slider-runnable-track {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 3px;
+}
+.quota-range:focus-visible::-moz-range-track {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 3px;
+}
+@media (hover: none) {
+  .quota-range {
+    --thumb: 1;
   }
 }
 

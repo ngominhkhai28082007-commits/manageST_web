@@ -1,5 +1,6 @@
 import { BookOpen, CalendarDays, Moon, Plus, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { GroupBar } from '../../components/charts/GroupBar.tsx'
 import { Badge } from '../../components/ui/Badge.tsx'
 import { Button } from '../../components/ui/Button.tsx'
@@ -175,11 +176,16 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
             />
           }
         >
-          <div className="flex flex-col gap-1.5">
-            {rows.map((row) => (
+          <div className="flex flex-col">
+            {rows.map((row, i) => (
               <div
                 key={row.day}
-                className={cn('grid grid-cols-[110px_minmax(0,1fr)_88px] items-center gap-3.5 rounded-control px-2.5 py-1.5', row.highlight && 'bg-primary-soft')}
+                // Đường kẻ mảnh giữa các hàng (như danh sách tên miền); hàng được tô nền và hàng đứng ngay sau nó thì không kẻ.
+                className={cn(
+                  'quota-row grid grid-cols-[110px_minmax(0,1fr)_104px] items-center gap-3.5 border-t border-line px-2.5 py-2',
+                  row.highlight && 'rounded-control border-t-transparent bg-primary-soft',
+                  (i === 0 || rows[i - 1]?.highlight) && 'border-t-transparent',
+                )}
               >
                 <label htmlFor={`quota-${row.day}`} className={cn('text-sm', row.highlight ? 'font-bold' : 'text-muted')}>
                   {row.label}
@@ -193,12 +199,13 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
                   value={view.dailyQuota[row.day]}
                   aria-valuetext={formatDuration(view.dailyQuota[row.day])}
                   onChange={(e) => setQuota(row.day, Number(e.target.value))}
-                  className="h-6 w-full accent-primary"
+                  className="quota-range"
+                  style={{ '--r': view.dailyQuota[row.day] / QUOTA_MAX } as CSSProperties}
                 />
-                <b className="text-right text-sm tabular-nums">{formatDuration(view.dailyQuota[row.day])}</b>
+                <b className="text-right text-sm whitespace-nowrap tabular-nums">{formatDuration(view.dailyQuota[row.day])}</b>
               </div>
             ))}
-            <div className="grid grid-cols-[110px_minmax(0,1fr)_88px] gap-3.5 px-2.5 text-xs text-faint" aria-hidden>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)_104px] gap-3.5 px-2.5 text-xs text-faint" aria-hidden>
               <span />
               <span className="flex justify-between">
                 <span>0 giờ</span>
