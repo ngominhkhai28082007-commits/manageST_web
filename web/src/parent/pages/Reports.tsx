@@ -1,7 +1,7 @@
 import { CalendarDays, ChartColumn, Clock, Inbox, TrendingUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { GroupBar } from '../../components/charts/GroupBar.tsx'
+import { GroupDonut } from '../../components/charts/GroupDonut.tsx'
 import { StackedBars } from '../../components/charts/StackedBars.tsx'
 import { AppUsageList } from '../../components/AppUsageList.tsx'
 import { DomainList } from '../../components/DomainList.tsx'
@@ -117,7 +117,7 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
           <StackedBars days={days.map((d) => ({ label: d.label, byGroup: d.byGroup, quota: d.quota }))} />
         </Card>
         <Card title="Theo nhóm ứng dụng" className="flex-[1_1_320px]">
-          <GroupBar byGroup={byGroup} total={total} />
+          <GroupDonut byGroup={byGroup} caption={`${range} ngày qua`} />
           <ul className="mt-4 flex flex-col gap-2.5">
             {REPORT_GROUPS.map((g) => (
               <li key={g} className="flex items-center justify-between text-sm">
