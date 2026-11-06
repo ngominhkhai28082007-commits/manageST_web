@@ -77,3 +77,120 @@ export const QuotaSwatch = () => (
     <circle cx="12" cy="6" r="4" className="fill-ink stroke-surface" strokeWidth="2" />
   </svg>
 )
+
+// ---- Các mảnh dùng chung cho biểu đồ ống khối (WeekBars, StackedTubes) -----------------------------------------------
+
+type Faces = { left: string; right: string; top: string }
+
+/** Hai mặt bên của ống rỗng, hơi xám để thấy khối. */
+export function TubeBack({ faces }: { faces: Faces }) {
+  return (
+    <>
+      <polygon points={faces.left} className="fill-canvas stroke-line" strokeLinejoin="round" />
+      <polygon points={faces.right} className="fill-gray-soft stroke-line" strokeLinejoin="round" />
+    </>
+  )
+}
+
+/** Nắp kính của ống, vẽ sau cùng đè lên phần màu. Vượt quota thì viền đỏ đậm. */
+export function TubeLid({ faces, over = false }: { faces: Faces; over?: boolean }) {
+  return (
+    <polygon
+      points={faces.top}
+      className={cn('fill-surface', over ? 'stroke-danger-solid' : 'stroke-line')}
+      fillOpacity={0.5}
+      strokeWidth={over ? 2 : 1}
+      strokeLinejoin="round"
+    />
+  )
+}
+
+/**
+ * Một đoạn màu trong ống: mặt trái, mặt phải (phủ thêm lớp tối cho có khối) và, nếu là đoạn trên cùng, mặt trên (phủ lớp sáng).
+ * `seam`: viền trắng mảnh quanh đoạn, để các đoạn xếp chồng nhìn tách nhau.
+ */
+export function TubeSegment({ faces, className, withTop, seam = false }: { faces: Faces; className: string; withTop: boolean; seam?: boolean }) {
+  const edge = seam ? { className: cn(className, 'stroke-surface'), strokeOpacity: 0.55, strokeLinejoin: 'round' as const } : { className }
+  return (
+    <>
+      <polygon points={faces.left} {...edge} />
+      <polygon points={faces.right} {...edge} />
+      <polygon points={faces.right} className="fill-ink" fillOpacity={0.16} />
+      {withTop && (
+        <>
+          <polygon points={faces.top} {...edge} />
+          <polygon points={faces.top} className="fill-surface" fillOpacity={0.4} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** Ba dòng nhãn dưới đáy ống: phần trăm, tên ngày, số giờ. Hôm nay đậm hơn; vượt quota thì phần trăm màu đỏ. */
+export function TubeLabels({
+  cx,
+  y,
+  percent,
+  label,
+  hours,
+  over,
+  emphasis,
+}: {
+  cx: number
+  y: number
+  percent: string
+  label: string
+  hours: string
+  over: boolean
+  emphasis: boolean
+}) {
+  return (
+    <>
+      <text
+        x={cx}
+        y={y}
+        textAnchor="middle"
+        className={cn('text-[13px] font-semibold tabular-nums', over ? 'fill-danger' : emphasis ? 'fill-ink' : 'fill-muted')}
+      >
+        {percent}
+      </text>
+      <text x={cx} y={y + 16} textAnchor="middle" className={cn('text-xs', emphasis ? 'fill-ink font-bold' : 'fill-muted')}>
+        {label}
+      </text>
+      <text x={cx} y={y + 30} textAnchor="middle" className={cn('text-[11px]', emphasis ? 'fill-ink font-bold' : 'fill-faint')}>
+        {hours}
+      </text>
+    </>
+  )
+}
+
+/** Lớp tương tác của một ống: rê chuột hoặc Tab tới thì tô nền ô và hiện khung thông tin. Nằm trên cùng của biểu đồ. */
+export function TubeHit({
+  x,
+  width,
+  height,
+  centerX,
+  tipTop,
+  lines,
+}: {
+  x: number
+  width: number
+  height: number
+  centerX: number
+  tipTop: number
+  lines: TipLine[]
+}) {
+  return (
+    <g role="img" tabIndex={0} aria-label={lines.map((l) => l.text).join('. ')} className="group/col outline-none">
+      <rect
+        x={x}
+        y={0}
+        width={width}
+        height={height}
+        rx={8}
+        className="fill-transparent transition-[fill] duration-150 group-hover/col:fill-primary/7 group-focus/col:fill-primary/7"
+      />
+      <Tip centerX={centerX} top={tipTop} lines={lines} />
+    </g>
+  )
+}

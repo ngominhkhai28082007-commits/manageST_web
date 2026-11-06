@@ -1,32 +1,33 @@
 import { formatDuration, formatShortHours } from '../../lib/time.ts'
 import { REPORT_GROUPS } from '../../data/types.ts'
-import type { ReportGroup } from '../../data/types.ts'
 import { cn } from '../../lib/cn.ts'
 import { CHART, columnPath, makeScale, quotaNote, slotsOf } from './geometry.ts'
 import { Axes, Legend, LegendItem, QuotaSwatch, Swatch, Tip } from './parts.tsx'
 import type { TipLine } from './parts.tsx'
-
-const GROUP_STYLE: Record<ReportGroup, { fill: string; swatch: string }> = {
-  'Trò chơi': { fill: 'fill-cat-game', swatch: 'bg-cat-game' },
-  'Học tập': { fill: 'fill-cat-study', swatch: 'bg-cat-study' },
-  'Giải trí': { fill: 'fill-cat-fun', swatch: 'bg-cat-fun' },
-  Khác: { fill: 'fill-cat-other', swatch: 'bg-cat-other' },
-}
+import { GROUP_STYLE, totalOf } from './stackedGroups.ts'
+import type { StackedDay } from './stackedGroups.ts'
+import { StackedTubes } from './StackedTubes.tsx'
 
 /** Khe hở giữa hai đoạn xếp chồng, tính bằng px. */
 const SEGMENT_GAP = 2
 
-type Day = { label: string; byGroup: Record<ReportGroup, number>; quota: number }
+/** Từ chừng này ngày trở lên thì ống 3D quá chật, chuyển sang cột phẳng (nhãn thưa, không chấm). */
+const TUBE_MAX_DAYS = 14
 
-const totalOf = (d: Day): number => REPORT_GROUPS.reduce((sum, g) => sum + d.byGroup[g], 0)
-
-/** Cột xếp chồng theo nhóm ứng dụng kèm đường quota. Dùng cho 7 ngày (đủ nhãn) và 30 ngày (nhãn thưa, không chấm). */
-export function StackedBars({ days }: { days: Day[] }) {
+/**
+ * Biểu đồ thời gian dùng theo ngày và nhóm ứng dụng. Ít ngày (7 ngày) vẽ ống khối xếp chồng, cả ống là quota;
+ * nhiều ngày (30 ngày) vẽ cột phẳng xếp chồng kèm đường quota.
+ */
+export function StackedBars({ days }: { days: StackedDay[] }) {
   if (days.length === 0) return null
+  return days.length <= TUBE_MAX_DAYS ? <StackedTubes days={days} /> : <FlatStackedBars days={days} />
+}
+
+/** Cột phẳng xếp chồng theo nhóm ứng dụng kèm đường quota, cho khoảng thời gian dài: nhãn thưa, không chấm quota. */
+function FlatStackedBars({ days }: { days: StackedDay[] }) {
   const scale = makeScale(Math.max(...days.flatMap((d) => [totalOf(d), d.quota])))
   const { slot, centerOf } = slotsOf(days.length)
   const barWidth = Math.min(24, slot * 0.6)
-  const dense = days.length > 14
   const quotaPoints = days.map((d, i) => `${centerOf(i)},${scale.y(d.quota)}`).join(' ')
 
   return (
@@ -43,7 +44,7 @@ export function StackedBars({ days }: { days: Day[] }) {
           const x = centerOf(i) - barWidth / 2
           const groups = REPORT_GROUPS.filter((g) => d.byGroup[g] > 0)
           return (
-            <g key={d.label + i} className="animate-rise" style={{ animationDelay: `${i * (dense ? 12 : 45)}ms` }}>
+            <g key={d.label + i} className="animate-rise" style={{ animationDelay: `${i * 12}ms` }}>
               {groups.map((g, k) => {
                 const from = groups.slice(0, k).reduce((sum, h) => sum + d.byGroup[h], 0)
                 const top = scale.y(from + d.byGroup[g])
@@ -65,17 +66,10 @@ export function StackedBars({ days }: { days: Day[] }) {
           strokeLinejoin="round"
           style={{ animationDelay: '250ms' }}
         />
-        {!dense && (
-          <g className="animate-fade-in fill-ink stroke-surface" strokeWidth={2} style={{ animationDelay: '650ms' }}>
-            {days.map((d, i) => (
-              <circle key={d.label + i} cx={centerOf(i)} cy={scale.y(d.quota)} r={4} />
-            ))}
-          </g>
-        )}
 
         {days.map((d, i) => {
           const isLast = i === days.length - 1
-          const showLabel = !dense || i % 5 === 0 || isLast
+          const showLabel = i % 5 === 0 || isLast
           return (
             <g key={d.label + i}>
               {showLabel && (
@@ -86,11 +80,6 @@ export function StackedBars({ days }: { days: Day[] }) {
                   className={cn('text-xs', isLast ? 'fill-ink font-bold' : 'fill-muted')}
                 >
                   {d.label}
-                </text>
-              )}
-              {!dense && (
-                <text x={centerOf(i)} y={260} textAnchor="middle" className={cn('text-[11px]', isLast ? 'fill-ink font-bold' : 'fill-faint')}>
-                  {formatShortHours(totalOf(d))}
                 </text>
               )}
             </g>

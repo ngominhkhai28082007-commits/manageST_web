@@ -53,6 +53,54 @@ export function prismFaces(cx: number, halfWidth: number, depth: number, sideTop
   }
 }
 
+// ---- Biểu đồ ống khối (7 ngày): cả ống là quota của ngày, phần màu là phần đã dùng ----------------------------------
+
+const TUBE_VIEW = { width: CHART.width, height: 284 } as const
+const TUBE_PAD = 8
+/** Toạ độ y của đỉnh sau của ống. Chừa phía trên cho khung thông tin khi rê chuột. */
+const TUBE_TOP = 28
+/** Toạ độ y của mép dưới hai mặt bên của ống. */
+const TUBE_BASE = 214
+/** Phần nhô thấp nhất cho một ngày có dùng máy, để ngày dùng rất ít vẫn thấy được một lớp màu. */
+const MIN_FILL = 4
+
+/** Bố cục của `count` ống nằm ngang trong khung vẽ: mỗi ống một ô, rộng tối đa 44px, nhìn chéo nên mặt trên cao bằng nửa chiều rộng. */
+export function tubeLayout(count: number) {
+  const slot = (TUBE_VIEW.width - TUBE_PAD * 2) / Math.max(count, 1)
+  const half = Math.min(22, slot * 0.34)
+  const depth = half * 0.5
+  const sideTop = TUBE_TOP + depth
+  return {
+    view: TUBE_VIEW,
+    slot,
+    /** Mép trái của ô đầu tiên. */
+    left: TUBE_PAD,
+    centerOf: (i: number) => TUBE_PAD + slot * (i + 0.5),
+    half,
+    depth,
+    top: TUBE_TOP,
+    sideTop,
+    base: TUBE_BASE,
+    /** Chiều cao của cả ống (từ mép trên tới mép dưới của mặt bên) = 100% quota. */
+    height: TUBE_BASE - sideTop,
+  }
+}
+
+/** Phần trăm đã dùng của một ngày. Vượt quota (hoặc quota 0 mà vẫn có dùng) thì `over` là true và số luôn lớn hơn 100%. */
+export function usageShare(used: number, quota: number): { over: boolean; label: string } {
+  const over = used > quota
+  if (quota <= 0) return { over, label: over ? 'Vượt' : '—' }
+  const percent = (used / quota) * 100
+  return { over, label: `${over ? Math.ceil(percent) : Math.round(percent)}%` }
+}
+
+/** Chiều cao phần màu (px) trong ống: vượt quota thì đầy ống, không dùng thì 0, còn lại theo tỉ lệ (tối thiểu vài px để vẫn thấy). */
+export function filledHeight(used: number, quota: number, tubeHeight: number): number {
+  if (used > quota) return tubeHeight
+  if (used <= 0) return 0
+  return Math.max((used / quota) * tubeHeight, MIN_FILL)
+}
+
 /** Dòng nhỏ trong chú giải khi di chuột: "Quota 4g00 · 56%". Dùng quá quota thì nói thẳng là vượt. */
 export function quotaNote(minutes: number, quota: number): string {
   if (quota <= 0) return 'Chưa đặt quota'
