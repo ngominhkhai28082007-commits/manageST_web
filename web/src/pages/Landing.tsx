@@ -52,7 +52,7 @@ const FEATURES: Array<{ icon: LucideIcon; tone: string; title: string; text: str
     icon: LineChart,
     tone: 'bg-blue-soft text-blue-ink',
     title: 'Báo cáo 7 và 30 ngày',
-    text: 'Cột xếp chồng theo nhóm ứng dụng, đường quota từng ngày, vòng tròn tỉ lệ. Nhìn một lần là hiểu.',
+    text: 'Ống xếp chồng theo nhóm ứng dụng, cả ống là quota của ngày, vòng tròn tỉ lệ. Nhìn một lần là hiểu.',
   },
 ]
 
@@ -201,22 +201,22 @@ export default function Landing() {
         <div
           role="img"
           aria-label="Minh họa: dashboard của phụ huynh và đồng hồ trên máy của trẻ cùng đọc một nguồn dữ liệu"
-          className="relative h-[470px] min-w-0 max-w-[560px] flex-[1_1_440px]"
+          className="relative h-[560px] min-w-0 max-w-[560px] flex-[1_1_440px]"
         >
           <i aria-hidden className="absolute top-[30px] -right-10 size-[410px] rounded-full bg-blue-soft" />
           <i aria-hidden className="absolute bottom-0 -left-2.5 size-[130px] rounded-full bg-yellow-soft" />
           <i aria-hidden className="absolute top-[-6px] right-[70px] size-[90px] rounded-full bg-pink-soft" />
           <i aria-hidden className="absolute top-[-10px] left-[170px] size-16 rounded-full bg-accent-soft" />
 
-          <div className="absolute top-10 left-0 w-[336px] rounded-card border border-line bg-surface px-5 py-[18px] shadow-float">
+          <div className="absolute top-0 left-0 w-[336px] rounded-card border border-line bg-surface px-5 py-[18px] shadow-float">
             <div className="mb-3 flex items-center justify-between">
               <b className="text-[15px]">Quota hôm nay</b>
               <span className="rounded-full bg-blue-soft px-2.5 py-1 text-xs font-semibold text-blue-ink">Phụ huynh xem</span>
             </div>
-            <QuotaRing byGroup={RING_TODAY} quota={RING_QUOTA} />
+            <QuotaRing byGroup={RING_TODAY} quota={RING_QUOTA} legend={false} />
           </div>
 
-          <div className="absolute right-0 bottom-[30px] w-[284px] overflow-hidden rounded-[18px] border border-axis bg-surface shadow-float">
+          <div className="absolute right-0 bottom-0 w-[284px] overflow-hidden rounded-[18px] border border-axis bg-surface shadow-float">
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <span className="flex items-center gap-2 text-[13px] font-bold">
                 <span className="grid size-6 place-items-center rounded-[7px] bg-primary text-white">
@@ -298,7 +298,7 @@ export default function Landing() {
             <h2 className="text-[34px] leading-tight font-bold tracking-tight">Nhìn một lần là hiểu con dùng máy thế nào</h2>
             <p className="text-base leading-relaxed text-muted">Mỗi nhóm ứng dụng một màu cố định ở mọi biểu đồ, nên bố mẹ và con đọc cùng một cách.</p>
             <ul className="mt-1.5 flex flex-col gap-3 text-[15px] text-muted">
-              {['Cột xếp chồng theo bốn nhóm ứng dụng', 'Đường quota từng ngày để thấy ngày nào sát giới hạn', 'Vòng tròn cho biết hôm nay còn bao nhiêu quota'].map((text) => (
+              {['Ống xếp chồng theo bốn nhóm ứng dụng', 'Cả ống là quota của ngày, nên thấy ngay ngày nào sát giới hạn', 'Vòng tròn cho biết hôm nay còn bao nhiêu quota'].map((text) => (
                 <li key={text} className="flex items-start gap-2.5">
                   <span className="mt-px grid size-[22px] shrink-0 place-items-center rounded-full bg-accent text-white">
                     <Check className="size-3.5" strokeWidth={3} aria-hidden />
