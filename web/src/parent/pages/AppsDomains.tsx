@@ -1,4 +1,5 @@
-import { LayoutGrid, Plus, Search, Trash2 } from 'lucide-react'
+import { Ban, CircleCheck, LayoutGrid, Plus, Search, Timer, Trash2 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '../../components/ui/Badge.tsx'
 import { Button } from '../../components/ui/Button.tsx'
@@ -26,11 +27,23 @@ const NewAppIcon = groupStyleOf('Chưa phân loại').icon
 type Rule = AppEntry['rule']
 type Filter = 'all' | 'block' | 'limit'
 
+/** Ba cột của bảng ứng dụng sau cột tên: nhóm, quy tắc, giới hạn/ngày. Dùng chung cho dòng tiêu đề và mọi dòng. */
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_76px_250px_84px] items-center gap-2'
+
 const RULE_LABEL: Record<Rule, string> = { allow: 'Cho phép', limit: 'Giới hạn', block: 'Chặn' }
-const RULE_ACTIVE: Record<Rule, string> = {
-  allow: 'bg-accent text-white font-semibold',
-  limit: 'bg-yellow-bright text-yellow-ink font-semibold',
-  block: 'bg-danger-solid text-white font-semibold',
+const RULE_HINT: Record<Rule, string> = {
+  allow: 'Cho phép · dùng thoải mái',
+  limit: 'Giới hạn · tối đa số phút đặt cho mỗi ngày',
+  block: 'Chặn · không mở được',
+}
+/**
+ * Mỗi quy tắc một icon và một màu nhạt. Ô đang chọn: nền màu nhạt + viền mảnh + icon + chữ đậm.
+ * Ô còn lại chỉ có chữ xám, rê chuột thì ám màu của chính nó để biết bấm vào sẽ thành gì.
+ */
+const RULE_STYLE: Record<Rule, { icon: LucideIcon; on: string; hover: string }> = {
+  allow: { icon: CircleCheck, on: 'bg-accent-soft text-accent shadow-[inset_0_0_0_1px_#b9e8d3]', hover: 'hover:bg-accent-soft hover:text-accent' },
+  limit: { icon: Timer, on: 'bg-yellow-soft text-yellow-ink shadow-[inset_0_0_0_1px_#f3d77f]', hover: 'hover:bg-yellow-soft hover:text-yellow-ink' },
+  block: { icon: Ban, on: 'bg-danger-soft text-danger shadow-[inset_0_0_0_1px_#f5c2c2]', hover: 'hover:bg-danger-soft hover:text-danger' },
 }
 
 /** Bỏ dấu và viết thường để tìm "tro choi" ra "Trò chơi". */
@@ -196,11 +209,13 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
           </div>
 
           <div role="table" aria-label="Danh sách ứng dụng">
-            <div role="row" className="grid grid-cols-[minmax(0,1fr)_92px_226px_110px] items-center gap-2.5 pb-2 text-xs font-semibold text-faint">
+            <div role="row" className={cn(ROW_GRID, 'pb-2 text-xs font-semibold text-faint')}>
               <span role="columnheader">Ứng dụng</span>
               <span role="columnheader">Nhóm</span>
               <span role="columnheader">Quy tắc</span>
-              <span role="columnheader">Giới hạn/ngày</span>
+              <span role="columnheader" className="text-center whitespace-nowrap">
+                Giới hạn/ngày
+              </span>
             </div>
 
             {visible.length === 0 && newApps.length === 0 ? (
@@ -213,8 +228,8 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
                 const sched = scheduleName(app.blockedBy)
                 const error = errorOf(app.id)
                 return (
-                  <div key={app.id} role="row" className="grid grid-cols-[minmax(0,1fr)_92px_226px_110px] items-center gap-2.5 border-t border-line py-2.5">
-                    <div role="cell" className="flex min-w-0 items-center gap-2.5">
+                  <div key={app.id} role="row" className={cn(ROW_GRID, 'border-t border-line py-2.5')}>
+                    <div role="cell" className="flex min-w-0 items-center gap-2">
                       <span className={cn('grid size-9 shrink-0 place-items-center rounded-control', style.tile)}>
                         <style.icon className="size-[18px]" aria-hidden />
                       </span>
@@ -237,7 +252,9 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
                           onChange={(text) => updateApp(app.id, { limitMinutes: text === '' ? undefined : Number(text) })}
                         />
                       ) : (
-                        <span className="block text-center text-muted">—</span>
+                        <span className="block text-center text-axis" title="Không đặt giới hạn riêng">
+                          —
+                        </span>
                       )}
                     </div>
                   </div>
@@ -246,12 +263,8 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
             )}
 
             {newApps.map((app) => (
-              <div
-                key={app.id}
-                role="row"
-                className="mt-1.5 grid grid-cols-[minmax(0,1fr)_92px_226px_110px] items-center gap-2.5 border-t-2 border-dashed border-axis py-3.5"
-              >
-                <div role="cell" className="flex min-w-0 items-center gap-2.5">
+              <div key={app.id} role="row" className={cn(ROW_GRID, 'mt-1.5 border-t-2 border-dashed border-axis py-3.5')}>
+                <div role="cell" className="flex min-w-0 items-center gap-2">
                   <span className="grid size-9 shrink-0 place-items-center rounded-control border-2 border-dashed border-axis bg-surface text-muted">
                     <NewAppIcon className="size-[18px]" aria-hidden />
                   </span>
@@ -350,22 +363,33 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
 function RuleButtons({ app, onChange, only }: { app: AppEntry; onChange: (rule: Rule) => void; only?: Rule[] }) {
   const rules = only ?? (['allow', 'limit', 'block'] as Rule[])
   return (
-    <div role="radiogroup" aria-label={`Quy tắc cho ${app.name}`} className="inline-flex overflow-hidden rounded-control border border-axis bg-surface">
-      {rules.map((r) => (
-        <button
-          key={r}
-          type="button"
-          role="radio"
-          aria-checked={app.rule === r}
-          onClick={() => onChange(r)}
-          className={cn(
-            'h-10 px-3 text-[13px] whitespace-nowrap transition-colors duration-150',
-            app.rule === r ? RULE_ACTIVE[r] : 'text-muted hover:bg-primary-soft',
-          )}
-        >
-          {RULE_LABEL[r]}
-        </button>
-      ))}
+    // Thanh "viên thuốc": các ô chia đều bề rộng (hàng chỉ có 2 lựa chọn vẫn dài bằng 3 ô), nên đổi quy tắc không làm thanh đổi cỡ.
+    <div
+      role="radiogroup"
+      aria-label={`Quy tắc cho ${app.name}`}
+      className="grid w-[250px] auto-cols-fr grid-flow-col gap-0.5 rounded-full bg-gray-soft p-[3px]"
+    >
+      {rules.map((r) => {
+        const { icon: Icon, on, hover } = RULE_STYLE[r]
+        const checked = app.rule === r
+        return (
+          <button
+            key={r}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            title={RULE_HINT[r]}
+            onClick={() => onChange(r)}
+            className={cn(
+              'inline-flex h-[34px] min-w-0 items-center justify-center gap-[3px] rounded-full px-0.5 text-[12.5px] whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-out-strong active:scale-[0.97]',
+              checked ? cn(on, 'font-semibold') : cn('font-medium text-muted', hover),
+            )}
+          >
+            {checked && <Icon className="size-3.5 shrink-0" aria-hidden />}
+            {RULE_LABEL[r]}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -377,16 +401,24 @@ function LimitInput({ app, error, onChange }: { app: AppEntry; error: string | u
       <label htmlFor={id} className="sr-only">
         Giới hạn mỗi ngày cho {app.name}, tính bằng phút
       </label>
-      <div className={cn('flex h-10 items-center rounded-control border bg-surface pr-2.5', error ? 'border-2 border-danger-solid' : 'border-axis focus-within:border-primary')}>
+      <div
+        className={cn(
+          'flex h-10 items-center gap-1 rounded-full px-2.5',
+          error
+            ? 'bg-surface shadow-[inset_0_0_0_2px_var(--color-danger-solid)]'
+            : 'bg-yellow-soft text-yellow-ink shadow-[inset_0_0_0_1px_#f3d77f] focus-within:shadow-[inset_0_0_0_2px_var(--color-primary)]',
+        )}
+      >
+        <Timer className="size-3 shrink-0" aria-hidden />
         <input
           id={id}
           inputMode="numeric"
           value={app.limitMinutes ?? ''}
           aria-invalid={error ? true : undefined}
           onChange={(e) => onChange(digitsOnly(e.target.value))}
-          className="w-full bg-transparent px-2.5 text-right text-[13px] font-bold outline-none"
+          className="w-full min-w-0 bg-transparent text-right text-[13px] font-bold outline-none"
         />
-        <span className="text-xs text-muted">phút</span>
+        <span className="text-xs">phút</span>
       </div>
       {error && <p className="mt-1 text-[11px] leading-tight font-semibold text-danger">{error}</p>}
     </div>
