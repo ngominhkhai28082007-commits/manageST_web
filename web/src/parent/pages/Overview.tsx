@@ -79,6 +79,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
       <dl aria-label="Số liệu hôm nay" className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
         <StatCard
           tone="blue"
+          subHidden
           icon={Monitor}
           label="Đã dùng hôm nay"
           value={formatDuration(dash.used)}
@@ -86,6 +87,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
         />
         <StatCard
           tone="green"
+          subHidden
           icon={Hourglass}
           label="Còn lại hôm nay"
           value={dash.quota > 0 && dash.remaining === 0 ? 'Đã hết giờ' : formatDuration(dash.remaining)}
@@ -93,6 +95,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
         />
         <StatCard
           tone="yellow"
+          subHidden
           icon={Inbox}
           label="Yêu cầu chờ duyệt"
           value={String(pending.length)}
@@ -100,6 +103,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
         />
         <StatCard
           tone="pink"
+          subHidden
           icon={Wifi}
           label="Thiết bị trực tuyến"
           value={`${online} / ${devices.length}`}

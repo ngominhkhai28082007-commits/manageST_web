@@ -93,7 +93,7 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
       ? 'Chưa có kỳ trước để so sánh'
       : diff === 0
         ? `Bằng ${range === 7 ? 'tuần' : 'tháng'} trước`
-        : `${diff < 0 ? 'Ít' : 'Nhiều'} hơn ${range === 7 ? 'tuần' : 'tháng'} trước ${formatDuration(Math.abs(Math.round(diff / range)))} mỗi ngày`
+        : `${diff < 0 ? 'Ít' : 'Nhiều'} hơn ${range === 7 ? 'tuần' : 'tháng'} trước ${formatDuration(Math.abs(Math.round(diff / range)))}`
 
   return (
     <>

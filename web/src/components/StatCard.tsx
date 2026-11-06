@@ -14,21 +14,23 @@ type Props = {
   label: string
   value: string
   sub: string
+  /** Ẩn dòng phụ khỏi màn hình cho thẻ gọn hơn. Nội dung vẫn hiện khi rê chuột vào thẻ và vẫn được trình đọc màn hình đọc. */
+  subHidden?: boolean
 }
 
-/** Thẻ số liệu màu nhạt (Tổng quan, Báo cáo). Phải đặt trong thẻ <dl>: nhãn là <dt>, số và dòng phụ là <dd>. */
-export function StatCard({ tone, icon: Icon, label, value, sub }: Props) {
+/**
+ * Thẻ số liệu màu nhạt, gọn (Tổng quan, Báo cáo): icon bên trái, bên phải nhãn nhỏ ở trên và số ở dưới, dòng phụ (nếu hiện) dưới cùng.
+ * Phải đặt trong thẻ <dl>: nhãn là <dt>, số và dòng phụ là <dd>.
+ */
+export function StatCard({ tone, icon: Icon, label, value, sub, subHidden = false }: Props) {
   return (
-    <div className={cn('relative flex flex-col gap-0.5 rounded-card px-[18px] py-4', TONE[tone].box)}>
-      <dt className="text-[13px] font-medium text-muted">{label}</dt>
-      <span
-        aria-hidden
-        className={cn('absolute top-3 right-3 grid size-[34px] place-items-center rounded-[10px] bg-surface', TONE[tone].icon)}
-      >
+    <div title={subHidden ? sub : undefined} className={cn('grid grid-cols-[36px_minmax(0,1fr)] items-center gap-x-3 rounded-xl px-3.5 py-3', TONE[tone].box)}>
+      <span aria-hidden className={cn('col-start-1 row-span-3 row-start-1 grid size-9 place-items-center rounded-[10px] bg-surface', TONE[tone].icon)}>
         <Icon className="size-[18px]" />
       </span>
-      <dd className="mt-3 text-[28px] leading-tight font-bold tracking-tight tabular-nums">{value}</dd>
-      <dd className="text-xs text-muted">{sub}</dd>
+      <dt className="col-start-2 text-xs leading-[1.3] font-medium text-muted">{label}</dt>
+      <dd className="col-start-2 text-[22px] leading-[1.15] font-bold tracking-tight tabular-nums">{value}</dd>
+      <dd className={cn('col-start-2 text-xs leading-[1.3] text-muted', subHidden && 'sr-only')}>{sub}</dd>
     </div>
   )
 }
