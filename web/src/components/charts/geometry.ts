@@ -36,6 +36,23 @@ export function columnPath(x: number, width: number, top: number, bottom: number
   return `M${x} ${bottom}V${top + r}Q${x} ${top} ${x + r} ${top}H${right - r}Q${right} ${top} ${right} ${top + r}V${bottom}Z`
 }
 
+/**
+ * Ba mặt nhìn thấy của một khối hộp đặt đứng, nhìn chéo (kiểu isometric): mặt trái, mặt phải và mặt trên.
+ * `sideTop` và `sideBottom` là toạ độ y của mép trên và mép dưới của hai mặt bên (ở hai cạnh trái, phải);
+ * `depth` là nửa chiều cao của hình thoi mặt trên, cũng là độ "nhô xuống" của cạnh giữa phía trước.
+ * Trả về chuỗi toạ độ dùng thẳng cho thẻ <polygon>.
+ */
+export function prismFaces(cx: number, halfWidth: number, depth: number, sideTop: number, sideBottom: number) {
+  const left = cx - halfWidth
+  const right = cx + halfWidth
+  const points = (...p: Array<[number, number]>) => p.map(([x, y]) => `${x},${y}`).join(' ')
+  return {
+    left: points([left, sideTop], [cx, sideTop + depth], [cx, sideBottom + depth], [left, sideBottom]),
+    right: points([cx, sideTop + depth], [right, sideTop], [right, sideBottom], [cx, sideBottom + depth]),
+    top: points([left, sideTop], [cx, sideTop - depth], [right, sideTop], [cx, sideTop + depth]),
+  }
+}
+
 /** Dòng nhỏ trong chú giải khi di chuột: "Quota 4g00 · 56%". Dùng quá quota thì nói thẳng là vượt. */
 export function quotaNote(minutes: number, quota: number): string {
   if (quota <= 0) return 'Chưa đặt quota'
