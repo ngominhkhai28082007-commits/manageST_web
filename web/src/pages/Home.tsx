@@ -1,7 +1,8 @@
-import { ArrowRight, Clock, Columns2, LayoutDashboard, MonitorSmartphone } from 'lucide-react'
+import { ArrowRight, Columns2, LayoutDashboard, MonitorSmartphone } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { IS_REMOTE } from '../api/config.ts'
+import { Logo } from '../components/Logo.tsx'
 
 type Entry = {
   to: string
@@ -38,9 +39,7 @@ export default function Home() {
       <i aria-hidden className="pointer-events-none absolute top-32 left-36 size-24 rounded-full bg-pink-soft" />
 
       <header className="relative z-10 flex items-center gap-3 px-10 py-7">
-        <span className="grid size-9 place-items-center rounded-control bg-primary text-white">
-          <Clock className="size-5" aria-hidden />
-        </span>
+        <Logo variant="tile" className="size-9" />
         <span className="text-base font-bold">Giờ Xanh</span>
       </header>
 

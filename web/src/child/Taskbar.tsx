@@ -1,5 +1,6 @@
-import { Clock, MessageCircle, Play, GraduationCap, Globe, Volume2, Wifi } from 'lucide-react'
+import { MessageCircle, Play, GraduationCap, Globe, Volume2, Wifi } from 'lucide-react'
 import type { RefObject } from 'react'
+import { Logo } from '../components/Logo.tsx'
 import { formatClock, formatDate } from '../lib/time.ts'
 
 type Props = {
@@ -58,7 +59,7 @@ export function Taskbar({ now, showTray, trayOpen, onToggleTray, trayRef }: Prop
             aria-label="Giờ Xanh – đồng hồ"
             className="grid size-[38px] place-items-center rounded-lg border-2 border-primary bg-surface text-primary transition-transform duration-150 ease-out-strong active:scale-95"
           >
-            <Clock className="size-[18px]" aria-hidden />
+            <Logo variant="mono" className="size-6 text-ink" />
           </button>
         )}
         <div className="px-2 text-right text-xs leading-tight font-semibold tabular-nums">

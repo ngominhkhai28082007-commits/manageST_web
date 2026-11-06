@@ -1,6 +1,7 @@
-import { Clock, Moon, WifiOff } from 'lucide-react'
+import { Moon, WifiOff } from 'lucide-react'
 import { useRef } from 'react'
 import { GroupBar } from '../components/charts/GroupBar.tsx'
+import { Logo } from '../components/Logo.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { getChildDashboard, isDeviceActive, nextLock } from '../data/selectors.ts'
@@ -46,9 +47,7 @@ export function TrayPopup({ childId, device, pending, onClose, trayRef, onReques
     >
       <div className="flex items-center justify-between gap-2 border-b border-line px-[18px] py-3.5">
         <div className="flex items-center gap-2.5 text-[15px] font-bold">
-          <span className="grid size-8 place-items-center rounded-[9px] bg-primary text-white">
-            <Clock className="size-[18px]" aria-hidden />
-          </span>
+          <Logo variant="tile" className="size-8" />
           Giờ Xanh
         </div>
         {offline ? (

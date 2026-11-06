@@ -1,7 +1,7 @@
-import { Clock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
+import { Logo } from '../components/Logo.tsx'
 import { useStore } from '../data/useStore.ts'
 
 type Props = {
@@ -25,9 +25,7 @@ export function AuthLayout({ title, subtitle, children }: Props) {
 
       <header className="relative z-10 flex items-center justify-between gap-3 px-10 py-7">
         <div className="flex items-center gap-2.5 text-base font-bold">
-          <span className="grid size-9 place-items-center rounded-control bg-primary text-white">
-            <Clock className="size-5" aria-hidden />
-          </span>
+          <Logo variant="tile" className="size-9" />
           Giờ Xanh
         </div>
         <span className="text-[13px] text-muted">Tài khoản phụ huynh</span>

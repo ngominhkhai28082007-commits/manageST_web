@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { QuotaRing } from '../components/charts/QuotaRing.tsx'
 import { StackedBars } from '../components/charts/StackedBars.tsx'
+import { Logo } from '../components/Logo.tsx'
 import { LinkButton } from '../components/ui/LinkButton.tsx'
 import { COLLECTED, NOT_COLLECTED, RETENTION_DAYS } from '../content/policy.ts'
 
@@ -99,9 +100,7 @@ function Section({ id, className = '', children }: { id?: string; className?: st
 function Brand({ small = false }: { small?: boolean }) {
   return (
     <span className={`flex items-center gap-2.5 font-bold ${small ? 'text-[15px]' : 'text-base'}`}>
-      <span className={`grid place-items-center bg-primary text-white ${small ? 'size-[30px] rounded-[9px]' : 'size-9 rounded-control'}`}>
-        <Clock className={small ? 'size-4' : 'size-5'} aria-hidden />
-      </span>
+      <Logo variant="tile" className={small ? 'size-[30px]' : 'size-9'} />
       Giờ Xanh
     </span>
   )
@@ -219,9 +218,7 @@ export default function Landing() {
           <div className="absolute right-0 bottom-0 w-[284px] overflow-hidden rounded-[18px] border border-axis bg-surface shadow-float">
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <span className="flex items-center gap-2 text-[13px] font-bold">
-                <span className="grid size-6 place-items-center rounded-[7px] bg-primary text-white">
-                  <Clock className="size-3.5" aria-hidden />
-                </span>
+                <Logo variant="tile" className="size-6" />
                 Giờ Xanh
               </span>
               <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-[11px] font-semibold text-accent">

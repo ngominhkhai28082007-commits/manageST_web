@@ -1,6 +1,7 @@
-import { Clock, LogOut } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { Logo } from '../components/Logo.tsx'
 import { pendingRequests } from '../data/selectors.ts'
 import { useSelector, useStore } from '../data/useStore.ts'
 import { cn } from '../lib/cn.ts'
@@ -37,9 +38,7 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-3 z-20 my-3 ml-3 flex h-[calc(100vh-24px)] min-h-[560px] w-[72px] shrink-0 flex-col items-center gap-2 rounded-[20px] border border-line bg-surface px-2.5 py-3.5 shadow-[0_4px_16px_rgb(14_36_51/0.06)]">
-      <div role="img" aria-label="Giờ Xanh" className="mb-3 grid size-10 place-items-center rounded-control bg-primary text-white">
-        <Clock className="size-5" aria-hidden />
-      </div>
+      <Logo variant="tile" label="Giờ Xanh" className="mb-3 size-10" />
 
       <nav aria-label="Menu chính" className="flex flex-1 flex-col items-center gap-2">
         {NAV_ITEMS.map((item) => (
