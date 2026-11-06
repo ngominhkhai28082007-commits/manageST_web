@@ -1,26 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn.ts'
 import { CHART } from './geometry.ts'
-import type { Scale } from './geometry.ts'
-
-/** Các vạch kẻ ngang và nhãn giờ ở bên trái. Vạch 0 đậm hơn để làm đáy. */
-export function Axes({ scale }: { scale: Scale }) {
-  return (
-    <g>
-      {scale.ticks.map((minutes) => {
-        const y = scale.y(minutes)
-        return (
-          <g key={minutes}>
-            <line x1={CHART.left} x2={CHART.right} y1={y} y2={y} className={minutes === 0 ? 'stroke-axis' : 'stroke-grid'} />
-            <text x={CHART.left - 8} y={y + 4} textAnchor="end" className="fill-faint text-[11px]">
-              {minutes / 60}g
-            </text>
-          </g>
-        )
-      })}
-    </g>
-  )
-}
 
 export type TipLine = { text: string; strong?: boolean }
 
@@ -68,14 +48,6 @@ export function LegendItem({ swatch, children }: { swatch: ReactNode; children: 
 
 export const Swatch = ({ className }: { className: string }) => (
   <i aria-hidden className={cn('size-3 shrink-0 rounded-[3px]', className)} />
-)
-
-/** Mẫu đường quota trong chú giải: một gạch ngang có chấm tròn ở giữa, giống đường vẽ trên biểu đồ. */
-export const QuotaSwatch = () => (
-  <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden>
-    <line x1="0" x2="24" y1="6" y2="6" className="stroke-ink" strokeWidth="2" />
-    <circle cx="12" cy="6" r="4" className="fill-ink stroke-surface" strokeWidth="2" />
-  </svg>
 )
 
 // ---- Các mảnh dùng chung cho biểu đồ ống khối (WeekBars, StackedTubes) -----------------------------------------------
@@ -126,7 +98,10 @@ export function TubeSegment({ faces, className, withTop, seam = false }: { faces
   )
 }
 
-/** Ba dòng nhãn dưới đáy ống: phần trăm, tên ngày, số giờ. Hôm nay đậm hơn; vượt quota thì phần trăm màu đỏ. */
+/**
+ * Ba dòng nhãn dưới đáy ống: phần trăm, tên ngày, số giờ. Hôm nay đậm hơn; vượt quota thì phần trăm màu đỏ.
+ * `dateOnly` (nhiều ống, ô hẹp): chỉ ghi tên ngày, phần trăm và giờ xem ở khung thông tin khi rê chuột.
+ */
 export function TubeLabels({
   cx,
   y,
@@ -135,6 +110,7 @@ export function TubeLabels({
   hours,
   over,
   emphasis,
+  dateOnly = false,
 }: {
   cx: number
   y: number
@@ -143,7 +119,15 @@ export function TubeLabels({
   hours: string
   over: boolean
   emphasis: boolean
+  dateOnly?: boolean
 }) {
+  if (dateOnly) {
+    return (
+      <text x={cx} y={y} textAnchor="middle" className={cn('text-xs', emphasis ? 'fill-ink font-bold' : 'fill-muted')}>
+        {label}
+      </text>
+    )
+  }
   return (
     <>
       <text

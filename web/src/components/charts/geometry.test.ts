@@ -45,6 +45,21 @@ describe('tubeLayout', () => {
   it('số ống bằng 0 không làm chia cho 0', () => {
     expect(Number.isFinite(tubeLayout(0).slot)).toBe(true)
   })
+
+  it('7 ngày: đủ ba dòng nhãn dưới mọi ống', () => {
+    const l = tubeLayout(7)
+    expect(l.sparse).toBe(false)
+    expect(Array.from({ length: 7 }, (_, i) => l.hasLabel(i))).toEqual(Array(7).fill(true))
+  })
+
+  it('30 ngày: ống mảnh lại, nhãn thưa mỗi 5 ngày và luôn có ống cuối (hôm nay), khung thấp hơn', () => {
+    const l = tubeLayout(30)
+    expect(l.sparse).toBe(true)
+    expect(l.half).toBeLessThan(6)
+    expect(l.view.height).toBeLessThan(tubeLayout(7).view.height)
+    const labelled = Array.from({ length: 30 }, (_, i) => i).filter((i) => l.hasLabel(i))
+    expect(labelled).toEqual([0, 5, 10, 15, 20, 25, 29])
+  })
 })
 
 describe('usageShare', () => {

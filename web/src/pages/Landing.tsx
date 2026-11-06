@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { QuotaRing } from '../components/charts/QuotaRing.tsx'
-import { StackedBars } from '../components/charts/StackedBars.tsx'
+import { StackedTubes } from '../components/charts/StackedTubes.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { LinkButton } from '../components/ui/LinkButton.tsx'
 import { COLLECTED, NOT_COLLECTED, RETENTION_DAYS } from '../content/policy.ts'
@@ -307,7 +307,7 @@ export default function Landing() {
           </div>
           <div className="min-w-0 flex-[1.5_1_520px] rounded-card border border-line bg-surface p-6 shadow-float">
             <h3 className="mb-2 text-base font-bold">Thời gian dùng theo ngày</h3>
-            <StackedBars days={WEEK} />
+            <StackedTubes days={WEEK} />
           </div>
         </div>
       </Section>

@@ -2,7 +2,7 @@ import { Monitor, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { GroupBar } from '../../components/charts/GroupBar.tsx'
 import { QuotaRing } from '../../components/charts/QuotaRing.tsx'
-import { StackedBars } from '../../components/charts/StackedBars.tsx'
+import { StackedTubes } from '../../components/charts/StackedTubes.tsx'
 import { AppUsageList } from '../../components/AppUsageList.tsx'
 import { DomainList } from '../../components/DomainList.tsx'
 import { Badge } from '../../components/ui/Badge.tsx'
@@ -91,7 +91,7 @@ export function TransparencyView({ childId, onOpenPolicy }: Props) {
             </Card>
           ) : (
             <Card title={`Thời gian dùng ${range === '30d' ? 30 : 7} ngày`}>
-              <StackedBars days={period.map((d) => ({ label: d.label, byGroup: d.byGroup, quota: d.quota }))} />
+              <StackedTubes days={period.map((d) => ({ label: d.label, byGroup: d.byGroup, quota: d.quota }))} />
             </Card>
           )}
           <Card title={`Ứng dụng đã mở ${when}`} className="flex-1">

@@ -7,11 +7,12 @@ import { GROUP_STYLE, totalOf } from './stackedGroups.ts'
 import type { StackedDay } from './stackedGroups.ts'
 
 /**
- * Ống khối xếp chồng theo nhóm ứng dụng (dùng cho 7 ngày): cả ống là quota của ngày, các đoạn màu cộng lại là phần đã dùng.
+ * Ống khối xếp chồng theo nhóm ứng dụng (dùng cho 7 và 30 ngày): cả ống là quota của ngày, các đoạn màu cộng lại là phần đã dùng.
  * Mỗi đoạn cao đúng bằng số phút của nhóm đó nhân cùng một tỉ lệ (chiều cao ống chia quota), nên các đoạn luôn khớp phần đã dùng.
  * Vượt quota thì ống đầy và các đoạn chia theo tỉ lệ của chúng trong tổng đã dùng; nắp ống viền đỏ và phần trăm màu đỏ.
  */
 export function StackedTubes({ days }: { days: StackedDay[] }) {
+  if (days.length === 0) return null
   const layout = tubeLayout(days.length)
   const anyOver = days.some((d) => usageShare(totalOf(d), d.quota).over)
 
@@ -43,15 +44,18 @@ export function StackedTubes({ days }: { days: StackedDay[] }) {
                 })}
               </g>
               <TubeLid faces={tube} over={share.over} />
-              <TubeLabels
-                cx={cx}
-                y={layout.base + layout.depth + 22}
-                percent={share.label}
-                label={d.label}
-                hours={formatShortHours(total)}
-                over={share.over}
-                emphasis={i === days.length - 1}
-              />
+              {layout.hasLabel(i) && (
+                <TubeLabels
+                  cx={cx}
+                  y={layout.base + layout.depth + 22}
+                  percent={share.label}
+                  label={d.label}
+                  hours={formatShortHours(total)}
+                  over={share.over}
+                  emphasis={i === days.length - 1}
+                  dateOnly={layout.sparse}
+                />
+              )}
             </g>
           )
         })}

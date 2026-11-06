@@ -1,40 +1,7 @@
 import { formatShortHours } from '../../lib/time.ts'
 
-// Biểu đồ cột vẽ bằng SVG trong một khung cố định 482 x 270; trình duyệt tự co giãn theo chiều rộng thẻ.
-export const CHART = { width: 482, height: 270, left: 36, right: 476, top: 14, base: 224 } as const
-
-export type Scale = {
-  /** Số phút ở vạch cao nhất của trục. */
-  max: number
-  /** Số phút tại mỗi vạch kẻ ngang (0, 60, 120...). */
-  ticks: number[]
-  /** Đổi số phút thành toạ độ y (0 phút nằm sát đáy). */
-  y: (minutes: number) => number
-}
-
-/** Trục tung theo giờ, một trục duy nhất cho cả cột và đường quota. Vạch cách nhau 1 giờ, hoặc 2 giờ nếu cột cao quá 6 giờ. */
-export function makeScale(peakMinutes: number): Scale {
-  const step = peakMinutes > 360 ? 120 : 60
-  const max = Math.max(step, Math.ceil(peakMinutes / step) * step)
-  const ticks = Array.from({ length: max / step + 1 }, (_, i) => i * step)
-  const span = CHART.base - CHART.top
-  return { max, ticks, y: (minutes) => CHART.base - (Math.min(Math.max(minutes, 0), max) / max) * span }
-}
-
-/** Chia chiều ngang thành `count` ô bằng nhau; `centerOf(i)` là tâm của ô thứ i. */
-export function slotsOf(count: number) {
-  const slot = (CHART.right - CHART.left) / Math.max(count, 1)
-  return { slot, centerOf: (i: number) => CHART.left + slot * (i + 0.5) }
-}
-
-/** Đường viền của một cột có hai góc trên bo tròn. Cột thấp hơn 4px thì bo vừa đủ để không méo. */
-export function columnPath(x: number, width: number, top: number, bottom: number, round = true): string {
-  const height = bottom - top
-  if (height <= 0) return ''
-  const r = round ? Math.min(4, height, width / 2) : 0
-  const right = x + width
-  return `M${x} ${bottom}V${top + r}Q${x} ${top} ${x + r} ${top}H${right - r}Q${right} ${top} ${right} ${top + r}V${bottom}Z`
-}
+// Biểu đồ ống khối vẽ bằng SVG trong một khung cố định rộng 482; trình duyệt tự co giãn theo chiều rộng thẻ.
+export const CHART = { width: 482 } as const
 
 /**
  * Ba mặt nhìn thấy của một khối hộp đặt đứng, nhìn chéo (kiểu isometric): mặt trái, mặt phải và mặt trên.
@@ -53,9 +20,15 @@ export function prismFaces(cx: number, halfWidth: number, depth: number, sideTop
   }
 }
 
-// ---- Biểu đồ ống khối (7 ngày): cả ống là quota của ngày, phần màu là phần đã dùng ----------------------------------
+// ---- Biểu đồ ống khối (7 và 30 ngày): cả ống là quota của ngày, phần màu là phần đã dùng ------------------------------
 
 const TUBE_VIEW = { width: CHART.width, height: 284 } as const
+/** Chiều cao khung khi dưới mỗi ống chỉ còn một dòng nhãn (nhiều ống). */
+const SPARSE_VIEW_HEIGHT = 250
+/** Từ chừng này ống trở lên mỗi ô chỉ rộng cỡ 15px, không đủ chỗ cho ba dòng nhãn dưới mỗi ống. */
+const FULL_LABEL_MAX = 14
+/** Khi nhãn thưa: cứ mỗi chừng này ống thì ghi ngày một lần (cộng thêm ống cuối, là hôm nay). */
+const LABEL_EVERY = 5
 const TUBE_PAD = 8
 /** Toạ độ y của đỉnh sau của ống. Chừa phía trên cho khung thông tin khi rê chuột. */
 const TUBE_TOP = 28
@@ -64,14 +37,22 @@ const TUBE_BASE = 214
 /** Phần nhô thấp nhất cho một ngày có dùng máy, để ngày dùng rất ít vẫn thấy được một lớp màu. */
 const MIN_FILL = 4
 
-/** Bố cục của `count` ống nằm ngang trong khung vẽ: mỗi ống một ô, rộng tối đa 44px, nhìn chéo nên mặt trên cao bằng nửa chiều rộng. */
+/**
+ * Bố cục của `count` ống nằm ngang trong khung vẽ: mỗi ống một ô, rộng tối đa 44px, nhìn chéo nên mặt trên cao bằng nửa chiều rộng.
+ * Nhiều ống (30 ngày) thì ống mảnh lại và nhãn thưa: chỉ ghi tên ngày dưới một số ống, phần trăm và giờ xem khi rê chuột.
+ */
 export function tubeLayout(count: number) {
   const slot = (TUBE_VIEW.width - TUBE_PAD * 2) / Math.max(count, 1)
   const half = Math.min(22, slot * 0.34)
   const depth = half * 0.5
   const sideTop = TUBE_TOP + depth
+  const sparse = count > FULL_LABEL_MAX
   return {
-    view: TUBE_VIEW,
+    view: sparse ? { ...TUBE_VIEW, height: SPARSE_VIEW_HEIGHT } : TUBE_VIEW,
+    /** Nhãn thưa: chỉ một dòng (tên ngày) và chỉ dưới một số ống. */
+    sparse,
+    /** Ống thứ i có nhãn dưới đáy không. */
+    hasLabel: (i: number) => !sparse || i % LABEL_EVERY === 0 || i === count - 1,
     slot,
     /** Mép trái của ô đầu tiên. */
     left: TUBE_PAD,
