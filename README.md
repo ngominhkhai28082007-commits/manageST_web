@@ -1,0 +1,102 @@
+# Giờ Xanh: quản lý thời gian sử dụng màn hình của trẻ em
+
+Hệ thống giúp phụ huynh và trẻ **cùng** quản lý thời gian dùng máy tính. Phụ huynh đặt quota, lịch tuần, danh sách ứng dụng và
+tên miền, duyệt yêu cầu xin thêm giờ và xem báo cáo. Trẻ thấy đồng hồ còn lại, xin thêm giờ và xem lại **đúng dữ liệu** mà phụ huynh đang xem.
+
+App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
+
+- Phụ huynh và trẻ cùng đọc và đồng ý ở bước ghép nối. Trẻ không đồng ý thì máy không được kích hoạt.
+- Chỉ thu thập thời gian dùng máy, tên ứng dụng đang mở và tên miền (không có nội dung trang). Không ghi phím, tin nhắn, ảnh màn hình, camera, micro, mật khẩu.
+- Trẻ xem lại được đúng dữ liệu của mình ở "Màn hình minh bạch"; mọi lần phụ huynh xem báo cáo đều vào nhật ký.
+- Trẻ có thể gửi yêu cầu thu hồi đồng thuận (phụ huynh chỉ có nút xác nhận) hoặc tự gỡ app. Phụ huynh có nút xóa toàn bộ dữ liệu của trẻ; dữ liệu tự xóa sau 90 ngày.
+
+## Trạng thái của bản này
+
+| Phần | Thư mục | Trạng thái |
+|---|---|---|
+| Web: dashboard phụ huynh, máy trẻ (mô phỏng trên trình duyệt), đăng ký, đăng nhập, quên mật khẩu, trang giới thiệu, chính sách | `web/` | Xong, dùng được |
+| Máy chủ OGK-Server (FastAPI + SQLite WAL): tài khoản, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, nhật ký, WebSocket | `server/` | Xong, dùng được |
+| Tài liệu kỹ thuật, wireframe, logo | `docs/`, `wireframe/`, `design/` | Xong |
+| OGK-Agent cho Windows (Tray UI, chặn thật, dịch vụ Windows, DNS proxy) | nhánh `feature/agent-windows` | Chưa nằm trong bản này |
+
+Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
+đăng nhập Google chưa kiểm tra `id_token`; chưa có migration cơ sở dữ liệu. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
+
+## Chạy thử nhanh (không cần máy chủ)
+
+Cần Node.js 20.19 trở lên (bản 20) hoặc 22.12 trở lên (đã thử với Node 24).
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Mở http://localhost:5173. Bản này dùng "máy chủ giả" ngay trong trình duyệt, có sẵn dữ liệu mẫu và đồng hồ giả.
+Đăng nhập phụ huynh bằng tài khoản mẫu: tên đăng nhập `an.me`, mật khẩu `matkhau123` (hoặc số điện thoại `0912345678`).
+Mở thêm một tab ở http://localhost:5173/may-tre để xem máy của trẻ; hai tab tự thấy nhau.
+
+## Chạy với máy chủ thật
+
+Cần Python 3.12 trở lên. Mở hai cửa sổ dòng lệnh.
+
+**Cửa sổ 1, máy chủ** (cổng 8000):
+
+```powershell
+cd server
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+$env:OGK_DEV_MODE = "1"
+.venv\Scripts\python.exe -m uvicorn ogk_server.main:create_app --factory --port 8000
+```
+
+Trên Linux hoặc macOS: dùng `.venv/bin/python` và `OGK_DEV_MODE=1 .venv/bin/python -m uvicorn ...`.
+Nếu có `uv`: `uv venv .venv --python 3.12` rồi `uv pip install --python .venv/Scripts/python.exe -e ".[dev]"`.
+Tài liệu API tương tác: http://127.0.0.1:8000/docs.
+
+**Cửa sổ 2, web nối máy chủ:**
+
+```bash
+cd web
+npm install
+npm run dev:api
+```
+
+Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho phép địa chỉ này gọi API). Bản này không có dữ liệu mẫu: bạn đăng ký tài khoản mới.
+
+### Kịch bản thử khoảng 5 phút
+
+1. Đăng ký tài khoản phụ huynh (`/dang-ky`). Xong thì màn "Thêm thiết bị" mở ra: nhập tên trẻ, năm sinh, tên máy, hệ điều hành.
+2. Đọc phần dữ liệu được thu thập, tích đồng ý, bấm "Tôi đồng ý, tạo mã ghép nối": màn hình hiện mã 6 số.
+3. Bấm "Mở máy của trẻ để thử" (tab mới, `/may-tre/ghep-noi`), nhập mã, tích "Mình đã đọc và hiểu", bấm "Mình đồng ý". Tab phụ huynh tự báo "Đã ghép nối thành công".
+4. Trên máy trẻ, mở "Công cụ demo" (chỉ có ở bản bấm thử) và bấm "Cộng 15 phút sử dụng" vài lần. Số liệu hiện ở Tổng quan và Báo cáo của phụ huynh sau vài giây.
+5. Trên máy trẻ, bấm biểu tượng đồng hồ rồi "Xin thêm giờ", chọn số phút và lý do, gửi. Phụ huynh vào "Yêu cầu" và bấm "Duyệt". Máy trẻ báo "Bố mẹ cho thêm 30 phút" gần như ngay.
+6. Vào "Báo cáo" (nút 7 ngày hoặc 30 ngày) và "Nhật ký truy cập". Trên máy trẻ mở "Màn hình minh bạch": số liệu giống hệt của phụ huynh.
+
+## Kiểm thử
+
+```bash
+cd web && npm test          # 159 test giao diện và logic
+cd web && npm run lint      # oxlint
+cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
+cd server && .venv/Scripts/python.exe -m pytest     # 75 test máy chủ
+```
+
+## Cấu trúc thư mục
+
+| Thư mục | Nội dung |
+|---|---|
+| `web/` | Web React 19 + Vite + TypeScript + Tailwind v4. Hai kho dữ liệu: giả (`src/data/`) và nối máy chủ (`src/data/remote/`) |
+| `server/` | OGK-Server: FastAPI, SQLAlchemy, SQLite. Mã trong `ogk_server/`, test trong `tests/` |
+| `docs/` | `bao-cao-web.md`: luồng chạy, API, mạng, đăng nhập, SMS và OTP; thiết kế và kế hoạch giao diện |
+| `wireframe/` | Wireframe các màn hình (SVG, PNG) |
+| `design/logo/` | Nguồn logo Giờ Xanh |
+| `Architecture.md` | Kiến trúc hệ thống theo slide: agent, máy chủ, dashboard, giao thức |
+
+## Tài liệu
+
+- [Kiến trúc hệ thống](Architecture.md)
+- [Báo cáo kỹ thuật web](docs/bao-cao-web.md)
+- [Máy chủ OGK-Server](server/README.md): biến môi trường, nhóm API, TLS
+- [Web](web/README.md): hai cách chạy và các lệnh
+- [Quy định làm việc](CLAUDE.md) và [hướng dẫn Git](HUONG-DAN-GIT.md)
