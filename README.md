@@ -17,7 +17,8 @@ App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
 | Web: dashboard phụ huynh, máy trẻ (mô phỏng trên trình duyệt), đăng ký, đăng nhập, quên mật khẩu, trang giới thiệu, chính sách | `web/` | Xong, dùng được |
 | Máy chủ OGK-Server (FastAPI + SQLite WAL): tài khoản, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, nhật ký, WebSocket | `server/` | Xong, dùng được |
 | Tài liệu kỹ thuật, wireframe, logo | `docs/`, `wireframe/`, `design/` | Xong |
-| OGK-Agent cho Windows (Tray UI, chặn thật, dịch vụ Windows, DNS proxy) | nhánh `feature/agent-windows` | Chưa nằm trong bản này |
+| OGK-Agent cho Windows, **lát 1 trong 5**: ghép nối có đồng ý của trẻ, heartbeat, chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, chuông WebSocket | `agent/` | Lát 1 xong, chạy bằng dòng lệnh, **chưa chặn thật** (chỉ ghi nhật ký) |
+| OGK-Agent, các lát còn lại: Tray UI, chặn thật, Windows Service, DNS proxy | `agent/` | Chưa làm |
 
 Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
 đăng nhập Google chưa kiểm tra `id_token`; chưa có migration cơ sở dữ liệu. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
@@ -79,7 +80,8 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 cd web && npm test          # 159 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 75 test máy chủ
+cd server && .venv/Scripts/python.exe -m pytest     # 76 test máy chủ
+cd agent && .venv/Scripts/python.exe -m pytest      # 115 test agent (cách cài và chạy: agent/README.md)
 ```
 
 ## Cấu trúc thư mục
@@ -88,6 +90,7 @@ cd server && .venv/Scripts/python.exe -m pytest     # 75 test máy chủ
 |---|---|
 | `web/` | Web React 19 + Vite + TypeScript + Tailwind v4. Hai kho dữ liệu: giả (`src/data/`) và nối máy chủ (`src/data/remote/`) |
 | `server/` | OGK-Server: FastAPI, SQLAlchemy, SQLite. Mã trong `ogk_server/`, test trong `tests/` |
+| `agent/` | OGK-Agent cho máy Windows của trẻ (Python 3.12): mã trong `ogk_agent/`, test trong `tests/` |
 | `docs/` | `bao-cao-web.md`: luồng chạy, API, mạng, đăng nhập, SMS và OTP; thiết kế và kế hoạch giao diện |
 | `wireframe/` | Wireframe các màn hình (SVG, PNG) |
 | `design/logo/` | Nguồn logo Giờ Xanh |
@@ -99,4 +102,5 @@ cd server && .venv/Scripts/python.exe -m pytest     # 75 test máy chủ
 - [Báo cáo kỹ thuật web](docs/bao-cao-web.md)
 - [Máy chủ OGK-Server](server/README.md): biến môi trường, nhóm API, TLS
 - [Web](web/README.md): hai cách chạy và các lệnh
+- [OGK-Agent](agent/README.md): ghép nối, chạy, dữ liệu thu thập, các lát còn lại
 - [Quy định làm việc](CLAUDE.md) và [hướng dẫn Git](HUONG-DAN-GIT.md)
