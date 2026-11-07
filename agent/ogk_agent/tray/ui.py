@@ -77,6 +77,7 @@ class BaseWindow:
         self.top.configure(bg=WHITE)
         self.top.resizable(False, False)
         self.top.protocol("WM_DELETE_WINDOW", self.close)
+        self.top.bind("<Escape>", lambda _e: self.close())
         if app.window_icon is not None:
             self.top.iconphoto(False, app.window_icon)
         self.body = tk.Frame(self.top, bg=WHITE, padx=20, pady=18, width=self.width)
@@ -100,10 +101,11 @@ class BaseWindow:
         self.top.geometry(f"+{x}+{y}")
 
     def show(self) -> None:
+        """Hiện lên trên cùng và giữ ở đó tới khi trẻ đóng (nút X hoặc phím Esc).
+        Không thả "luôn trên cùng" sớm: cửa sổ phụ của tkinter không có nút riêng trên thanh tác vụ, nên nếu bị che mất thì trẻ không tìm lại được."""
         self.top.deiconify()
         self.top.lift()
-        self.top.attributes("-topmost", True)  # nổi lên một lần rồi thả, để không đè mãi lên việc trẻ đang làm
-        self.top.after(300, lambda: self.top.attributes("-topmost", False))
+        self.top.attributes("-topmost", True)
         self.top.focus_force()
 
     def close(self) -> None:
