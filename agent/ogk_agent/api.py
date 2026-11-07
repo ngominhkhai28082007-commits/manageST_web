@@ -1,0 +1,104 @@
+"""Cầu nối tới OGK-Server (HTTPS). Chỉ có ba loại lỗi agent cần phân biệt:
+
+- Revoked (403): máy đã thu hồi đồng thuận hoặc đã gỡ. Agent phải ngừng ghi NGAY (Quy định 4).
+- Unauthorized (401): token không còn hợp lệ, coi như máy không còn được ghép nối.
+- Unreachable: mất mạng hoặc máy chủ lỗi tạm thời. Giữ dữ liệu, thử lại sau.
+"""
+
+from __future__ import annotations
+
+import httpx
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class Revoked(ApiError):
+    pass
+
+
+class Unauthorized(ApiError):
+    pass
+
+
+class Unreachable(Exception):
+    pass
+
+
+def ws_url(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    scheme = "wss" if base.startswith("https://") else "ws"
+    return f"{scheme}://{base.split('://', 1)[1]}/ws/agent"
+
+
+def _message(response: httpx.Response) -> str:
+    try:
+        detail = response.json()["detail"]
+    except (ValueError, KeyError, TypeError):
+        return f"Máy chủ trả về lỗi {response.status_code}."
+    return detail if isinstance(detail, str) else "Dữ liệu gửi lên không hợp lệ."
+
+
+class ServerClient:
+    def __init__(self, base_url: str, token: str | None = None, *, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 15.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._token = token
+        # Không giữ kết nối rảnh quá 1 giây: máy chủ thường đóng kết nối rảnh sau 2 đến 5 giây, và dùng lại đúng lúc nó đóng thì
+        # gặp ReadError. Một đợt gọi dồn dập (heartbeat, lệnh, gửi sự kiện) vẫn dùng chung một kết nối; giữa hai heartbeat đóng đi cũng không tốn gì.
+        self._http = httpx.AsyncClient(
+            base_url=self.base_url, transport=transport, timeout=timeout, limits=httpx.Limits(keepalive_expiry=1.0)
+        )
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    async def _request(self, method: str, path: str, *, json: dict | None = None, headers: dict | None = None) -> httpx.Response:
+        headers = dict(headers or {})
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        try:
+            response = await self._http.request(method, path, json=json, headers=headers)
+        except httpx.TransportError as error:
+            # str(error) có khi rỗng (ví dụ ReadError), nên luôn kèm tên loại lỗi để người đọc nhật ký biết chuyện gì xảy ra.
+            raise Unreachable(f"{type(error).__name__}: {error}".rstrip(": ")) from error
+        status = response.status_code
+        if status >= 500:
+            raise Unreachable(f"Máy chủ đang lỗi ({status}).")
+        if status == 401:
+            raise Unauthorized(status, _message(response))
+        if status == 403:
+            raise Revoked(status, _message(response))
+        if status >= 400:
+            raise ApiError(status, _message(response))
+        return response
+
+    # ---- ghép nối (chưa có token) -------------------------------------------------------------
+
+    async def claim(self, code: str) -> dict:
+        return (await self._request("POST", "/enroll/claim", json={"code": code})).json()
+
+    async def consent(self, claim_token: str, agree: bool) -> dict:
+        return (await self._request("POST", "/enroll/consent", json={"claimToken": claim_token, "agree": agree})).json()
+
+    # ---- hằng ngày --------------------------------------------------------------------------
+
+    async def heartbeat(self, policy_version: int, app_version: str) -> dict:
+        return (await self._request("POST", "/events/heartbeat", json={"policyVersion": policy_version, "appVersion": app_version})).json()
+
+    async def fetch_policy(self, have_version: int) -> dict | None:
+        """None nghĩa là chính sách chưa đổi (304): khỏi tải lại."""
+        headers = {"If-None-Match": f'"{have_version}"'} if have_version else {}
+        response = await self._request("GET", "/policy/agent", headers=headers)
+        return None if response.status_code == 304 else response.json()
+
+    async def send_events(self, events: list[dict]) -> dict:
+        return (await self._request("POST", "/events", json={"events": events})).json()
+
+    async def ack(self, command_id: str, state: str) -> dict:
+        return (await self._request("POST", f"/commands/{command_id}/ack", json={"state": state})).json()
+
+    async def uninstall_self(self) -> None:
+        await self._request("POST", "/devices/self/uninstall")
