@@ -1,0 +1,329 @@
+"""Bộ não của agent: đếm giờ, đồng bộ với máy chủ, xử lý lệnh, và ngừng ghi ngay khi bị thu hồi."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from ogk_agent.agent import Agent
+from ogk_agent.api import Revoked, Unauthorized, Unreachable
+from ogk_agent.clock import Clock
+from ogk_agent.config import AgentConfig
+from ogk_agent.policy import Decision
+from ogk_agent.sensors import UNKNOWN_APP, Sample
+from ogk_agent.store import LocalStore
+
+from .conftest import FakeNow
+
+DAYS = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+TODAY = "2026-10-22"
+
+
+def server_policy(version: int = 1, **overrides) -> dict:  # noqa: ANN003
+    data = {
+        "quotaMode": "same",
+        "dailyQuota": {d: 120 for d in DAYS},
+        "reminderMinutes": 10,
+        "schedules": [],
+        "apps": [],
+        "domainMode": "blocklist",
+        "domains": [],
+        "notifyNewApps": True,
+        "version": version,
+        "bonusToday": 0,
+        "quotaToday": 120,
+    }
+    return data | overrides
+
+
+class FakeClient:
+    """Máy chủ giả: ghi lại mọi lệnh gọi theo thứ tự để test kiểm tra được cả thứ tự."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+        self.commands: list[dict] = []
+        self.policy = server_policy()
+        self.heartbeat_error: Exception | None = None
+        self.events_error: Exception | None = None
+        self.ack_errors: dict[tuple[str, str], Exception] = {}
+        self.received: list[dict] = []
+
+    async def heartbeat(self, policy_version: int, app_version: str) -> dict:
+        self.calls.append(("heartbeat", policy_version))
+        if self.heartbeat_error:
+            raise self.heartbeat_error
+        commands, self.commands = self.commands, []
+        latest = self.policy["version"]
+        return {"serverTime": "", "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
+
+    async def fetch_policy(self, have_version: int) -> dict | None:
+        self.calls.append(("policy", have_version))
+        return None if have_version == self.policy["version"] else dict(self.policy)
+
+    async def send_events(self, events: list[dict]) -> dict:
+        self.calls.append(("events", [e["name"] + ":" + str(e["minutes"]) for e in events]))
+        if self.events_error:
+            raise self.events_error
+        self.received.extend(events)
+        return {"accepted": len(events), "duplicates": 0, "rejected": 0}
+
+    async def ack(self, command_id: str, state: str) -> dict:
+        self.calls.append(("ack", command_id, state))
+        if (command_id, state) in self.ack_errors:
+            raise self.ack_errors[(command_id, state)]
+        return {}
+
+    def kinds(self) -> list[str]:
+        return [c[0] for c in self.calls]
+
+
+class FakeSensor:
+    def sample(self) -> Sample:
+        return Sample("chrome", 0)
+
+
+class RecordingActions:
+    def __init__(self) -> None:
+        self.decisions: list[tuple[Decision, str | None]] = []
+        self.released = False
+
+    def apply(self, decision: Decision, app: str | None) -> None:
+        self.decisions.append((decision, app))
+
+    def release(self) -> None:
+        self.released = True
+
+
+@pytest.fixture
+def client() -> FakeClient:
+    return FakeClient()
+
+
+@pytest.fixture
+def actions() -> RecordingActions:
+    return RecordingActions()
+
+
+@pytest.fixture
+def agent(store: LocalStore, client: FakeClient, clock: Clock, actions: RecordingActions, tmp_path: Path) -> Agent:
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    return Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+
+
+def command(cid: str, kind: str, payload: dict | None = None, state: str = "sent") -> dict:
+    return {"id": cid, "deviceId": "dev1", "kind": kind, "state": state, "createdAt": "", "appliedAt": None, "requestId": None, "payload": payload or {}}
+
+
+# ---- đếm giờ ---------------------------------------------------------------------------------------
+
+
+def test_active_time_is_counted_per_app(agent: Agent) -> None:
+    agent.record_sample(Sample("chrome", 2), 10)
+    agent.record_sample(Sample("game", 0), 10)
+    assert agent.meter.used_by_app_minutes() == {"chrome": 10 / 60, "game": 10 / 60}
+
+
+def test_idle_time_is_not_counted(agent: Agent) -> None:
+    agent.record_sample(Sample("chrome", 301), 10)  # quá 5 phút không đụng chuột hay phím
+    assert agent.meter.used_minutes() == 0
+
+
+def test_unknown_foreground_still_counts_as_screen_time(agent: Agent) -> None:
+    agent.record_sample(Sample(None, 0), 10)
+    assert UNKNOWN_APP in agent.meter.used_by_app_minutes()
+
+
+def test_a_long_gap_between_samples_is_capped(agent: Agent) -> None:
+    """Máy ngủ đông hay treo vài giờ không được tính thành vài giờ dùng máy."""
+    agent.record_sample(Sample("chrome", 0), 7200)
+    assert agent.meter.used_minutes() <= 0.5
+
+
+def test_every_sample_is_judged_against_the_policy(agent: Agent, actions: RecordingActions, store: LocalStore) -> None:
+    store.save_policy(1, {k: v for k, v in server_policy().items() if k not in {"version", "bonusToday", "quotaToday"}})
+    agent.record_sample(Sample("chrome", 0), 10)
+    [(decision, app)] = actions.decisions
+    assert decision.state == "allow" and app == "chrome"
+
+
+def test_without_a_policy_everything_is_allowed(agent: Agent, actions: RecordingActions) -> None:
+    agent.record_sample(Sample("chrome", 0), 10)
+    assert actions.decisions[0][0].state == "allow"
+
+
+# ---- đồng bộ: chính sách ---------------------------------------------------------------------------
+
+
+async def test_first_sync_downloads_the_policy(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    assert await agent.sync_once() is True
+    assert client.kinds() == ["heartbeat", "policy"]
+    assert store.policy_version() == 1
+    assert store.policy()["dailyQuota"]["T5"] == 120
+    assert "version" not in store.policy() and "bonusToday" not in store.policy()
+
+
+async def test_unchanged_policy_is_not_downloaded_again(agent: Agent, client: FakeClient) -> None:
+    await agent.sync_once()
+    client.calls.clear()
+    await agent.sync_once()
+    assert client.kinds() == ["heartbeat"]
+
+
+async def test_new_policy_version_is_downloaded(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    await agent.sync_once()
+    client.policy = server_policy(2, dailyQuota={d: 60 for d in DAYS})
+    await agent.sync_once()
+    assert store.policy_version() == 2
+    assert store.policy()["dailyQuota"]["T5"] == 60
+
+
+async def test_bonus_reported_by_the_server_is_adopted(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    client.policy = server_policy(bonusToday=25)
+    await agent.sync_once()
+    assert store.bonus_for(TODAY) == 25
+
+
+# ---- đồng bộ: lệnh ---------------------------------------------------------------------------------
+
+
+async def test_grant_time_is_acknowledged_step_by_step_and_extends_today(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    client.commands = [command("c1", "grant-time", {"minutes": 30})]
+    await agent.sync_once()
+    acks = [c for c in client.calls if c[0] == "ack"]
+    assert acks == [("ack", "c1", "received"), ("ack", "c1", "applied")]
+    assert store.bonus_for(TODAY) == 30
+
+
+async def test_command_the_agent_already_received_is_only_acked_as_applied(agent: Agent, client: FakeClient) -> None:
+    client.commands = [command("c1", "grant-time", {"minutes": 5}, state="received")]
+    await agent.sync_once()
+    assert [c for c in client.calls if c[0] == "ack"] == [("ack", "c1", "applied")]
+
+
+async def test_a_command_is_never_applied_twice(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    """Agent sập sau khi áp dụng nhưng trước khi báo "đã áp dụng": lần sau lệnh quay lại, không được cộng giờ lần nữa."""
+    client.ack_errors[("c1", "applied")] = Unreachable("mất mạng")
+    client.commands = [command("c1", "grant-time", {"minutes": 30})]
+    await agent.sync_once()
+    client.ack_errors.clear()
+    client.commands = [command("c1", "grant-time", {"minutes": 30}, state="received")]
+    await agent.sync_once()
+    assert store.bonus_for(TODAY) == 30
+
+
+async def test_cancelled_command_is_skipped(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    from ogk_agent.api import ApiError
+
+    client.ack_errors[("c1", "received")] = ApiError(409, "Lệnh đã bị hủy")
+    client.commands = [command("c1", "grant-time", {"minutes": 30})]
+    await agent.sync_once()
+    assert store.bonus_for(TODAY) == 0
+
+
+async def test_open_app_allows_that_app_for_the_granted_minutes(agent: Agent, client: FakeClient, store: LocalStore, clock: Clock, now: FakeNow) -> None:
+    client.commands = [command("c1", "open-app", {"appId": "game", "minutes": 20})]
+    await agent.sync_once()
+    assert store.allowed_apps(clock.now()) == {"game"}
+    now.advance(minutes=21)
+    assert store.allowed_apps(clock.now()) == set()
+
+
+async def test_policy_command_triggers_a_fresh_download(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    await agent.sync_once()
+    client.policy = server_policy(2, reminderMinutes=5)
+    client.calls.clear()
+    client.commands = [command("c1", "policy", {"version": 2})]
+    await agent.sync_once()
+    assert store.policy()["reminderMinutes"] == 5
+
+
+async def test_unknown_command_is_reported_as_failed(agent: Agent, client: FakeClient) -> None:
+    client.commands = [command("c1", "format-disk")]
+    await agent.sync_once()
+    assert ("ack", "c1", "failed") in client.calls
+    assert ("ack", "c1", "applied") not in client.calls
+
+
+async def test_delete_data_wipes_local_data_before_anything_is_uploaded(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    """Nếu xóa sau khi gửi thì dữ liệu cũ "sống lại" trên máy chủ ngay sau khi phụ huynh xóa."""
+    agent.meter.record("chrome", 600)  # 10 phút chờ gửi
+    store.add_bonus(TODAY, 15)
+    client.commands = [command("c1", "delete-data")]
+    await agent.sync_once()
+    assert client.received == []
+    assert "events" not in client.kinds()
+    assert store.usage_seconds(TODAY) == {}
+    assert store.bonus_for(TODAY) == 0
+    assert store.policy_version() == 1  # chính sách không bị xóa
+
+
+# ---- đồng bộ: gửi sự kiện ---------------------------------------------------------------------------
+
+
+async def test_whole_minutes_are_uploaded_and_removed_from_the_queue(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    agent.meter.record("chrome", 150)
+    await agent.sync_once()
+    assert client.received[0]["name"] == "chrome" and client.received[0]["minutes"] == 2
+    assert store.outbox_count() == 0
+
+
+async def test_failed_upload_keeps_the_events_and_resends_the_same_ids(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    agent.meter.record("chrome", 120)
+    client.events_error = Unreachable("mất mạng giữa chừng")
+    assert await agent.sync_once() is False
+    first_id = store.outbox_batch(10)[0]["clientEventId"]
+    client.events_error = None
+    await agent.sync_once()
+    assert client.received[0]["clientEventId"] == first_id  # cùng mã: máy chủ sẽ nhận ra nếu đã nhận lần trước
+    assert store.outbox_count() == 0
+
+
+async def test_offline_agent_keeps_counting_and_catches_up_later(agent: Agent, client: FakeClient) -> None:
+    client.heartbeat_error = Unreachable("mất mạng")
+    agent.meter.record("chrome", 120)
+    assert await agent.sync_once() is False
+    agent.record_sample(Sample("chrome", 0), 10)  # vẫn đếm khi mất mạng
+    agent.meter.record("chrome", 110)
+    client.heartbeat_error = None
+    await agent.sync_once()
+    assert client.received[0]["minutes"] == 4
+
+
+# ---- bị thu hồi / mất quyền -------------------------------------------------------------------------
+
+
+async def test_revoked_device_stops_recording_immediately(agent: Agent, client: FakeClient, store: LocalStore, actions: RecordingActions) -> None:
+    agent.meter.record("chrome", 120)
+    client.heartbeat_error = Revoked(403, "đã thu hồi")
+    await agent.sync_once()
+    assert store.state == "revoked"
+    assert actions.released  # gỡ mọi chặn: không được chặn nhầm một máy đã thu hồi
+    assert store.usage_seconds(TODAY) == {}  # dữ liệu đã thu thập bị bỏ khỏi máy
+    assert store.outbox_count() == 0
+    client.calls.clear()
+    agent.record_sample(Sample("chrome", 0), 10)
+    assert agent.meter.used_minutes() == 0  # không đếm thêm
+    assert await agent.sync_once() is False
+    assert client.calls == []  # và không nói chuyện với máy chủ nữa
+
+
+async def test_revoked_during_upload_is_also_final(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    agent.meter.record("chrome", 120)
+    client.events_error = Revoked(403, "đã thu hồi")
+    await agent.sync_once()
+    assert store.state == "revoked"
+    assert store.outbox_count() == 0
+
+
+async def test_invalid_token_unpairs_the_device(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    client.heartbeat_error = Unauthorized(401, "Token thiết bị không hợp lệ.")
+    await agent.sync_once()
+    assert store.state == "unpaired"
+    assert store.credentials() is None
+
+
+async def test_sync_does_nothing_when_not_paired(store: LocalStore, client: FakeClient, clock: Clock, actions: RecordingActions, tmp_path: Path) -> None:
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+    assert await agent.sync_once() is False
+    assert client.calls == []
