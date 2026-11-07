@@ -1,0 +1,29 @@
+[project]
+name = "ogk-agent"
+version = "0.1.0"
+description = "OGK-Agent: phần mềm trên máy Windows của trẻ, đếm giờ dùng máy và áp dụng chính sách do OGK-Server gửi xuống"
+requires-python = ">=3.12"
+dependencies = [
+  "httpx>=0.27",
+  "websockets>=14",
+  "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+ogk-agent = "ogk_agent.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["ogk_agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
