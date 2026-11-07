@@ -1,0 +1,45 @@
+"""Kênh "chuông" WebSocket: máy chủ có lệnh gấp thì reo chuông, agent lập tức đồng bộ thay vì chờ heartbeat 60 giây.
+
+Chuông chỉ báo "có việc", không mang nội dung. Mọi dữ liệu và mọi xác nhận vẫn đi qua HTTPS có kiểm tra quyền như thường,
+nên kênh này mất hay bị giả mạo cũng không làm sai chính sách. Mất kênh thì heartbeat vẫn đưa lệnh tới, chỉ chậm hơn."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import WebSocketException
+
+from .aio import sleep_unless
+from .api import ws_url
+
+log = logging.getLogger("ogk_agent")
+
+
+async def _ring_on_messages(socket: ClientConnection, wake: asyncio.Event) -> None:
+    async for message in socket:
+        if message != "pong":
+            wake.set()
+
+
+async def listen(base_url: str, token: str, wake: asyncio.Event, stop: asyncio.Event, *, retry_first: float = 3.0, retry_max: float = 60.0) -> None:
+    delay = retry_first
+    while not stop.is_set():
+        try:
+            async with connect(ws_url(base_url), additional_headers={"Authorization": f"Bearer {token}"}, open_timeout=10) as socket:
+                delay = retry_first
+                log.info("Đã nối kênh chuông với máy chủ.")
+                receiver = asyncio.ensure_future(_ring_on_messages(socket, wake))
+                stopper = asyncio.ensure_future(stop.wait())
+                done, pending = await asyncio.wait({receiver, stopper}, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)  # thu hồi kết quả các tác vụ đã hủy để không sót cảnh báo
+                if receiver in done:
+                    receiver.result()  # nếu kênh đứt bất thường thì ném lỗi ra để thử nối lại
+        except (OSError, WebSocketException, asyncio.TimeoutError) as error:
+            log.info("Kênh chuông đang ngắt (%s). Thử lại sau %.0f giây.", error, delay)
+        if await sleep_unless(stop, delay):
+            return
+        delay = min(delay * 2, retry_max)

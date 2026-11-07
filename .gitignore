@@ -13,3 +13,10 @@ server/*.db
 server/*.db-wal
 server/*.db-shm
 server/*.egg-info/
+
+# Agent (Python)
+agent/.venv/
+agent/**/__pycache__/
+agent/.pytest_cache/
+agent/*.egg-info/
+agent/data/

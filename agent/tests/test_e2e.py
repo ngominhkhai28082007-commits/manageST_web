@@ -1,0 +1,222 @@
+"""Agent thật nói chuyện với OGK-Server thật qua mạng (HTTP và WebSocket), với phụ huynh thao tác bằng chính API của web.
+
+Cần máy chủ cài cùng môi trường: `uv pip install -e ../server`. Không có thì các test này tự bỏ qua."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import pytest
+
+pytest.importorskip("ogk_server")
+import uvicorn  # noqa: E402
+from ogk_server.clock import Clock as ServerClock  # noqa: E402
+from ogk_server.config import Settings  # noqa: E402
+from ogk_server.db import make_engine  # noqa: E402
+from ogk_server.main import create_app  # noqa: E402
+
+from ogk_agent.actions import LogOnlyActions  # noqa: E402
+from ogk_agent.agent import Agent  # noqa: E402
+from ogk_agent.api import Revoked, ServerClient  # noqa: E402
+from ogk_agent.chime import listen  # noqa: E402
+from ogk_agent.clock import Clock  # noqa: E402
+from ogk_agent.config import AgentConfig  # noqa: E402
+from ogk_agent.enroll import pair  # noqa: E402
+from ogk_agent.sensors import Sample  # noqa: E402
+from ogk_agent.store import LocalStore  # noqa: E402
+
+TZ = "Asia/Ho_Chi_Minh"
+
+
+class LiveServer:
+    """OGK-Server thật, chạy trong một luồng riêng, trên một cổng trống, với cơ sở dữ liệu tạm."""
+
+    def __init__(self, db_path: Path) -> None:
+        settings = Settings(
+            database_url=f"sqlite:///{db_path}", secret_key="e2e-secret-key-e2e-secret-key-0123456789", dev_mode=True,
+            run_background_jobs=False, rate_limit_per_minute=0,
+        )
+        app = create_app(settings, ServerClock(settings.timezone), make_engine(settings.database_url))
+        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+        self._thread = threading.Thread(target=self._server.run, daemon=True)
+
+    def start(self) -> str:
+        self._thread.start()
+        deadline = time.monotonic() + 10
+        while not self._server.started:
+            assert time.monotonic() < deadline, "máy chủ không khởi động được"
+            time.sleep(0.02)
+        return f"http://127.0.0.1:{self._server.servers[0].sockets[0].getsockname()[1]}"
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        self._thread.join(timeout=10)
+
+
+class IdleSensor:
+    def sample(self) -> Sample:
+        return Sample("chrome", 0)
+
+
+@dataclass
+class World:
+    base: str
+    parent: httpx.Client  # phụ huynh, đã đăng nhập
+    child_id: str
+    agent: Agent
+    store: LocalStore
+    client: ServerClient
+
+    def usage_today(self) -> dict[str, int]:
+        state = self.parent.get("/sync/parent", params={"usageDays": 1}).json()
+        days = state["usage"].get(self.child_id, [])
+        return days[-1]["byApp"] if days else {}
+
+
+@pytest.fixture
+def live(tmp_path: Path) -> Iterator[str]:
+    server = LiveServer(tmp_path / "server.db")
+    yield server.start()
+    server.stop()
+
+
+@pytest.fixture
+async def world(live: str, tmp_path: Path) -> World:
+    parent = httpx.Client(base_url=live, timeout=10)
+    token = parent.post("/auth/register", json={"phone": "0912345678", "username": "an.me", "password": "matkhau123"}).json()["token"]
+    parent.headers["Authorization"] = f"Bearer {token}"
+    pairing = parent.post(
+        "/enroll/start",
+        json={"childName": "Bé An", "birthYear": 2015, "deviceName": "Máy của An", "os": "Windows 11", "parentAgrees": True},
+    ).json()
+
+    store = LocalStore(tmp_path / "agent.db")
+    client = ServerClient(live)
+    assert await pair(client, store, pairing["code"], ask=lambda claim: True)
+    client = ServerClient(live, store.credentials().token)
+    agent = Agent(AgentConfig(data_dir=tmp_path, timezone=TZ), store, client, IdleSensor(), LogOnlyActions(), Clock(TZ))
+    yield World(live, parent, pairing["childId"], agent, store, client)
+    await client.aclose()
+    store.close()
+    parent.close()
+
+
+async def test_pairing_then_first_sync_downloads_the_parents_policy(world: World) -> None:
+    assert await world.agent.sync_once() is True
+    server_policy = world.parent.get(f"/policy/{world.child_id}").json()
+    assert world.store.policy_version() == server_policy["version"]
+    assert world.store.policy()["dailyQuota"] == server_policy["dailyQuota"]
+    devices = world.parent.get("/sync/parent").json()["devices"]
+    assert devices[0]["status"] == "online"
+
+
+async def test_minutes_reach_the_parents_dashboard_and_are_never_counted_twice(world: World) -> None:
+    world.agent.meter.record("chrome", 190)  # 3 phút 10 giây
+    await world.agent.sync_once()
+    assert world.usage_today() == {"chrome": 3}
+    await world.agent.sync_once()  # không có gì mới
+    assert world.usage_today() == {"chrome": 3}
+
+    # Mất mạng đúng lúc nhận phản hồi: agent gửi lại CÙNG lô. Máy chủ phải nhận ra và không cộng lần hai.
+    world.agent.meter.record("chrome", 60)
+    world.agent.meter.flush()
+    batch = world.store.outbox_batch(10)
+    assert (await world.client.send_events(batch))["accepted"] == 1
+    assert (await world.client.send_events(batch))["duplicates"] == 1
+    assert world.usage_today() == {"chrome": 4}
+
+
+async def test_a_new_app_shows_up_for_the_parent_to_sort_out(world: World) -> None:
+    world.agent.meter.record("minecraft", 60)
+    await world.agent.sync_once()
+    apps = world.parent.get(f"/policy/{world.child_id}").json()["apps"]
+    assert any(a["id"] == "minecraft" and a.get("isNew") for a in apps)
+
+
+async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> None:
+    await world.agent.sync_once()
+    wake, stop = asyncio.Event(), asyncio.Event()
+    bell = asyncio.create_task(listen(world.base, world.store.credentials().token, wake, stop))
+    try:
+        await asyncio.sleep(0.5)  # chờ kênh chuông nối xong
+        policy = world.parent.get(f"/policy/{world.child_id}").json()
+        body = {k: policy[k] for k in ("quotaMode", "dailyQuota", "reminderMinutes", "schedules", "apps", "domainMode", "domains", "notifyNewApps")}
+        body["quotaMode"], body["dailyQuota"] = "same", {d: 45 for d in body["dailyQuota"]}
+        assert world.parent.put(f"/policy/{world.child_id}", json=body).status_code == 200
+
+        await asyncio.wait_for(wake.wait(), timeout=5)  # chuông reo ngay, không phải chờ heartbeat 60 giây
+        await world.agent.sync_once()
+    finally:
+        stop.set()
+        await asyncio.wait_for(bell, timeout=5)
+    assert world.store.policy()["dailyQuota"]["T5"] == 45
+    commands = world.parent.get("/commands", params={"childId": world.child_id}).json()
+    assert [c["state"] for c in commands if c["kind"] == "policy"] == ["applied"]
+
+
+async def test_extra_time_from_the_parent_is_applied_on_both_sides(world: World) -> None:
+    await world.agent.sync_once()
+    assert world.parent.post(f"/policy/{world.child_id}/bonus", json={"minutes": 30}).status_code == 201
+    await world.agent.sync_once()
+    today = world.agent.clock.today().isoformat()
+    assert world.store.bonus_for(today) == 30
+    server_view = world.parent.get(f"/policy/{world.child_id}").json()
+    assert server_view["bonusToday"] == 30
+    assert world.agent.decide(None).remaining_minutes == server_view["quotaToday"]
+
+
+async def test_deleting_all_data_beats_minutes_that_were_still_waiting_to_be_sent(world: World) -> None:
+    await world.agent.sync_once()
+    world.agent.meter.record("chrome", 300)  # 5 phút chưa kịp gửi
+    assert world.parent.delete(f"/children/{world.child_id}/data").status_code == 200
+    await world.agent.sync_once()
+    assert world.usage_today() == {}  # không "sống lại" trên máy chủ
+    assert world.agent.meter.used_minutes() == 0
+    commands = world.parent.get("/commands", params={"childId": world.child_id}).json()
+    assert [c["state"] for c in commands if c["kind"] == "delete-data"] == ["applied"]
+
+
+async def test_after_the_parent_confirms_revoking_the_agent_stops_and_forgets(world: World) -> None:
+    await world.agent.sync_once()
+    world.agent.meter.record("chrome", 120)
+    request = (await world.client._request("POST", "/requests", json={"kind": "revoke"})).json()  # trẻ gửi yêu cầu
+    pending = world.parent.get("/requests", params={"childId": world.child_id}).json()["items"]
+    assert [r["kind"] for r in pending] == ["revoke"]
+    assert world.parent.post(f"/requests/{request['id']}/confirm-revoke").status_code == 200
+
+    assert await world.agent.sync_once() is False
+    assert world.store.state == "revoked"
+    assert world.store.outbox_count() == 0 and world.agent.meter.used_minutes() == 0
+    assert world.agent.record_sample(Sample("chrome", 0), 10) is None  # không đếm thêm
+    with pytest.raises(Revoked):  # kể cả có cố gửi, máy chủ cũng từ chối
+        await world.client.send_events([])
+    # Vẫn đọc được trạng thái của chính mình để màn hình hiện "Đã thu hồi".
+    mine = await world.client._request("GET", "/sync/device")
+    assert mine.status_code == 200
+
+
+async def test_child_uninstalling_stops_the_agent_at_its_next_sync(world: World) -> None:
+    await world.agent.sync_once()
+    await world.client.uninstall_self()
+    assert await world.agent.sync_once() is False
+    assert world.store.state == "revoked"
+
+
+async def test_the_run_loop_ends_by_itself_when_consent_is_revoked(world: World) -> None:
+    """Chạy cả vòng thật (lấy mẫu + đồng bộ + chuông): phụ huynh thu hồi thì agent tự dừng nhanh nhờ chuông."""
+    config = AgentConfig(data_dir=world.agent.config.data_dir, timezone=TZ, heartbeat_seconds=30, sample_seconds=0.05)
+    agent = Agent(config, world.store, world.client, IdleSensor(), LogOnlyActions(), world.agent.clock)
+    stop = asyncio.Event()
+    runner = asyncio.create_task(agent.run(stop))
+    await asyncio.sleep(1.0)  # vòng chạy đầu tiên + kênh chuông đã nối
+    request = (await world.client._request("POST", "/requests", json={"kind": "revoke"})).json()
+    world.parent.post(f"/requests/{request['id']}/confirm-revoke")
+    # Heartbeat đặt 30 giây, nên chỉ có chuông mới giúp agent dừng kịp trong vài giây.
+    await asyncio.wait_for(runner, timeout=10)
+    assert stop.is_set() and world.store.state == "revoked"

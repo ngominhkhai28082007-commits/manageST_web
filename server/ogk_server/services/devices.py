@@ -51,6 +51,8 @@ def stop_managing(db: Session, ctx: AppContext, device: Device, *, status_after:
     """Dừng quản lý một máy ngay lập tức: hủy lệnh đang đi và mọi yêu cầu đang chờ của máy đó."""
     device.status = status_after
     command_service.cancel_open_for(db, device.id)
+    # Thu hồi không tạo lệnh chờ nên phải rung chuông riêng: agent đồng bộ ngay, biết mình bị 403 và ngừng ghi, thay vì chờ heartbeat kế tiếp.
+    ctx.ws.notify(device.id, {"type": "revoked"})
     now = ctx.clock.db_now()
     for request in db.scalars(select(Request).where(Request.device_id == device.id, Request.status == "pending")):
         request.status = requests_note
