@@ -269,7 +269,7 @@ Hai nhóm hành động **không** cập nhật lạc quan, vì kết quả do m
 
 ### 5.5. API có sẵn nhưng web chưa dùng
 
-Máy chủ còn một số API dành cho **OGK-Agent thật** (dịch vụ Windows chưa viết) hoặc để tiện thử: `GET /policy/agent` (agent tải chính sách, có ETag để trả 304 khi chưa đổi), `GET /commands/pending`, `GET /transparency` và `GET /audit/views` (dành cho Tray UI thật), `GET /children`, `GET /devices`, `GET /requests`, `GET /commands`. Web dùng `/sync/...` thay cho các API nhỏ lẻ này, vì một lần gọi lấy đủ mọi thứ giao diện cần.
+Máy chủ còn một số API dành cho **OGK-Agent thật** (đã có lát 1 ở thư mục `agent/`, xem `agent/README.md`) hoặc để tiện thử: `GET /policy/agent` (agent tải chính sách, có ETag để trả 304 khi chưa đổi), `GET /commands/pending`, `GET /transparency` và `GET /audit/views` (dành cho Tray UI thật), `GET /children`, `GET /devices`, `GET /requests`, `GET /commands`. Web dùng `/sync/...` thay cho các API nhỏ lẻ này, vì một lần gọi lấy đủ mọi thứ giao diện cần.
 
 ---
 
@@ -623,7 +623,7 @@ Ghi rõ để không ai hiểu nhầm:
 
 | Mục | Tình trạng |
 |---|---|
-| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, kho cục bộ, thực thi chặn) | **Chưa viết.** Trong bản web, tab máy trẻ chỉ *mô phỏng* agent (heartbeat, nhận lệnh, báo số phút) và **không chặn gì thật** trên máy. Máy chủ đã có sẵn API cho agent thật |
+| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Mới xong lát 1 trong 5** (thư mục `agent/`): ghép nối có đồng ý của trẻ, heartbeat, tải chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, nhận lệnh qua WebSocket, ngừng ghi khi bị thu hồi. Chạy bằng dòng lệnh và **chưa chặn thật** (chỉ ghi nhật ký). Còn: Tray UI, chặn thật, Windows Service, DNS Proxy. Chi tiết ở `agent/README.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
 | Gửi SMS OTP | **Chưa nối cổng SMS.** Có chế độ phát triển trả mã trong phản hồi. Phần còn lại của luồng OTP đã làm và kiểm thử |
 | Đăng nhập Google | **Giả lập.** Máy chủ tin email gửi lên, chưa kiểm tra `id_token` do Google ký |
 | Token lưu ở `localStorage` | Chấp nhận được khi thử; chạy thật nên cân nhắc cookie `HttpOnly` |
