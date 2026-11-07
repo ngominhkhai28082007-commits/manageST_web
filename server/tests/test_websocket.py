@@ -37,3 +37,12 @@ def test_commands_still_wait_in_the_database_when_the_device_is_not_connected(cl
     cmd = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).json()
     hb = fam.dpost("/events/heartbeat", {}).json()
     assert [c["id"] for c in hb["commands"]] == [cmd["id"]]
+
+
+def test_agent_is_rung_the_moment_the_device_stops_being_managed(client):
+    """Thu hồi không tạo lệnh chờ. Không có chuông thì agent chỉ biết ở heartbeat kế tiếp, tức còn ghi thêm tới 60 giây (Quy định 4)."""
+    fam = enroll(client, register(client))
+    with client.websocket_connect(f"/ws/agent?token={fam.device_token}") as ws:
+        request = fam.dpost("/requests", {"kind": "revoke"}).json()
+        fam.post(f"/requests/{request['id']}/confirm-revoke")
+        assert ws.receive_json() == {"type": "revoked"}
