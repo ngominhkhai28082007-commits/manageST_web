@@ -1,0 +1,193 @@
+"""Kho dữ liệu cục bộ (SQLite): "sổ tay" của agent.
+
+Giữ: thông tin ghép nối, bản chính sách gần nhất (để vẫn áp dụng được khi mất mạng), số giây đã dùng theo ngày và ứng dụng,
+và hàng đợi sự kiện chờ gửi. Chỉ có tên ứng dụng và số giây: không có tiêu đề cửa sổ, nội dung hay địa chỉ trang (Quy định 4)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from .clock import iso
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usage (
+    day TEXT NOT NULL, app TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, reported REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, app)
+);
+CREATE TABLE IF NOT EXISTS outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, client_event_id TEXT NOT NULL UNIQUE,
+    at TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, minutes INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bonus (day TEXT PRIMARY KEY, minutes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS allowance (app_id TEXT PRIMARY KEY, until TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS applied (command_id TEXT PRIMARY KEY);
+"""
+
+
+@dataclass(frozen=True)
+class Credentials:
+    server_url: str
+    device_id: str
+    token: str
+
+
+class LocalStore:
+    def __init__(self, path: Path | str) -> None:
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(str(path))
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self._db.close()
+
+    # ---- giá trị đơn lẻ -----------------------------------------------------------------
+
+    def _get(self, key: str) -> str | None:
+        row = self._db.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def _set(self, key: str, value: str) -> None:
+        with self._db:
+            self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    # ---- ghép nối và trạng thái -----------------------------------------------------------
+
+    @property
+    def state(self) -> str:
+        """unpaired: chưa ghép nối. active: đang được quản lý. revoked: đã thu hồi hoặc đã gỡ, ngừng ghi mọi thứ."""
+        return self._get("state") or "unpaired"
+
+    def save_credentials(self, server_url: str, device_id: str, token: str) -> None:
+        with self._db:
+            for key, value in (("server_url", server_url), ("device_id", device_id), ("token", token), ("state", "active")):
+                self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    def credentials(self) -> Credentials | None:
+        server_url, device_id, token = self._get("server_url"), self._get("device_id"), self._get("token")
+        return Credentials(server_url, device_id, token) if server_url and device_id and token else None
+
+    # ---- chính sách ----------------------------------------------------------------------
+
+    def save_policy(self, version: int, data: dict) -> None:
+        with self._db:
+            for key, value in (("policy", json.dumps(data)), ("policy_version", str(version))):
+                self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    def policy(self) -> dict | None:
+        raw = self._get("policy")
+        return json.loads(raw) if raw else None
+
+    def policy_version(self) -> int:
+        return int(self._get("policy_version") or 0)
+
+    # ---- giờ thưởng và cho mở tạm ---------------------------------------------------------------
+
+    def bonus_for(self, day: str) -> int:
+        row = self._db.execute("SELECT minutes FROM bonus WHERE day = ?", (day,)).fetchone()
+        return row["minutes"] if row else 0
+
+    def add_bonus(self, day: str, minutes: int) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO bonus (day, minutes) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET minutes = minutes + excluded.minutes", (day, minutes)
+            )
+
+    def raise_bonus(self, day: str, minutes: int) -> None:
+        """Máy chủ báo giờ thưởng hôm nay: chỉ nâng lên, không bao giờ hạ thấp giờ agent đã áp dụng (lệnh có thể chưa kịp ghi lên máy chủ)."""
+        with self._db:
+            self._db.execute(
+                "INSERT INTO bonus (day, minutes) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET minutes = MAX(minutes, excluded.minutes)", (day, minutes)
+            )
+
+    def allow_app(self, app_id: str, until: datetime) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO allowance (app_id, until) VALUES (?, ?) ON CONFLICT(app_id) DO UPDATE SET until = excluded.until", (app_id, iso(until))
+            )
+
+    def allowed_apps(self, now: datetime) -> set[str]:
+        rows = self._db.execute("SELECT app_id FROM allowance WHERE until > ?", (iso(now),))
+        return {row["app_id"] for row in rows}
+
+    def mark_applied(self, command_id: str) -> None:
+        """Nhớ lệnh nào đã áp dụng xong. Agent sập trước khi kịp báo "đã áp dụng" thì lệnh quay lại, nhưng không được cộng giờ lần nữa."""
+        with self._db:
+            self._db.execute("INSERT OR IGNORE INTO applied (command_id) VALUES (?)", (command_id,))
+
+    def was_applied(self, command_id: str) -> bool:
+        return self._db.execute("SELECT 1 FROM applied WHERE command_id = ?", (command_id,)).fetchone() is not None
+
+    # ---- số giây đã dùng ----------------------------------------------------------------------
+
+    def add_usage(self, day: str, app: str, seconds: float) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO usage (day, app, seconds) VALUES (?, ?, ?) ON CONFLICT(day, app) DO UPDATE SET seconds = seconds + excluded.seconds",
+                (day, app, seconds),
+            )
+
+    def usage_seconds(self, day: str) -> dict[str, float]:
+        rows = self._db.execute("SELECT app, seconds FROM usage WHERE day = ?", (day,))
+        return {row["app"]: row["seconds"] for row in rows}
+
+    def unreported_rows(self) -> list[tuple[str, str, float]]:
+        rows = self._db.execute("SELECT day, app, seconds - reported AS pending FROM usage WHERE seconds - reported > 0 ORDER BY day, app")
+        return [(row["day"], row["app"], row["pending"]) for row in rows]
+
+    # ---- hàng đợi sự kiện ---------------------------------------------------------------------
+
+    def report(self, day: str, app: str, minutes: int, at: str, event_id: str) -> None:
+        """Chuyển `minutes` phút tròn của một ứng dụng vào hàng đợi, và đánh dấu đã báo, trong CÙNG một giao dịch:
+        mất điện giữa chừng thì hoặc cả hai xảy ra, hoặc không gì cả (không mất phút nào, cũng không báo trùng)."""
+        with self._db:
+            self._db.execute("INSERT INTO outbox (client_event_id, at, kind, name, minutes) VALUES (?, ?, 'app', ?, ?)", (event_id, at, app, minutes))
+            self._db.execute("UPDATE usage SET reported = reported + ? WHERE day = ? AND app = ?", (minutes * 60, day, app))
+
+    def outbox_batch(self, limit: int) -> list[dict]:
+        rows = self._db.execute("SELECT client_event_id, at, kind, name, minutes FROM outbox ORDER BY seq LIMIT ?", (limit,))
+        return [
+            {"clientEventId": r["client_event_id"], "at": r["at"], "kind": r["kind"], "name": r["name"], "minutes": r["minutes"]} for r in rows
+        ]
+
+    def outbox_delete(self, event_ids: list[str]) -> None:
+        with self._db:
+            self._db.executemany("DELETE FROM outbox WHERE client_event_id = ?", [(i,) for i in event_ids])
+
+    def outbox_count(self) -> int:
+        return self._db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0]
+
+    # ---- xóa ----------------------------------------------------------------------------------
+
+    def wipe_collected(self) -> None:
+        """Lệnh "Xóa toàn bộ dữ liệu": bỏ số giờ đã dùng, hàng đợi và giờ thưởng (máy chủ cũng đặt giờ thưởng về 0).
+        Giữ thông tin ghép nối và chính sách vì các thứ đó không phải dữ liệu về trẻ."""
+        with self._db:
+            for table in ("usage", "outbox", "bonus"):
+                self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
+
+    def stop_managing(self) -> None:
+        """Bị thu hồi hoặc gỡ: bỏ mọi thứ đã thu thập và ngừng hẳn. Giữ token để màn hình còn đọc được trạng thái "Đã thu hồi"."""
+        self.wipe_collected()
+        with self._db:
+            self._db.execute("DELETE FROM allowance")
+        self._set("state", "revoked")
+
+    def unpair(self) -> None:
+        """Token không còn hợp lệ hoặc trẻ tự gỡ: xóa sạch, về lại trạng thái chưa ghép nối."""
+        with self._db:
+            for table in ("kv", "usage", "outbox", "bonus", "allowance", "applied"):
+                self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
+
+    def prune(self, keep_from: str) -> None:
+        """Quên số giây và giờ thưởng của các ngày cũ hơn `keep_from` (agent chỉ cần hôm nay; máy chủ đã giữ bản gửi lên)."""
+        with self._db:
+            self._db.execute("DELETE FROM usage WHERE day < ?", (keep_from,))
+            self._db.execute("DELETE FROM bonus WHERE day < ?", (keep_from,))
