@@ -1,0 +1,178 @@
+"""Dòng lệnh của agent: ghép nối, chạy, xem trạng thái, gỡ.
+
+    python -m ogk_agent pair --server http://127.0.0.1:8000
+    python -m ogk_agent run
+    python -m ogk_agent status
+    python -m ogk_agent uninstall
+
+Agent luôn chạy ở cửa sổ này, hiện rõ cho trẻ thấy. Không có chế độ chạy ẩn (Quy định 4)."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+from pathlib import Path
+
+from . import __version__
+from .actions import LogOnlyActions
+from .agent import Agent
+from .api import ApiError, ServerClient, Unreachable
+from .clock import Clock
+from .config import AgentConfig, default_data_dir
+from .enroll import consent_text, is_agreement, pair
+from .store import LocalStore
+
+log = logging.getLogger("ogk_agent")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ogk-agent", description="Giờ Xanh – phần mềm trên máy của trẻ.")
+    parser.add_argument("--data-dir", type=Path, default=None, help="Thư mục lưu dữ liệu của agent (mặc định: %%LOCALAPPDATA%%\\OGK-Agent).")
+    parser.add_argument("--timezone", default="Asia/Ho_Chi_Minh", help="Múi giờ của gia đình, khớp với máy chủ.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("pair", help="Ghép nối máy này với tài khoản của bố mẹ.")
+    p.add_argument("--server", required=True, help="Địa chỉ máy chủ, ví dụ http://192.168.1.5:8000")
+    p.add_argument("--code", help="Mã 6 số bố mẹ đọc cho bạn (không có thì sẽ hỏi).")
+    r = sub.add_parser("run", help="Chạy agent.")
+    r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
+    r.add_argument("--sample", type=float, default=10.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
+    sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
+    sub.add_parser("uninstall", help="Gỡ agent khỏi máy này.")
+    return parser
+
+
+def _config(args: argparse.Namespace) -> AgentConfig:
+    kwargs = {"data_dir": args.data_dir or default_data_dir(), "timezone": args.timezone}
+    if args.command == "run":
+        kwargs |= {"heartbeat_seconds": args.heartbeat, "sample_seconds": args.sample}
+    return AgentConfig(**kwargs)
+
+
+def _ask_child(claim: dict) -> bool:
+    print()
+    print(consent_text(claim))
+    print()
+    return is_agreement(input("Nếu bạn đồng ý, gõ “đồng ý” rồi nhấn Enter (nhấn Enter không gõ gì là KHÔNG đồng ý): "))
+
+
+async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
+    store = LocalStore(config.db_path)
+    if store.state == "active":
+        print("Máy này đã được ghép nối. Muốn ghép lại, hãy chạy “uninstall” trước.")
+        return 1
+    client = ServerClient(args.server)
+    try:
+        code = (args.code or input("Nhập mã 6 số bố mẹ đọc cho bạn: ")).strip()
+        if await pair(client, store, code, _ask_child):
+            print("Đã ghép nối. Chạy “python -m ogk_agent run” để bắt đầu.")
+            return 0
+        print("Bạn không đồng ý nên máy chưa được ghép nối. Không có gì được ghi lại.")
+        return 1
+    except Unreachable:
+        print("Không kết nối được máy chủ. Kiểm tra địa chỉ và mạng rồi thử lại.")
+        return 1
+    except ApiError as error:
+        print(f"Không ghép nối được: {error}")
+        return 1
+    finally:
+        await client.aclose()
+        store.close()
+
+
+async def _run(config: AgentConfig) -> int:
+    store = LocalStore(config.db_path)
+    credentials = store.credentials()
+    if store.state != "active" or credentials is None:
+        print("Máy này chưa được ghép nối (hoặc đã thu hồi). Hãy chạy “pair” trước.")
+        store.close()
+        return 1
+    if sys.platform != "win32":
+        print("Agent chỉ chạy trên Windows.")
+        store.close()
+        return 1
+    from .sensors.windows import WindowsSensor
+
+    client = ServerClient(credentials.server_url, credentials.token)
+    agent = Agent(config, store, client, WindowsSensor(), LogOnlyActions(), Clock(config.timezone))
+    print(f"Giờ Xanh {__version__} đang chạy trên máy này. Bố mẹ thấy: thời gian dùng máy và tên ứng dụng bạn mở.")
+    print("Bố mẹ KHÔNG thấy: tin nhắn, phím gõ, ảnh màn hình, camera, micro, mật khẩu. Nhấn Ctrl+C để dừng.")
+    print("(Bản này chưa chặn thật: chỉ đếm giờ và ghi nhật ký.)")
+    stop = asyncio.Event()
+    try:
+        await agent.run(stop)
+    finally:
+        agent.meter.flush()  # phần lẻ chưa gửi vẫn nằm trong sổ tay, lần chạy sau sẽ gửi tiếp
+        await client.aclose()
+        reason = store.state
+        store.close()
+    if reason != "active":
+        print("Máy này đã ngừng được quản lý (thu hồi đồng thuận, gỡ, hoặc mất ghép nối). Agent đã ngừng ghi và xóa dữ liệu đã thu thập.")
+    return 0
+
+
+def _status(config: AgentConfig) -> int:
+    if not config.db_path.exists():  # chưa từng ghép nối: đừng tạo file chỉ để xem
+        print("Trạng thái: chưa ghép nối")
+        return 0
+    store = LocalStore(config.db_path)
+    credentials = store.credentials()
+    clock = Clock(config.timezone)
+    labels = {"unpaired": "chưa ghép nối", "active": "đang được quản lý", "revoked": "đã thu hồi hoặc đã gỡ (agent không ghi gì nữa)"}
+    print(f"Trạng thái: {labels.get(store.state, store.state)}")
+    if credentials:
+        used = sum(store.usage_seconds(clock.today().isoformat()).values()) / 60
+        print(f"Máy chủ: {credentials.server_url}")
+        print(f"Chính sách bản: {store.policy_version()}")
+        print(f"Hôm nay đã dùng: {used:.0f} phút. Còn {store.outbox_count()} sự kiện chờ gửi.")
+    store.close()
+    return 0
+
+
+async def _uninstall(config: AgentConfig) -> int:
+    """Trẻ tự gỡ, không ai chặn: báo cho máy chủ nếu được, nhưng KHÔNG vì mất mạng mà không gỡ được."""
+    if not config.db_path.exists():
+        print("Agent chưa được ghép nối trên máy này, không có gì để gỡ.")
+        return 0
+    store = LocalStore(config.db_path)
+    credentials = store.credentials()
+    if credentials is not None and store.state == "active":
+        client = ServerClient(credentials.server_url, credentials.token)
+        try:
+            await client.uninstall_self()
+            print("Đã báo cho máy chủ: máy này ngừng được quản lý.")
+        except (Unreachable, ApiError) as error:
+            print(f"Chưa báo được cho máy chủ ({error}). Vẫn gỡ khỏi máy này; bố mẹ sẽ thấy máy ngoại tuyến.")
+        finally:
+            await client.aclose()
+    store.close()
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{config.db_path}{suffix}").unlink(missing_ok=True)
+    try:
+        config.data_dir.rmdir()  # thư mục rỗng cũng dọn nốt
+    except OSError:
+        pass  # còn file khác của người dùng thì giữ nguyên, không đụng
+    print("Đã xóa toàn bộ dữ liệu của agent trên máy này.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", **({"line_buffering": True} if stream is not sys.stdin else {}))
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # mỗi lần gọi mạng một dòng là quá ồn cho màn hình trẻ đọc
+    config = _config(args)
+    try:
+        if args.command == "pair":
+            return asyncio.run(_pair(config, args))
+        if args.command == "run":
+            return asyncio.run(_run(config))
+        if args.command == "status":
+            return _status(config)
+        return asyncio.run(_uninstall(config))
+    except KeyboardInterrupt:
+        print("\nĐã dừng agent.")
+        return 0
