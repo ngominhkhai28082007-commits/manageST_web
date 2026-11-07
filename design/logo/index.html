@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giờ Xanh: logo đã chọn</title>
+<style>
+  :root{--ink:#0E2433;--muted:#44596A;--line:#E1EAF4;--bg:#F1F6FC}
+  body{margin:0;padding:28px;background:var(--bg);color:var(--ink);font-family:"Be Vietnam Pro",system-ui,sans-serif}
+  h1{font-size:24px;margin:0 0 4px}
+  p.sub{margin:0 0 20px;color:var(--muted);font-size:14px}
+  section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:20px}
+  h2{font-size:16px;margin:0 0 14px}
+  .row{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-end}
+  figure{margin:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+  figcaption{font-size:12px;color:var(--muted)}
+  .big img{width:200px;height:200px;display:block;border-radius:12px;border:1px solid var(--line);object-fit:contain;background:#fff}
+  .ref img{height:420px;width:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  .small{display:flex;gap:16px;align-items:flex-end}
+  .small img{display:block}
+  .tray{background:#F4F8FC;border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;gap:10px;align-items:center}
+  .dark{background:#1B2B3A;border-radius:8px;padding:8px 10px;display:flex;gap:10px;align-items:center}
+</style>
+</head>
+<body>
+<h1>Giờ Xanh: logo đã chọn</h1>
+<p class="sub">Bên trái là ảnh bạn gửi, bên phải là bản vẽ lại bằng SVG (vector, thu phóng không vỡ).</p>
+
+<section>
+  <h2>So sánh với ảnh tham chiếu</h2>
+  <div class="row">
+    <figure class="ref"><img src="tham-chieu.png" alt="Ảnh tham chiếu"><figcaption>Ảnh bạn gửi</figcaption></figure>
+    <figure class="big"><img src="logo-o-vuong.svg" alt="Bản trong ô vuông"><figcaption>Trong ô vuông</figcaption></figure>
+    <figure class="big"><img src="logo-bieu-tuong.svg" alt="Bản biểu tượng"><figcaption>Biểu tượng</figcaption></figure>
+    <figure class="big"><img src="logo-mot-mau.svg" alt="Bản một màu"><figcaption>Một màu</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Kiểm tra khi thu nhỏ</h2>
+  <div class="row">
+    <figure><div class="small"><img src="logo-o-vuong.svg" width="64" height="64" alt=""><img src="logo-o-vuong.svg" width="40" height="40" alt=""><img src="logo-o-vuong.svg" width="32" height="32" alt=""><img src="logo-o-vuong.svg" width="16" height="16" alt=""></div><figcaption>Ô vuông: 64 · 40 · 32 · 16 px</figcaption></figure>
+    <figure><div class="small"><img src="logo-bieu-tuong.svg" width="64" height="64" alt=""><img src="logo-bieu-tuong.svg" width="32" height="32" alt=""><img src="logo-bieu-tuong.svg" width="16" height="16" alt=""></div><figcaption>Biểu tượng: 64 · 32 · 16 px</figcaption></figure>
+    <figure><div class="tray"><img src="logo-mot-mau.svg" width="32" height="32" alt=""><img src="logo-mot-mau.svg" width="24" height="24" alt=""><img src="logo-mot-mau.svg" width="16" height="16" alt=""></div><figcaption>Một màu ở khay: 32 · 24 · 16 px</figcaption></figure>
+  </div>
+</section>
+</body>
+</html>
