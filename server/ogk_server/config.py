@@ -1,0 +1,39 @@
+"""Cấu hình đọc từ biến môi trường (tiền tố OGK_). Mọi giá trị đều có mặc định an toàn để chạy thử trên máy cá nhân."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    return default if raw is None else raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    #: Đường dẫn file SQLite. ":memory:" dùng cho test.
+    database_url: str = field(default_factory=lambda: os.environ.get("OGK_DATABASE_URL", "sqlite:///./ogk.db"))
+    #: Khóa ký token đăng nhập của phụ huynh. PHẢI đặt giá trị riêng khi chạy thật.
+    secret_key: str = field(default_factory=lambda: os.environ.get("OGK_SECRET_KEY", "dev-only-change-me-please-0123456789"))
+    #: Múi giờ của gia đình: quyết định "hôm nay" là ngày nào, khung giờ ngủ tính theo giờ nào.
+    timezone: str = field(default_factory=lambda: os.environ.get("OGK_TIMEZONE", "Asia/Ho_Chi_Minh"))
+    #: Dữ liệu sử dụng được giữ bao nhiêu ngày rồi tự xóa.
+    retention_days: int = field(default_factory=lambda: int(os.environ.get("OGK_RETENTION_DAYS", "90")))
+    token_hours: int = field(default_factory=lambda: int(os.environ.get("OGK_TOKEN_HOURS", "12")))
+    pairing_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_PAIRING_MINUTES", "10")))
+    pairing_max_attempts: int = field(default_factory=lambda: int(os.environ.get("OGK_PAIRING_MAX_ATTEMPTS", "5")))
+    otp_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_OTP_MINUTES", "5")))
+    #: Quá ngần này giây không có heartbeat thì máy được coi là ngoại tuyến (heartbeat 60 giây một lần).
+    offline_after_seconds: int = field(default_factory=lambda: int(os.environ.get("OGK_OFFLINE_AFTER_SECONDS", "180")))
+    #: Giới hạn tần suất: tối đa bao nhiêu yêu cầu mỗi phút cho mỗi địa chỉ IP. 0 là tắt.
+    rate_limit_per_minute: int = field(default_factory=lambda: int(os.environ.get("OGK_RATE_LIMIT_PER_MINUTE", "300")))
+    #: Chế độ phát triển: trả mã OTP trong phản hồi để thử mà không cần SMS thật. KHÔNG bật khi chạy thật.
+    dev_mode: bool = field(default_factory=lambda: _bool("OGK_DEV_MODE", False))
+    #: Có chạy tác vụ dọn dữ liệu cũ nền không (test tắt đi).
+    run_background_jobs: bool = field(default_factory=lambda: _bool("OGK_BACKGROUND_JOBS", True))
+    #: Nguồn gốc (origin) của dashboard được phép gọi API, cách nhau dấu phẩy.
+    cors_origins: tuple[str, ...] = field(
+        default_factory=lambda: tuple(o for o in os.environ.get("OGK_CORS_ORIGINS", "http://localhost:5173").split(",") if o)
+    )

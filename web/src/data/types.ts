@@ -1,0 +1,191 @@
+import type { DayKey } from '../lib/time.ts'
+
+// ---- Trẻ, thiết bị -------------------------------------------------------
+
+export type Child = {
+  id: string
+  name: string
+  birthYear: number
+}
+
+/**
+ * online / offline: app đang cài và đang ghi dữ liệu (máy có thể mất mạng).
+ * uninstalled: trẻ đã gỡ app. revoked: đã thu hồi đồng thuận, app ngừng ghi.
+ * pending: đã tạo, đang chờ ghép nối xong.
+ */
+export type DeviceStatus = 'online' | 'offline' | 'uninstalled' | 'revoked' | 'pending'
+
+export type Device = {
+  id: string
+  childId: string
+  name: string
+  os: 'Windows 10' | 'Windows 11'
+  status: DeviceStatus
+  /** Lần cuối máy báo về. Chuỗi rỗng nếu chưa từng kết nối. */
+  lastSeen: string
+  consent: { parentAt?: string; childAt?: string }
+}
+
+// ---- Chính sách của phụ huynh --------------------------------------------
+
+export type AppGroup =
+  | 'Trò chơi'
+  | 'Công cụ'
+  | 'Học tập'
+  | 'Giải trí'
+  | 'Liên lạc'
+  | 'Sáng tạo'
+  | 'Chưa phân loại'
+
+/** Biểu đồ chỉ chia bốn nhóm cho dễ đọc; các nhóm còn lại gộp vào "Khác". */
+export type ReportGroup = 'Trò chơi' | 'Học tập' | 'Giải trí' | 'Khác'
+
+export const REPORT_GROUPS: readonly ReportGroup[] = ['Trò chơi', 'Học tập', 'Giải trí', 'Khác']
+
+export function reportGroupOf(group: AppGroup): ReportGroup {
+  if (group === 'Trò chơi' || group === 'Học tập' || group === 'Giải trí') return group
+  return 'Khác'
+}
+
+export type Schedule = {
+  id: string
+  name: string
+  /** lock: khóa máy. block-games: chặn các ứng dụng gắn với khung giờ này. */
+  kind: 'lock' | 'block-games'
+  /** "HH:MM". Nếu `to` nhỏ hơn hoặc bằng `from` thì khung giờ đi qua nửa đêm. */
+  from: string
+  to: string
+  days: DayKey[]
+}
+
+export type AppEntry = {
+  id: string
+  name: string
+  group: AppGroup
+  rule: 'allow' | 'limit' | 'block'
+  limitMinutes?: number
+  /** Id khung giờ đang chặn ứng dụng này (ví dụ "Giờ học"). */
+  blockedBy?: string
+  /** Ứng dụng vừa được phát hiện, chưa phân loại. */
+  isNew?: boolean
+}
+
+export type Policy = {
+  quotaMode: 'same' | 'per-day'
+  /** Quota mỗi ngày, tính bằng phút. */
+  dailyQuota: Record<DayKey, number>
+  /** Số phút phụ huynh cho thêm hôm nay (đã được máy trẻ áp dụng). */
+  bonusToday: number
+  reminderMinutes: number
+  schedules: Schedule[]
+  apps: AppEntry[]
+  domainMode: 'blocklist' | 'allowlist'
+  domains: string[]
+  notifyNewApps: boolean
+}
+
+// ---- Dữ liệu sử dụng ------------------------------------------------------
+
+export type UsageDay = {
+  /** YYYY-MM-DD */
+  date: string
+  /** Số phút dùng theo từng ứng dụng (key là id ứng dụng). */
+  byApp: Record<string, number>
+  /** Số phút theo từng tên miền. Chỉ lưu tên miền, không lưu nội dung trang. */
+  byDomain: Record<string, number>
+}
+
+// ---- Yêu cầu của trẻ và lệnh xuống máy ------------------------------------
+
+export type RequestKind = 'time' | 'app' | 'site' | 'revoke'
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'confirmed'
+
+export type ChildRequest = {
+  id: string
+  childId: string
+  deviceId: string
+  kind: RequestKind
+  createdAt: string
+  minutes?: number
+  appId?: string
+  domain?: string
+  reason?: string
+  note?: string
+  status: RequestStatus
+  decidedAt?: string
+  grantedMinutes?: number
+  parentMessage?: string
+  commandId?: string
+}
+
+export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke'
+export type CommandState = 'sent' | 'received' | 'applied' | 'failed' | 'cancelled'
+
+/** Lệnh đi từ phụ huynh xuống máy của trẻ: Đã gửi, Máy trẻ đã nhận, Đã áp dụng. */
+export type Command = {
+  id: string
+  deviceId: string
+  kind: CommandKind
+  state: CommandState
+  createdAt: string
+  appliedAt?: string
+  requestId?: string
+  minutes?: number
+  appId?: string
+  domain?: string
+}
+
+// ---- Nhật ký, ghép nối, tài khoản ----------------------------------------
+
+export type AuditEntry = {
+  id: string
+  at: string
+  actor: 'parent' | 'child' | 'system'
+  childId?: string
+  action: string
+  detail: string
+}
+
+export type Pairing = {
+  /** 6 chữ số, không có dấu cách. */
+  code: string
+  expiresAt: string
+  childId: string
+  deviceId: string
+  state: 'waiting' | 'code-entered' | 'child-agreed' | 'child-declined'
+  /** Lỗi khi trẻ nhập mã (sai mã, hết hạn). */
+  error?: string
+}
+
+export type Account = {
+  phone: string
+  username: string
+  password?: string
+  googleEmail?: string
+  displayName: string
+}
+
+export type Deletion = {
+  childId: string
+  startedAt: string
+  serverDoneAt: string
+  commandId?: string
+}
+
+export type AppState = {
+  version: 1
+  /** Giờ giả lập hiện tại (không có Z). */
+  now: string
+  accounts: Account[]
+  sessionUser?: string
+  selectedChildId: string
+  children: Child[]
+  devices: Device[]
+  policies: Record<string, Policy>
+  usage: Record<string, UsageDay[]>
+  requests: ChildRequest[]
+  commands: Command[]
+  audit: AuditEntry[]
+  pairing?: Pairing
+  deletions: Deletion[]
+}

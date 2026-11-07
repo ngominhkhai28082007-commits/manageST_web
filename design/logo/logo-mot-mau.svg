@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Giờ Xanh (một màu)">
+<title>Giờ Xanh (một màu)</title>
+<rect width="512" height="512" fill="#FFFFFF"/>
+<path d="M414.26 240.72A159 159 0 1 1 282.28 99.19" fill="none" stroke="#0E2433" stroke-width="36" stroke-linecap="round"/>
+<path d="M256 178L256 256L314 288" fill="none" stroke="#0E2433" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(320 192) rotate(-42)" fill="#0E2433">
+<path d="M0 0C40.92 -69.44 133.92 -63.88 186 0Z"/><path d="M0 0C40.92 69.44 133.92 63.88 186 0Z"/>
+<path d="M4 0L167.4 0" fill="none" stroke="#FFFFFF" stroke-opacity="1" stroke-width="5" stroke-linecap="round"/>
+</g>
+</svg>

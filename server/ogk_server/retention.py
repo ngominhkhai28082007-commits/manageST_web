@@ -1,0 +1,55 @@
+"""Tự xóa dữ liệu sử dụng quá hạn (mặc định 90 ngày). Việc dọn được ghi vào nhật ký để trẻ cũng thấy."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import timedelta
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from . import audit
+from .context import AppContext
+from .db import session_scope
+from .models import Child, UsageEvent
+
+log = logging.getLogger(__name__)
+
+PURGE_INTERVAL_SECONDS = 3600
+
+
+def purge_expired(db: Session, ctx: AppContext) -> int:
+    """Xóa sự kiện cũ hơn hạn lưu. Trả về số dòng đã xóa. Mỗi trẻ có dữ liệu bị xóa được ghi một dòng nhật ký."""
+    cutoff = ctx.clock.today() - timedelta(days=ctx.settings.retention_days)
+    victims = db.execute(
+        select(UsageEvent.child_id, func.count()).where(UsageEvent.local_date < cutoff).group_by(UsageEvent.child_id)
+    ).all()
+    total = 0
+    for child_id, count in victims:
+        if db.get(Child, child_id) is not None:
+            audit.record(
+                db,
+                ctx.clock,
+                actor="system",
+                child_id=child_id,
+                action="Xóa dữ liệu cũ",
+                detail=f"Dữ liệu quá {ctx.settings.retention_days} ngày",
+            )
+        total += count
+    if victims:
+        db.execute(delete(UsageEvent).where(UsageEvent.local_date < cutoff))
+    return total
+
+
+async def purge_loop(ctx: AppContext) -> None:
+    """Chạy nền: dọn một lần lúc khởi động, rồi mỗi giờ một lần. Lỗi một lần dọn không làm sập máy chủ."""
+    while True:
+        try:
+            for db in session_scope(ctx.session_factory):
+                removed = purge_expired(db, ctx)
+                if removed:
+                    log.info("retention: đã xóa %s dòng dữ liệu quá hạn", removed)
+        except Exception:  # noqa: BLE001
+            log.exception("retention: lần dọn dữ liệu lỗi")
+        await asyncio.sleep(PURGE_INTERVAL_SECONDS)

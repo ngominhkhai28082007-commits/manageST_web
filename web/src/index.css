@@ -1,0 +1,256 @@
+@import "tailwindcss";
+
+/*
+ * Bảng màu lấy từ bản thiết kế trên canvas (theme.css).
+ * Mỗi màu trong JSX là một class (bg-primary, text-muted...), không viết mã màu trực tiếp.
+ * - Màu "đậm" dùng cho chữ và nền nút; "soft" dùng cho nền nhạt; tên nhóm (cat-*) dùng cho biểu đồ.
+ */
+@theme {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-canvas: #f1f6fc;
+  --color-surface: #ffffff;
+  --color-line: #e1eaf4;
+  --color-grid: #e8eef5;
+  --color-axis: #c5d2e0;
+  --color-ink: #0e2433;
+  --color-muted: #44596a;
+  --color-faint: #5b7080;
+
+  --color-primary: #256abf;
+  --color-primary-hover: #1c5cab;
+  --color-primary-soft: #e6f0fc;
+
+  --color-accent: #0b6b47;
+  --color-accent-soft: #dcf5ea;
+  /* Xanh lá đặc đủ đậm để chữ trắng đọc rõ (đoạn "được dùng" trên thanh 24 giờ). */
+  --color-accent-solid: #12875b;
+  --color-warning: #7a4a00;
+  --color-warning-soft: #fff2cc;
+  --color-danger: #a52222;
+  --color-danger-soft: #fde4e4;
+  --color-danger-solid: #d03b3b;
+  --color-danger-solid-hover: #b53030;
+
+  --color-blue: #2a78d6;
+  --color-blue-soft: #e4effc;
+  --color-blue-ink: #184f95;
+  --color-orange: #eb6834;
+  --color-orange-soft: #ffeadf;
+  --color-orange-ink: #9a3412;
+  --color-aqua: #1baf7a;
+  --color-yellow: #eda100;
+  --color-yellow-soft: #fff2cc;
+  --color-yellow-ink: #7a4a00;
+  --color-yellow-bright: #ffd772;
+  /* Hai tông xanh của chiếc lá trong logo. */
+  --color-leaf: #36c26f;
+  --color-leaf-dark: #22a458;
+  --color-pink: #e87ba4;
+  --color-pink-soft: #fce6ee;
+  --color-pink-ink: #a3224f;
+  --color-gray-soft: #ebf0f5;
+
+  /* Nền màn hình Windows giả của trẻ. */
+  --color-desk: #d4e7f8;
+  /* Nền các màn tài khoản (đăng nhập, đăng ký). */
+  --color-auth: #eaf3fc;
+
+  /* Bốn nhóm ứng dụng trong biểu đồ. Thứ tự đã kiểm tra phân biệt được cả khi bị mù màu. */
+  --color-cat-game: #eb6834;
+  --color-cat-study: #2a78d6;
+  --color-cat-fun: #1baf7a;
+  --color-cat-other: #eda100;
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-dialog: 20px;
+
+  --shadow-float: 0 12px 32px rgb(14 36 51 / 0.16);
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Cột của các ngày đã qua trong biểu đồ tuần (cột "hôm nay" dùng màu blue đậm hơn). */
+  --color-blue-light: #6da7ec;
+
+  /*
+   * Chuyển động ngắn, ease-out. Biểu đồ "mọc" bằng clip-path (không đổi kích thước thật nên không gây reflow).
+   * --animate-* trong @theme tự sinh class animate-rise, animate-dlg-in...
+   */
+  --animate-rise: rise 480ms var(--ease-out-strong) both;
+  --animate-rise-x: rise-x 520ms var(--ease-out-strong) both;
+  --animate-fade-in: fade-in 300ms ease-out both;
+  --animate-arc: arc-grow 640ms var(--ease-out-strong) both;
+  --animate-dlg-in: dlg-in 200ms var(--ease-out-strong) both;
+  --animate-menu-in: menu-in 150ms var(--ease-out-strong) both;
+  --animate-pop: pop-in 220ms var(--ease-out-strong) both;
+  --animate-wait: wait-spin 4s linear infinite;
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.97);
+    }
+  }
+  @keyframes wait-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      clip-path: inset(100% 0 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  @keyframes rise-x {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes arc-grow {
+    from {
+      stroke-dasharray: 0 400;
+    }
+  }
+  @keyframes dlg-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+  }
+
+  body {
+    margin: 0;
+    min-width: 1280px;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Thanh quota mỗi ngày: thanh dày bo tròn giống biểu đồ "Tên miền vào nhiều nhất", vẫn là <input type="range"> thật
+ * (kéo chuột, chạm, phím mũi tên, trình đọc màn hình). Núm kéo chỉ hiện khi rê chuột vào hàng hoặc khi đang chọn bằng bàn phím;
+ * màn hình cảm ứng không có "rê chuột" nên núm luôn hiện.
+ * --r là tỉ lệ 0..1 của giá trị; phần xanh dừng đúng tâm núm (tính cả nửa bề rộng núm ở hai đầu).
+ */
+.quota-range {
+  --r: 0;
+  --thumb: 0;
+  --fill: calc(10px + (100% - 20px) * var(--r));
+  appearance: none;
+  background: transparent;
+  height: 24px;
+  margin: 0;
+  width: 100%;
+  cursor: grab;
+}
+.quota-range:active {
+  cursor: grabbing;
+}
+.quota-range:focus-visible {
+  outline: none;
+}
+.quota-range::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(to right, var(--color-blue) var(--fill), var(--color-gray-soft) var(--fill));
+}
+.quota-range::-moz-range-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-gray-soft);
+}
+.quota-range::-moz-range-progress {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-blue);
+}
+.quota-range::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin-top: -5px;
+  border: 3px solid var(--color-blue);
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--thumb);
+  transform: scale(calc(0.9 + var(--thumb) * 0.1));
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
+}
+.quota-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--color-blue);
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--thumb);
+  transform: scale(calc(0.9 + var(--thumb) * 0.1));
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
+}
+.quota-row:hover .quota-range,
+.quota-range:focus-visible {
+  --thumb: 1;
+}
+.quota-range:focus-visible::-webkit-slider-runnable-track {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 3px;
+}
+.quota-range:focus-visible::-moz-range-track {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 3px;
+}
+@media (hover: none) {
+  .quota-range {
+    --thumb: 1;
+  }
+}
+
+/* Người dùng bật "giảm chuyển động" thì bỏ hết hiệu ứng. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

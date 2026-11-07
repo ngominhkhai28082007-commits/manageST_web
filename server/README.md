@@ -1,0 +1,93 @@
+# OGK-Server
+
+Máy chủ của hệ thống quản lý thời gian sử dụng màn hình của trẻ em (theo `Architecture.md`, mục 3):
+**FastAPI + Uvicorn**, lưu trữ **SQLite (WAL) + SQLAlchemy**, giao thức HTTPS, heartbeat 60 giây và
+WebSocket cho lệnh gấp, có phân trang và giới hạn tần suất.
+
+Giao diện web trong `web/` chạy được theo hai cách: bằng "máy chủ giả" trong trình duyệt (mặc định), hoặc nối vào máy chủ này
+(`npm run dev:api`, xem `web/README.md`). API dùng **JSON camelCase** và cùng hình dạng dữ liệu với `types.ts` của web, nên giao diện
+không phải đổi gì khi chuyển từ máy chủ giả sang máy chủ thật. Phần giải thích chi tiết nằm ở `docs/bao-cao-web.md`.
+
+## Chạy thử
+
+```bash
+cd server
+uv venv .venv --python 3.12
+uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # Linux/macOS: .venv/bin/python
+
+# chạy máy chủ (tạo ogk.db ở thư mục hiện tại)
+OGK_DEV_MODE=1 .venv/Scripts/python.exe -m uvicorn ogk_server.main:create_app --factory --port 8000
+# tài liệu API tương tác: http://127.0.0.1:8000/docs
+
+# chạy test
+.venv/Scripts/python.exe -m pytest
+```
+
+### Bật TLS (khi chạy thật trong LAN hoặc VPS)
+
+```bash
+uvicorn ogk_server.main:create_app --factory --host 0.0.0.0 --port 8443 \
+  --ssl-keyfile key.pem --ssl-certfile cert.pem
+```
+
+Kiến trúc yêu cầu TLS 1.2 trở lên. Hoặc đặt sau một reverse proxy (Caddy, nginx) lo chứng chỉ rồi chạy Uvicorn trên 127.0.0.1.
+
+## Cấu hình (biến môi trường)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `OGK_DATABASE_URL` | `sqlite:///./ogk.db` | Cơ sở dữ liệu |
+| `OGK_SECRET_KEY` | giá trị thử | Khóa ký token phụ huynh. **Bắt buộc đổi khi chạy thật** |
+| `OGK_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ gia đình: quyết định "hôm nay", khung giờ ngủ |
+| `OGK_RETENTION_DAYS` | `90` | Dữ liệu sử dụng tự xóa sau ngần này ngày |
+| `OGK_TOKEN_HOURS` | `12` | Hạn token đăng nhập |
+| `OGK_PAIRING_MINUTES` | `10` | Hạn mã ghép nối |
+| `OGK_OFFLINE_AFTER_SECONDS` | `180` | Quá lâu không heartbeat thì máy hiện ngoại tuyến |
+| `OGK_RATE_LIMIT_PER_MINUTE` | `300` | Số yêu cầu mỗi phút cho mỗi IP (0 là tắt) |
+| `OGK_DEV_MODE` | tắt | Trả mã OTP trong phản hồi để thử mà không cần SMS. **Không bật khi chạy thật** |
+| `OGK_CORS_ORIGINS` | `http://localhost:5173` | Địa chỉ dashboard được gọi API |
+
+## Các nhóm API
+
+Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token thiết bị (`Bearer ogk_...`).
+
+| Nhóm | Endpoint chính | Ai gọi |
+|---|---|---|
+| `/auth` | `register`, `login`, `google`, `password/forgot`, `password/verify`, `password/reset`, `me` | phụ huynh |
+| `/children`, `/devices` | danh sách, sửa, `DELETE /children/{id}/data` (xóa toàn bộ dữ liệu), thu hồi, gỡ máy | phụ huynh |
+| `/enroll` | `start` → `claim` → `consent` (hai bên cùng đồng ý), `regenerate`, hủy | phụ huynh, và máy trẻ (claim, consent) |
+| `/policy` | `GET/PUT /policy/{childId}`, `POST .../bonus`, `GET /policy/agent` (có ETag) | phụ huynh; agent |
+| `/events` | `POST /events` (lô sự kiện, chống đếm trùng), `POST /events/heartbeat` | agent |
+| `/commands` | `pending`, `{id}/ack` (agent); danh sách, `cancel`, `retry` (phụ huynh) | cả hai |
+| `/requests` | trẻ gửi yêu cầu; phụ huynh `approve`, `reject`, `confirm-revoke` | cả hai |
+| `/reports/{childId}`, `/transparency` | cùng một hàm dựng báo cáo cho cả hai bên | phụ huynh; agent |
+| `/audit`, `/audit/views` | nhật ký phân trang; trẻ xem những lần phụ huynh đụng tới dữ liệu | phụ huynh; agent |
+| `/sync/parent`, `/sync/device` | "Ảnh chụp trạng thái" đúng hình dạng AppState của web; phụ huynh mặc định nhận 7 ngày sử dụng (`?usageDays=`), trẻ nhận 30 ngày | web phụ huynh; web máy trẻ |
+| `POST /devices/self/uninstall` | trẻ tự gỡ app, máy ngừng được quản lý ngay | máy trẻ |
+| `/ws/agent` | WebSocket báo "có lệnh mới" tới agent | agent |
+
+## Những điều được bảo đảm trong mã (Quy định 4)
+
+- **Hai bên cùng đồng ý.** Token thiết bị chỉ được cấp (một lần) khi trẻ tự đồng ý; chưa đồng ý thì máy không gửi được gì.
+- **Thu hồi đồng thuận không bị chặn.** Yêu cầu thu hồi chỉ có đường `confirm-revoke`; `reject`/`approve` trả 409.
+  Sau khi thu hồi hoặc gỡ, **mọi cuộc gọi của máy bị từ chối 403** (kể cả gửi sự kiện và giữ WebSocket): máy ngừng ghi ngay.
+- **Trẻ thấy đúng những gì phụ huynh thấy.** `/reports` và `/transparency` gọi cùng `build_dashboard`.
+- **Phụ huynh xem là để lại dấu vết.** Mở báo cáo hoặc nhật ký ghi một dòng vào audit *trước khi* trả dữ liệu;
+  `/audit/views` cho trẻ xem những dòng đó. Xóa toàn bộ dữ liệu, đổi quota, đổi tên trẻ... cũng được ghi.
+- **Dữ liệu tối thiểu.** Chỉ lưu tên ứng dụng, tên miền và số phút (schema từ chối trường lạ). Dữ liệu quá hạn tự xóa, việc xóa được ghi vào nhật ký.
+- **Gỡ máy không làm mất dữ liệu của trẻ** (chỉ bỏ liên kết tới máy); muốn xóa dữ liệu thì dùng "Xóa toàn bộ dữ liệu".
+
+## Bảo mật
+
+- Mật khẩu băm bằng scrypt; token phụ huynh là JWT HS256 có hạn, tự mất hiệu lực khi đổi mật khẩu (`token_epoch`).
+- Token thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
+- Đăng nhập sai và "quên mật khẩu" trả cùng một thông điệp dù tài khoản có tồn tại hay không.
+- Chống đoán: giới hạn 10 lần đăng nhập sai mỗi 15 phút cho mỗi tên đăng nhập, 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
+- Mọi truy vấn kiểm tra trẻ/máy thuộc đúng tài khoản; không thuộc thì trả 404 (không lộ có tồn tại).
+
+## Chưa làm (ghi rõ để khỏi hiểu nhầm)
+
+- **OGK-Agent** (dịch vụ Windows, Tray UI, DNS proxy) chưa có; máy chủ đã sẵn API cho nó.
+- Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật.
+- Đăng nhập Google chưa kiểm tra `id_token` do Google ký; gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
+- Chưa có migration (Alembic): bảng tạo bằng `create_all`. Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.

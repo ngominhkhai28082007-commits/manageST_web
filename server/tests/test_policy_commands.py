@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+from .helpers import bearer, enroll, full_policy, register
+
+
+def family(client):
+    return enroll(client, register(client))
+
+
+def test_new_child_gets_a_default_policy(client):
+    fam = family(client)
+    p = fam.get(f"/policy/{fam.child_id}").json()
+    assert p["quotaMode"] == "same" and p["dailyQuota"]["T5"] == 120 and p["version"] == 1
+    assert p["bonusToday"] == 0 and p["quotaToday"] == 120  # thứ Năm
+
+
+def test_saving_policy_bumps_version_writes_audit_and_queues_a_command(client):
+    fam = family(client)
+    r = fam.put(f"/policy/{fam.child_id}", full_policy())
+    assert r.status_code == 200 and r.json()["version"] == 2
+    actions = [e["action"] for e in fam.get("/audit", params={"childId": fam.child_id, "pageSize": 50}).json()["items"]]
+    for expected in ("Đổi quota", "Đổi lịch tuần", "Đổi quy tắc ứng dụng", "Đổi danh sách tên miền"):
+        assert expected in actions
+    pending = fam.dget("/commands/pending").json()
+    assert [c["kind"] for c in pending] == ["policy"]
+
+
+def test_saving_the_same_policy_twice_changes_nothing(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    again = fam.put(f"/policy/{fam.child_id}", full_policy())
+    assert again.json()["version"] == 2
+    assert len(fam.dget("/commands/pending").json()) == 1
+
+
+def test_invalid_policies_are_rejected_with_clear_reasons(client):
+    fam = family(client)
+    url = f"/policy/{fam.child_id}"
+
+    over_quota = full_policy(apps=[{"id": "g", "name": "Trò chơi A", "group": "Trò chơi", "rule": "limit", "limitMinutes": 600}])
+    assert "không được vượt quota" in fam.put(url, over_quota).text
+
+    ghost = full_policy(apps=[{"id": "g", "name": "G", "group": "Trò chơi", "rule": "allow", "blockedBy": "sch-khong-co"}])
+    assert "khung giờ không tồn tại" in fam.put(url, ghost).text
+
+    same_but_unequal = full_policy(quotaMode="same")
+    assert "bằng nhau" in fam.put(url, same_but_unequal).text
+
+    bad_time = full_policy(schedules=[{"id": "s", "name": "S", "kind": "lock", "from": "25:00", "to": "07:00", "days": ["T2"]}])
+    assert fam.put(url, bad_time).status_code == 422
+
+    same_time = full_policy(schedules=[{"id": "s", "name": "S", "kind": "lock", "from": "21:00", "to": "21:00", "days": ["T2"]}])
+    assert "không được giống nhau" in fam.put(url, same_time).text
+
+    no_days = full_policy(schedules=[{"id": "s", "name": "S", "kind": "lock", "from": "21:00", "to": "07:00", "days": []}])
+    assert fam.put(url, no_days).status_code == 422
+
+    bad_domain = full_policy(domains=["khong hop le"])
+    assert "Tên miền không hợp lệ" in fam.put(url, bad_domain).text
+
+    assert fam.get(url).json()["version"] == 1  # không lần lưu hỏng nào làm đổi chính sách
+
+
+def test_domains_are_normalized_and_deduplicated(client):
+    fam = family(client)
+    r = fam.put(f"/policy/{fam.child_id}", full_policy(domains=["HTTPS://Game-Online.example/abc", "game-online.example", "Video.example"]))
+    assert r.json()["domains"] == ["game-online.example", "video.example"]
+
+
+def test_agent_policy_supports_etag_so_unchanged_policy_is_not_downloaded_again(client):
+    fam = family(client)
+    first = fam.dget("/policy/agent")
+    assert first.status_code == 200 and first.headers["etag"] == '"1"'
+    cached = client.get("/policy/agent", headers={**fam.device, "If-None-Match": '"1"'})
+    assert cached.status_code == 304
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    changed = client.get("/policy/agent", headers={**fam.device, "If-None-Match": '"1"'})
+    assert changed.status_code == 200 and changed.headers["etag"] == '"2"'
+
+
+def test_bonus_time_only_counts_after_the_device_applies_the_command(client):
+    fam = family(client)
+    before = fam.get(f"/policy/{fam.child_id}").json()["quotaToday"]
+    cmd = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 30}).json()
+    assert cmd["state"] == "sent"
+    assert fam.get(f"/policy/{fam.child_id}").json()["quotaToday"] == before  # chưa áp dụng thì chưa cộng
+
+    assert fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "received"}).json()["state"] == "received"
+    assert fam.get(f"/policy/{fam.child_id}").json()["quotaToday"] == before
+    assert fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"}).json()["state"] == "applied"
+    assert fam.get(f"/policy/{fam.child_id}").json()["quotaToday"] == before + 30
+    assert fam.get(f"/policy/{fam.child_id}").json()["bonusToday"] == 30
+
+
+def test_bonus_expires_on_the_next_day(client, clock):
+    fam = family(client)
+    cmd = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 60}).json()
+    fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"})
+    assert fam.get(f"/policy/{fam.child_id}").json()["bonusToday"] == 60
+    clock.advance(days=1)
+    # Một ngày trôi qua: token đăng nhập (12 giờ) cũng hết hạn, nên đăng nhập lại.
+    fam.parent = bearer(client.post("/auth/login", json={"id": "an.me", "password": "matkhau123"}).json()["token"])
+    assert fam.get(f"/policy/{fam.child_id}").json()["bonusToday"] == 0
+
+
+def test_bonus_needs_a_valid_amount_and_an_active_device(client):
+    fam = family(client)
+    for bad in (0, -5, 241, "abc"):
+        assert fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": bad}).status_code == 422
+    client.post(f"/devices/{fam.device_id}/revoke", headers=fam.parent)
+    assert fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).status_code == 409
+
+
+def test_command_steps_cannot_skip_backwards_or_repeat(client):
+    fam = family(client)
+    cmd = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).json()
+    assert fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"}).status_code == 200
+    again = fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"})
+    assert again.status_code == 409
+    back = fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "received"})
+    assert back.status_code == 409
+    assert fam.get(f"/policy/{fam.child_id}").json()["bonusToday"] == 15  # không cộng hai lần
+
+
+def test_parent_can_cancel_only_before_the_device_receives_and_retry_only_after_failure(client):
+    fam = family(client)
+    a = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).json()
+    assert fam.post(f"/commands/{a['id']}/cancel").json()["state"] == "cancelled"
+
+    b = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).json()
+    fam.dpost(f"/commands/{b['id']}/ack", {"state": "received"})
+    assert fam.post(f"/commands/{b['id']}/cancel").status_code == 409
+
+    assert fam.post(f"/commands/{b['id']}/retry").status_code == 409  # chưa thất bại thì không gửi lại
+    fam.dpost(f"/commands/{b['id']}/ack", {"state": "failed"})
+    retried = fam.post(f"/commands/{b['id']}/retry").json()
+    assert retried["state"] == "sent"
+    assert any(c["id"] == b["id"] for c in fam.dget("/commands/pending").json())
+
+
+def test_heartbeat_returns_pending_commands_and_tells_the_agent_when_its_policy_is_stale(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    hb = fam.dpost("/events/heartbeat", {"policyVersion": 1}).json()
+    assert hb["latestPolicyVersion"] == 2 and hb["policyStale"] is True
+    assert [c["kind"] for c in hb["commands"]] == ["policy"]
+    fresh = fam.dpost("/events/heartbeat", {"policyVersion": 2}).json()
+    assert fresh["policyStale"] is False
+
+
+def test_command_list_for_the_parent_dashboard_shows_the_progress_of_each_command(client):
+    fam = family(client)
+    cmd = fam.post(f"/policy/{fam.child_id}/bonus", {"minutes": 15}).json()
+    fam.dpost(f"/commands/{cmd['id']}/ack", {"state": "received"})
+    rows = fam.get("/commands", params={"childId": fam.child_id}).json()
+    assert rows[0]["id"] == cmd["id"] and rows[0]["state"] == "received"
+
+
+def test_a_device_cannot_ack_another_devices_command(client):
+    parent = register(client)
+    one = enroll(client, parent)
+    two = enroll(client, parent, child_name="Bé Minh", device_name="Máy của Minh")
+    cmd = one.post(f"/policy/{one.child_id}/bonus", {"minutes": 15}).json()
+    assert two.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"}).status_code == 404

@@ -1,2 +1,15 @@
 # Thiết kế mẫu của bên thứ ba (Nickelfox, Figma Community), chỉ dùng để tham khảo trên máy
 wireframe/Sales Management Dashboard*
+
+# Dự án web (Vite)
+web/node_modules
+web/dist
+
+# Máy chủ (Python)
+server/.venv/
+server/**/__pycache__/
+server/.pytest_cache/
+server/*.db
+server/*.db-wal
+server/*.db-shm
+server/*.egg-info/
