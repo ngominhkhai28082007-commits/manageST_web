@@ -623,7 +623,7 @@ Ghi rõ để không ai hiểu nhầm:
 
 | Mục | Tình trạng |
 |---|---|
-| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Mới xong lát 1 trong 5** (thư mục `agent/`): ghép nối có đồng ý của trẻ, heartbeat, tải chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, nhận lệnh qua WebSocket, ngừng ghi khi bị thu hồi. Chạy bằng dòng lệnh và **chưa chặn thật** (chỉ ghi nhật ký). Còn: Tray UI, chặn thật, Windows Service, DNS Proxy. Chi tiết ở `agent/README.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
+| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Mới xong lát 1 và 2 trong 5** (thư mục `agent/`): ghép nối có đồng ý của trẻ, heartbeat, tải chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, nhận lệnh qua WebSocket, ngừng ghi khi bị thu hồi. Lát 2 thêm biểu tượng ở khay hệ thống cho trẻ (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ). Chạy bằng dòng lệnh và **chưa chặn thật** (chỉ ghi nhật ký và báo cho trẻ). Còn: chặn thật, Windows Service, DNS Proxy. Chi tiết ở `agent/README.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
 | Gửi SMS OTP | **Chưa nối cổng SMS.** Có chế độ phát triển trả mã trong phản hồi. Phần còn lại của luồng OTP đã làm và kiểm thử |
 | Đăng nhập Google | **Giả lập.** Máy chủ tin email gửi lên, chưa kiểm tra `id_token` do Google ký |
 | Token lưu ở `localStorage` | Chấp nhận được khi thử; chạy thật nên cân nhắc cookie `HttpOnly` |

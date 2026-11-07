@@ -3,8 +3,9 @@
 Phần mềm trên **máy Windows của trẻ** (theo `Architecture.md`, mục 2): đếm giờ dùng máy, đối chiếu chính sách do OGK-Server gửi xuống,
 và báo số phút đã dùng về máy chủ. Viết bằng Python 3.12.
 
-> **Đây là lát 1 trong 5 lát** (xem "Đã làm và chưa làm"). Bản này **đếm giờ và ghi nhật ký, chưa chặn thật**: khi đáng lẽ phải khóa máy
-> hay chặn ứng dụng, nó chỉ ghi một dòng "đáng lẽ sẽ…". Chạy bằng dòng lệnh, chưa phải Windows Service, chưa có biểu tượng ở khay hệ thống.
+> **Đã xong lát 1 và lát 2 trong 5 lát** (xem "Đã làm và chưa làm"). Bản này **đếm giờ, ghi nhật ký và có biểu tượng ở khay hệ thống cho trẻ,
+> nhưng chưa chặn thật**: khi đáng lẽ phải khóa máy hay chặn ứng dụng, nó chỉ ghi một dòng "đáng lẽ sẽ…" và báo cho trẻ biết. Chạy bằng dòng lệnh,
+> chưa phải Windows Service.
 
 ## Hình dung
 
@@ -21,16 +22,45 @@ Cần máy chủ đang chạy (xem `server/README.md`) và phụ huynh đã bấ
 ```bash
 cd agent
 uv venv .venv --python 3.12
-uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
+uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" nếu chỉ cần biểu tượng khay, không cần chạy test
 
 .venv/Scripts/python.exe -m ogk_agent pair --server http://127.0.0.1:8000   # nhập mã, đọc nội dung, gõ "đồng ý"
 .venv/Scripts/python.exe -m ogk_agent run                                    # chạy; Ctrl+C để dừng
+.venv/Scripts/python.exe -m ogk_agent tray                                   # (cửa sổ khác) biểu tượng ở khay hệ thống cho trẻ
 .venv/Scripts/python.exe -m ogk_agent status                                 # xem trạng thái
 .venv/Scripts/python.exe -m ogk_agent uninstall                              # trẻ tự gỡ, xóa sạch dữ liệu trên máy
 ```
 
 `--data-dir` đổi nơi lưu dữ liệu (mặc định `%LOCALAPPDATA%\OGK-Agent`), `--timezone` đổi múi giờ (mặc định `Asia/Ho_Chi_Minh`, phải khớp `OGK_TIMEZONE` của máy chủ).
 `run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 10 giây).
+
+## Biểu tượng khay hệ thống (Tray UI, lát 2)
+
+`python -m ogk_agent tray` mở một biểu tượng đồng hồ ở khay hệ thống (góc dưới bên phải, có thể nằm trong mũi tên "hiện biểu tượng ẩn").
+Một chấm nhỏ ở góc biểu tượng cho biết trạng thái: không chấm là bình thường, vàng là đang nhắc, đỏ là đáng lẽ bị chặn, xám là không nối được agent.
+Rê chuột vào để xem giờ còn lại. Bấm trái để mở cửa sổ **Đồng hồ**; bấm phải để chọn các cửa sổ khác:
+
+| Cửa sổ | Trẻ thấy gì, làm được gì |
+|---|---|
+| Đồng hồ | Giờ còn lại hôm nay, thanh đã dùng, giờ đã dùng theo bốn nhóm ứng dụng, lý do nếu đang nhắc hoặc bị chặn, việc sắp tới (giờ ngủ), yêu cầu đang chờ, lần cập nhật cuối |
+| Xin thêm giờ | Chọn 15 phút, 30 phút hoặc 1 giờ và một lý do; gửi cho bố mẹ; hủy yêu cầu đang chờ. Bố mẹ trả lời thì có thông báo nhỏ |
+| Màn hình minh bạch | Đúng dữ liệu bố mẹ thấy (cùng một nguồn `/transparency` của máy chủ): hôm nay, 7 ngày, những lần bố mẹ đã xem, các yêu cầu của trẻ |
+| Cài đặt và đồng thuận | Danh sách bố mẹ thấy và không thấy; **gửi yêu cầu thu hồi đồng thuận** (bố mẹ chỉ có nút xác nhận); **gỡ Giờ Xanh** ngay, không cần chờ ai |
+
+Không có nút ẩn biểu tượng hay thoát (Quy định 4): trẻ phải luôn thấy Giờ Xanh đang chạy. Biểu tượng chỉ tự biến mất khi máy ngừng được quản lý (thu hồi, gỡ), và trẻ được báo trước. Nếu agent không chạy, cửa sổ nói thẳng điều đó thay vì im lặng.
+Khi chưa khóa máy thật, màn hình nói rõ "Bản này chưa khóa máy thật: nó chỉ báo cho bạn biết", để trẻ không hiểu nhầm. Cửa sổ nổi trên cùng tới khi trẻ đóng (nút X hoặc phím Esc).
+
+### Vì sao hai tiến trình, và cổng nội bộ
+
+```
+ Tray UI (quyền người dùng) ── HTTP 127.0.0.1 + mã bí mật ──►  agent  ── HTTPS ──►  OGK-Server
+   chỉ vẽ và hỏi                                              giữ token máy chủ
+```
+
+- **Tray không giữ token máy chủ.** Token là "chìa khóa" của cả máy; chỉ agent giữ. Về sau agent chạy quyền SYSTEM (lát 4) thì tiến trình quyền thường của trẻ không đọc được token. Tray chỉ hỏi agent, agent hỏi máy chủ hộ.
+- **Cổng chỉ nghe `127.0.0.1`, nhưng vẫn đòi mã bí mật** (file `local_api.json` trong thư mục dữ liệu, đổi mỗi lần agent khởi động). Không có mã thì trang web trẻ đang mở, hay một chương trình lạ trên máy, gọi được "gỡ app" hay "xin thêm giờ" thay trẻ. Cổng còn từ chối mọi yêu cầu có header `Origin` (trình duyệt luôn gắn khi một trang web gọi sang) và mọi `Host` lạ (chống DNS rebinding), giới hạn kích thước và thời gian đọc.
+- Cổng tự viết bằng asyncio, không thêm thư viện: chỉ có vài đường dẫn và nó cần chạy cùng luồng với agent vì sổ tay SQLite chỉ dùng được ở luồng đã tạo nó.
+- Agent vừa ngừng (thu hồi, gỡ) thì cổng còn trả lời thêm 12 giây, để Tray kịp báo đúng lý do thay vì tưởng agent bị hỏng.
 
 ## Dữ liệu agent thu thập (Quy định 4)
 
@@ -70,10 +100,12 @@ Trả **401** (token không còn hợp lệ): coi như chưa ghép nối, xóa s
 | `policy.py` | `evaluate()`: hàm thuần quyết định cho dùng / nhắc / chặn. Phản chiếu đúng quy tắc của web (`schedule.ts`, `selectors.ts`) |
 | `usage.py` | Bộ đếm giờ: cộng dồn giây, chỉ báo phút tròn, đóng dấu đúng ngày kể cả gửi muộn sau nửa đêm |
 | `store.py` | Sổ tay SQLite: ghép nối, chính sách gần nhất, giây đã dùng, hàng đợi sự kiện, giờ thưởng, lệnh đã áp dụng |
-| `agent.py` | Bộ não: `record_sample`, `sync_once`, vòng chạy |
+| `agent.py` | Bộ não: `record_sample`, `sync_once`, vòng chạy, và `view()` cho Tray UI |
 | `commands.py` | Việc làm cho từng loại lệnh (`grant-time`, `open-app`, `delete-data`, `policy`, `open-site`) |
 | `api.py` | Gọi máy chủ; phân biệt ba loại lỗi: `Revoked` (403), `Unauthorized` (401), `Unreachable` (mất mạng) |
 | `chime.py` | Kênh chuông WebSocket, tự nối lại |
+| `local_api.py` | Cổng nội bộ `127.0.0.1` cho Tray UI: trạng thái hôm nay, yêu cầu của trẻ, màn minh bạch, tự gỡ. Có mã bí mật cục bộ |
+| `tray/` | Tray UI: `icon.py` (logo vẽ bằng Pillow, chấm trạng thái), `ui.py` (bốn cửa sổ tkinter), `app.py` (pystray + vòng chạy), `client.py` (hỏi cổng nội bộ), `text.py` (chữ và quy tắc hiển thị) |
 | `enroll.py` | Ghép nối: trẻ nhập mã, đọc, tự đồng ý |
 | `sensors/` | Cảm biến: `windows.py` đọc ứng dụng đang mở và thời gian rảnh tay bằng `ctypes`, không cần cài thêm |
 | `actions.py` | Việc làm sau khi quyết định. Lát 1: chỉ ghi nhật ký (`LogOnlyActions`) |
@@ -103,14 +135,16 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 | Lát | Nội dung | Tình trạng |
 |---|---|---|
 | 1 | Lõi: ghép nối, heartbeat, chính sách, đếm giờ, sổ tay, chuông, lệnh, ngừng khi thu hồi | **Xong** (chưa chặn thật) |
-| 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | Chưa |
+| 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`, chưa tự khởi động cùng Windows) |
 | 3 | Chặn thật: khóa máy, đóng ứng dụng | Chưa |
 | 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | Chưa |
 | 5 | DNS Proxy `127.0.0.1:53` | Chưa |
 
 **Rủi ro đã biết cho các lát sau:**
 
-- **Session 0 (lát 4).** Windows Service chạy ở "session 0" và **không nhìn thấy cửa sổ của người dùng**, nên `WindowsSensor` không chạy được trong dịch vụ. Cảm biến phải nằm trong tiến trình Tray UI (phiên của trẻ) rồi báo về dịch vụ qua named pipe, đúng như `Architecture.md` mục 2.3. Lát 2 nên thiết kế sẵn kênh này.
+- **Session 0 (lát 4).** Windows Service chạy ở "session 0" và **không nhìn thấy cửa sổ của người dùng**, nên `WindowsSensor` không chạy được trong dịch vụ. Cảm biến phải nằm trong tiến trình Tray UI (phiên của trẻ) rồi báo về dịch vụ, đúng như `Architecture.md` mục 2.3. Cổng nội bộ của lát 2 đã có sẵn mã bí mật và cách gọi; lát 4 chỉ cần thêm một đường dẫn nhận mẫu cảm biến.
 - **Token và sổ tay (lát 4).** Hiện nằm trong `%LOCALAPPDATA%`, trẻ đọc được. Bản Service cần đặt trong `ProgramData` với quyền chỉ SYSTEM/Administrators ghi (`Architecture.md` mục 5).
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
 - **Màn hình khóa.** Trẻ khóa máy rồi bỏ đi thì tối đa 5 phút (ngưỡng rảnh tay) vẫn bị tính là đang dùng.
+- **Tray chưa tự khởi động cùng Windows (lát 4).** Hiện bạn chạy `run` và `tray` bằng tay; đóng cửa sổ dòng lệnh là agent dừng.
+- **Chỉ có xin thêm giờ và thu hồi.** Xin mở ứng dụng và xin mở trang web đi cùng việc chặn thật (lát 3 và 5).
