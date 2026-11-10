@@ -28,8 +28,10 @@ from ogk_agent.chime import listen  # noqa: E402
 from ogk_agent.clock import Clock  # noqa: E402
 from ogk_agent.config import AgentConfig  # noqa: E402
 from ogk_agent.enroll import pair  # noqa: E402
+from ogk_agent.local_api import LocalApi  # noqa: E402
 from ogk_agent.sensors import Sample  # noqa: E402
 from ogk_agent.store import LocalStore  # noqa: E402
+from ogk_agent.tray.client import LocalClient  # noqa: E402
 
 TZ = "Asia/Ho_Chi_Minh"
 
@@ -220,3 +222,57 @@ async def test_the_run_loop_ends_by_itself_when_consent_is_revoked(world: World)
     # Heartbeat đặt 30 giây, nên chỉ có chuông mới giúp agent dừng kịp trong vài giây.
     await asyncio.wait_for(runner, timeout=10)
     assert stop.is_set() and world.store.state == "revoked"
+
+
+# ---- Tray UI nói chuyện với agent, agent nói chuyện với máy chủ -------------------------------------------------
+
+
+async def test_the_child_asks_for_time_through_the_tray_port_and_the_parents_answer_comes_back(world: World, tmp_path: Path) -> None:
+    await world.agent.sync_once()
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        tray = LocalClient(tmp_path)
+        before = (await asyncio.to_thread(tray.status))["today"]["quotaMinutes"]
+        asked = await asyncio.to_thread(tray.request_time, 30, "Làm bài tập")
+
+        waiting = [r for r in world.parent.get("/requests", params={"childId": world.child_id}).json()["items"] if r["status"] == "pending"]
+        assert [r["id"] for r in waiting] == [asked["id"]]
+        assert world.parent.post(f"/requests/{asked['id']}/approve", json={"minutes": 30}).status_code == 200
+        await world.agent.sync_once()  # lệnh cộng giờ tới agent
+
+        today = (await asyncio.to_thread(tray.status))["today"]
+        assert today["bonusMinutes"] == 30 and today["quotaMinutes"] == before + 30
+        mine = await asyncio.to_thread(tray.my_requests)
+        assert mine[0]["id"] == asked["id"] and mine[0]["status"] == "approved"
+    finally:
+        await api.stop()
+
+
+async def test_what_the_tray_shows_as_transparency_is_what_the_parent_sees_and_includes_the_parents_own_views(world: World, tmp_path: Path) -> None:
+    await world.agent.sync_once()
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        report = world.parent.get(f"/reports/{world.child_id}").json()  # phụ huynh xem báo cáo: bị ghi vào nhật ký
+        seen = await asyncio.to_thread(LocalClient(tmp_path).transparency)
+        assert (seen["used"], seen["quota"], seen["last7"]) == (report["used"], report["quota"], report["last7"])
+        assert any(view["action"] == "Xem báo cáo" for view in seen["parentViews"])  # trẻ thấy việc phụ huynh vừa xem (Quy định 4)
+    finally:
+        await api.stop()
+
+
+async def test_the_child_asks_to_revoke_through_the_tray_port_and_the_parent_can_only_confirm(world: World, tmp_path: Path) -> None:
+    await world.agent.sync_once()
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        tray = LocalClient(tmp_path)
+        asked = await asyncio.to_thread(tray.request_revoke)
+        assert world.parent.post(f"/requests/{asked['id']}/reject", json={}).status_code in (404, 405, 409, 422)  # không có đường từ chối
+        assert world.parent.post(f"/requests/{asked['id']}/confirm-revoke").status_code == 200
+        assert await world.agent.sync_once() is False
+        status = await asyncio.to_thread(tray.status)
+        assert status["state"] == "revoked" and "today" not in status  # Tray biết để báo "đã ngừng được quản lý"
+    finally:
+        await api.stop()

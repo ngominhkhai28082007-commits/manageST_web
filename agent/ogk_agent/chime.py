@@ -32,12 +32,16 @@ async def listen(base_url: str, token: str, wake: asyncio.Event, stop: asyncio.E
                 log.info("Đã nối kênh chuông với máy chủ.")
                 receiver = asyncio.ensure_future(_ring_on_messages(socket, wake))
                 stopper = asyncio.ensure_future(stop.wait())
-                done, pending = await asyncio.wait({receiver, stopper}, return_when=asyncio.FIRST_COMPLETED)
-                for task in pending:
-                    task.cancel()
-                await asyncio.gather(*pending, return_exceptions=True)  # thu hồi kết quả các tác vụ đã hủy để không sót cảnh báo
-                if receiver in done:
-                    receiver.result()  # nếu kênh đứt bất thường thì ném lỗi ra để thử nối lại
+                try:
+                    await asyncio.wait({receiver, stopper}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    # Cả khi chính `listen` bị hủy (agent dừng) cũng phải hủy và thu hồi hai tác vụ con. Nếu không, máy chủ đóng kênh sau đó
+                    # (thu hồi thì nó đóng với mã 1011) làm tác vụ nghe lỗi mà không ai lấy kết quả: nhật ký đầy "Task exception was never retrieved".
+                    for task in (receiver, stopper):
+                        task.cancel()
+                    await asyncio.gather(receiver, stopper, return_exceptions=True)
+                if receiver.done() and not receiver.cancelled() and receiver.exception() is not None:
+                    receiver.result()  # kênh đứt bất thường: ném lỗi ra để thử nối lại
         except (OSError, WebSocketException, asyncio.TimeoutError) as error:
             log.info("Kênh chuông đang ngắt (%s). Thử lại sau %.0f giây.", error, delay)
         if await sleep_unless(stop, delay):

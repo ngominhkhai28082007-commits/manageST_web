@@ -17,8 +17,8 @@ App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
 | Web: dashboard phụ huynh, máy trẻ (mô phỏng trên trình duyệt), đăng ký, đăng nhập, quên mật khẩu, trang giới thiệu, chính sách | `web/` | Xong, dùng được |
 | Máy chủ OGK-Server (FastAPI + SQLite WAL): tài khoản, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, nhật ký, WebSocket | `server/` | Xong, dùng được |
 | Tài liệu kỹ thuật, wireframe, logo | `docs/`, `wireframe/`, `design/` | Xong |
-| OGK-Agent cho Windows, **lát 1 trong 5**: ghép nối có đồng ý của trẻ, heartbeat, chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, chuông WebSocket | `agent/` | Lát 1 xong, chạy bằng dòng lệnh, **chưa chặn thật** (chỉ ghi nhật ký) |
-| OGK-Agent, các lát còn lại: Tray UI, chặn thật, Windows Service, DNS proxy | `agent/` | Chưa làm |
+| OGK-Agent cho Windows, **lát 1 và 2 trong 5**: ghép nối có đồng ý của trẻ, heartbeat, chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, chuông WebSocket, biểu tượng ở khay hệ thống (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ) | `agent/` | Lát 1 và 2 xong, chạy bằng dòng lệnh, **chưa chặn thật** (chỉ ghi nhật ký và báo cho trẻ) |
+| OGK-Agent, các lát còn lại: chặn thật, Windows Service, DNS proxy | `agent/` | Chưa làm |
 
 Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
 đăng nhập Google chưa kiểm tra `id_token`; chưa có migration cơ sở dữ liệu. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
@@ -81,7 +81,7 @@ cd web && npm test          # 159 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
 cd server && .venv/Scripts/python.exe -m pytest     # 76 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 115 test agent (cách cài và chạy: agent/README.md)
+cd agent && .venv/Scripts/python.exe -m pytest      # 189 test agent (cách cài và chạy: agent/README.md)
 ```
 
 ## Cấu trúc thư mục

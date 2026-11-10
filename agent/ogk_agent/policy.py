@@ -64,7 +64,12 @@ def _app_block(
     return None
 
 
-def _upcoming_lock(policy: Mapping, now: datetime) -> Mapping | None:
+def quota_for(policy: Mapping, now: datetime, bonus_minutes: int = 0) -> int:
+    """Quota của hôm nay (phút), đã cộng giờ thưởng. Dùng chung cho quyết định và cho màn hình của trẻ, để hai nơi không lệch nhau."""
+    return policy["dailyQuota"][DAY_KEYS[now.weekday()]] + bonus_minutes
+
+
+def upcoming_lock(policy: Mapping, now: datetime) -> Mapping | None:
     """Khung khóa máy gần nhất sẽ bắt đầu trong phần còn lại của hôm nay."""
     minute = now.hour * 60 + now.minute
     today = DAY_KEYS[now.weekday()]
@@ -83,7 +88,7 @@ def evaluate(
     allowed_apps: Collection[str] = (),
 ) -> Decision:
     """`now` là giờ địa phương của gia đình (có múi giờ). `allowed_apps` là các ứng dụng phụ huynh vừa duyệt cho mở tạm."""
-    quota = policy["dailyQuota"][DAY_KEYS[now.weekday()]] + bonus_minutes
+    quota = quota_for(policy, now, bonus_minutes)
     remaining = max(0, math.ceil(quota - used_minutes))
 
     # Hết quota được xét trước khung giờ khóa, giống web: lý do "hết giờ" nói rõ hơn "đang giờ ngủ".
@@ -100,7 +105,7 @@ def evaluate(
 
     reminder = policy["reminderMinutes"]
     if reminder > 0:
-        upcoming = _upcoming_lock(policy, now)
+        upcoming = upcoming_lock(policy, now)
         if upcoming is not None and _minutes(upcoming["from"]) - (now.hour * 60 + now.minute) <= reminder:
             return Decision("remind", None, f"Sắp tới giờ khóa máy: {upcoming['name']} lúc {upcoming['from']}.", remaining)
         if remaining <= reminder:

@@ -2,6 +2,7 @@
 
     python -m ogk_agent pair --server http://127.0.0.1:8000
     python -m ogk_agent run
+    python -m ogk_agent tray
     python -m ogk_agent status
     python -m ogk_agent uninstall
 
@@ -22,9 +23,13 @@ from .api import ApiError, ServerClient, Unreachable
 from .clock import Clock
 from .config import AgentConfig, default_data_dir
 from .enroll import consent_text, is_agreement, pair
+from .local_api import LocalApi
 from .store import LocalStore
 
 log = logging.getLogger("ogk_agent")
+
+#: Agent vừa ngừng (thu hồi hoặc gỡ) thì cổng nội bộ còn trả lời thêm chừng này giây, để Tray kịp biết lý do thay vì tưởng agent hỏng.
+LINGER_SECONDS = 12.0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="Chạy agent.")
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
     r.add_argument("--sample", type=float, default=10.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
+    t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
+    t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
     sub.add_parser("uninstall", help="Gỡ agent khỏi máy này.")
     return parser
@@ -100,13 +107,21 @@ async def _run(config: AgentConfig) -> int:
     print("Bố mẹ KHÔNG thấy: tin nhắn, phím gõ, ảnh màn hình, camera, micro, mật khẩu. Nhấn Ctrl+C để dừng.")
     print("(Bản này chưa chặn thật: chỉ đếm giờ và ghi nhật ký.)")
     stop = asyncio.Event()
+    api = LocalApi(agent, config.data_dir)
+    await api.start()
+    print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
     try:
         await agent.run(stop)
+        if store.state != "active":
+            await asyncio.sleep(LINGER_SECONDS)
     finally:
+        await api.stop()
         agent.meter.flush()  # phần lẻ chưa gửi vẫn nằm trong sổ tay, lần chạy sau sẽ gửi tiếp
         await client.aclose()
         reason = store.state
         store.close()
+    if reason == "unpaired":
+        _remove_data(config)  # trẻ gỡ từ biểu tượng khay, hoặc token hỏng: dọn nốt file sổ tay (lúc đang chạy thì Windows chưa cho xóa)
     if reason != "active":
         print("Máy này đã ngừng được quản lý (thu hồi đồng thuận, gỡ, hoặc mất ghép nối). Agent đã ngừng ghi và xóa dữ liệu đã thu thập.")
     return 0
@@ -147,14 +162,27 @@ async def _uninstall(config: AgentConfig) -> int:
         finally:
             await client.aclose()
     store.close()
+    _remove_data(config)
+    print("Đã xóa toàn bộ dữ liệu của agent trên máy này.")
+    return 0
+
+
+def _remove_data(config: AgentConfig) -> None:
     for suffix in ("", "-wal", "-shm"):
         Path(f"{config.db_path}{suffix}").unlink(missing_ok=True)
     try:
         config.data_dir.rmdir()  # thư mục rỗng cũng dọn nốt
     except OSError:
         pass  # còn file khác của người dùng thì giữ nguyên, không đụng
-    print("Đã xóa toàn bộ dữ liệu của agent trên máy này.")
-    return 0
+
+
+def _tray(config: AgentConfig, args: argparse.Namespace) -> int:
+    try:
+        from .tray.app import run_tray
+    except ImportError:
+        print("Chưa cài phần biểu tượng khay. Chạy: pip install -e \".[tray]\" (trong thư mục agent).")
+        return 1
+    return run_tray(config.data_dir, poll_seconds=args.poll)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -170,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_pair(config, args))
         if args.command == "run":
             return asyncio.run(_run(config))
+        if args.command == "tray":
+            return _tray(config, args)
         if args.command == "status":
             return _status(config)
         return asyncio.run(_uninstall(config))

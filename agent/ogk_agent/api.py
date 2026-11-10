@@ -102,3 +102,18 @@ class ServerClient:
 
     async def uninstall_self(self) -> None:
         await self._request("POST", "/devices/self/uninstall")
+
+    # ---- màn hình của trẻ (Tray UI hỏi agent, agent hỏi máy chủ: Tray không giữ token) --------------
+
+    async def transparency(self) -> dict:
+        """Đúng những gì bố mẹ thấy về trẻ này, cùng nguồn với dashboard."""
+        return (await self._request("GET", "/transparency")).json()
+
+    async def my_requests(self) -> list[dict]:
+        return (await self._request("GET", "/requests/mine")).json()
+
+    async def create_request(self, body: dict) -> dict:
+        return (await self._request("POST", "/requests", json=body)).json()
+
+    async def cancel_request(self, request_id: str) -> dict:
+        return (await self._request("POST", f"/requests/{request_id}/cancel")).json()

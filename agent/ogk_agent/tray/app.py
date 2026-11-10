@@ -1,0 +1,248 @@
+"""Vòng chạy của Tray UI: biểu tượng ở khay (pystray) và các cửa sổ (tkinter) cùng chạy trong một tiến trình.
+
+Luồng: tkinter giữ luồng chính. pystray chạy vòng lặp của nó ở luồng riêng (`run_detached`). Một luồng nền hỏi agent mỗi vài giây.
+Mọi thứ chạm vào giao diện đều đi qua hàng đợi `post()` để về luồng chính, vì tkinter không an toàn khi gọi từ luồng khác."""
+
+from __future__ import annotations
+
+import ctypes
+import logging
+import queue
+import sys
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import messagebox
+from typing import Any, Callable
+
+from PIL import ImageTk
+
+from . import text
+from .client import AgentError, AgentUnavailable, LocalClient
+from .icon import render_icon
+from .ui import BaseWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
+
+log = logging.getLogger("ogk_agent")
+
+POLL_SECONDS = 5.0
+#: Danh sách yêu cầu đi qua máy chủ nên lấy thưa hơn trạng thái: cứ mỗi chừng này nhịp một lần.
+REQUESTS_EVERY = 4
+MUTEX_NAME = "Local\\GioXanhTray"
+
+
+class TrayApp:
+    def __init__(self, client: LocalClient, *, poll_seconds: float = POLL_SECONDS, with_icon: bool = True) -> None:
+        self.client = client
+        self.poll_seconds = poll_seconds
+        self.status: dict | None = None
+        self.requests: list[dict] = []
+        self.windows: dict[type, BaseWindow] = {}
+
+        self.root = tk.Tk()
+        self.root.withdraw()  # cửa sổ gốc chỉ để giữ vòng lặp; trẻ không thấy nó
+        self.fonts = Fonts()
+        self.window_icon = ImageTk.PhotoImage(render_icon("ok", 32))
+        self._images = {state: render_icon(state) for state in ("ok", "remind", "block", "offline")}
+        self._events: queue.Queue[Callable[[], None]] = queue.Queue()
+        self._jobs = 0  # việc nền đang chạy; test chờ về 0 để biết mọi kết quả đã về hàng đợi
+        self._jobs_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._ending = False
+        self._request_status: dict[str, str] = {}
+        self._last_decision: tuple | None = None
+        self.icon = self._make_icon() if with_icon else None
+
+    # ---- biểu tượng khay ----------------------------------------------------------------------
+
+    def _make_icon(self):  # noqa: ANN202
+        import pystray
+
+        def item(caption: str, action: Callable[[], None], **kwargs: Any) -> pystray.MenuItem:
+            return pystray.MenuItem(caption, lambda _icon, _item: self.post(action), **kwargs)
+
+        # Không có mục "Thoát" và không có chế độ ẩn: trẻ phải luôn thấy Giờ Xanh đang chạy (Quy định 4).
+        menu = pystray.Menu(
+            item("Xem giờ còn lại", self.open_clock, default=True),
+            item("Xin thêm giờ…", self.open_request),
+            item("Màn hình minh bạch", self.open_transparency),
+            item("Cài đặt và đồng thuận", self.open_settings),
+        )
+        return pystray.Icon("gio-xanh", self._images["offline"], text.tooltip(None), menu)
+
+    def _show_state(self) -> None:
+        if self.icon is not None:
+            self.icon.icon = self._images[text.icon_state(self.status)]
+            self.icon.title = text.tooltip(self.status)
+
+    def _notify(self, message: str) -> None:
+        if self.icon is not None:
+            try:
+                self.icon.notify(message, "Giờ Xanh")
+            except Exception:  # noqa: BLE001 - không hiện được thông báo cũng không sao, cửa sổ vẫn có chữ
+                log.debug("Không hiện được thông báo.", exc_info=True)
+
+    # ---- luồng và hàng đợi --------------------------------------------------------------------
+
+    def post(self, function: Callable[..., None], *args: Any) -> None:
+        """Gọi từ bất kỳ luồng nào; `function` sẽ chạy ở luồng giao diện."""
+        self._events.put(lambda: function(*args))
+
+    def background(self, work: Callable[[], Any], on_ok: Callable[[Any], None] | None = None, on_error: Callable[[Exception], None] | None = None) -> None:
+        """Chạy `work` (gọi agent, có thể chờ vài giây) ở luồng nền để cửa sổ không bị đơ; kết quả về luồng giao diện."""
+
+        def run() -> None:
+            try:
+                result = work()
+            except Exception as error:  # noqa: BLE001 - mọi lỗi đều quay về cho cửa sổ nói với trẻ
+                if on_error is not None:
+                    self.post(on_error, error)
+                else:
+                    log.debug("Việc nền lỗi: %r", error)
+            else:
+                if on_ok is not None:
+                    self.post(on_ok, result)
+            finally:
+                with self._jobs_lock:
+                    self._jobs -= 1  # trừ SAU khi đã đưa kết quả vào hàng đợi
+
+        with self._jobs_lock:
+            self._jobs += 1
+        threading.Thread(target=run, daemon=True).start()
+
+    def _pump(self) -> None:
+        while True:
+            try:
+                self._events.get_nowait()()
+            except queue.Empty:
+                break
+            except Exception:  # noqa: BLE001 - một việc giao diện lỗi không được làm đứng cả vòng lặp
+                log.exception("Lỗi ở giao diện.")
+        if not self._stop.is_set():
+            self.root.after(100, self._pump)
+
+    def _poll_loop(self) -> None:
+        tick = 0
+        while not self._stop.is_set():
+            try:
+                status: dict | None = self.client.status()
+            except (AgentUnavailable, AgentError):
+                status = None
+            self.post(self.on_status, status)
+            if status and status.get("state") == "active" and tick % REQUESTS_EVERY == 0:
+                try:
+                    self.post(self.on_requests, self.client.my_requests())
+                except (AgentUnavailable, AgentError):
+                    pass
+            tick += 1
+            self._stop.wait(self.poll_seconds)
+
+    # ---- khi có dữ liệu mới -------------------------------------------------------------------
+
+    def on_status(self, status: dict | None) -> None:
+        self.status = status
+        self._show_state()
+        decision = (status or {}).get("decision") or {}
+        key = (decision.get("state"), decision.get("reason"))
+        if key != self._last_decision:
+            if self._last_decision is not None and decision.get("state") in ("remind", "block"):
+                self._notify(decision["reason"])  # đổi sang nhắc hoặc chặn: báo cho trẻ biết ngay, không chờ trẻ mở cửa sổ
+            self._last_decision = key
+        self._refresh_windows()
+        if status is not None and status.get("state") != "active":
+            self._stopped_managing()
+
+    def on_requests(self, requests: list[dict]) -> None:
+        for request in requests:
+            before = self._request_status.get(request["id"])
+            if before == "pending" and request["status"] != "pending":
+                self._notify(self._answer_text(request))
+        self._request_status = {r["id"]: r["status"] for r in requests}
+        self.requests = requests
+        self._refresh_windows()
+
+    @staticmethod
+    def _answer_text(request: dict) -> str:
+        if request["status"] == "approved" and request["kind"] == "time":
+            return f"Bố mẹ cho thêm {request.get('grantedMinutes') or request.get('minutes')} phút."
+        words = text.REQUEST_STATUS.get(request["status"], request["status"])
+        extra = f" Bố mẹ nhắn: {request['parentMessage']}" if request.get("parentMessage") else ""
+        return f"{text.describe_request(request)}: {words}.{extra}"
+
+    def refresh_requests(self) -> None:
+        self.background(self.client.my_requests, self.on_requests)
+
+    def _refresh_windows(self) -> None:
+        for window in list(self.windows.values()):
+            window.refresh()
+
+    def _stopped_managing(self) -> None:
+        if self._ending:
+            return
+        self._ending = True
+        messagebox.showinfo("Giờ Xanh", "Máy này đã ngừng được quản lý. Giờ Xanh không ghi gì nữa và đã xóa dữ liệu của nó trên máy này.")
+        self.quit()
+
+    def finish_uninstall(self) -> None:
+        self._ending = True
+        messagebox.showinfo("Giờ Xanh", "Đã gỡ Giờ Xanh. Toàn bộ dữ liệu của nó trên máy này đã được xóa.")
+        self.quit()
+
+    # ---- mở cửa sổ ----------------------------------------------------------------------------
+
+    def _open(self, kind: type[BaseWindow]) -> None:
+        window = self.windows.get(kind)
+        if window is None:
+            window = self.windows[kind] = kind(self)
+        window.show()
+
+    def open_clock(self) -> None:
+        self._open(ClockWindow)
+
+    def open_request(self) -> None:
+        self._open(RequestWindow)
+
+    def open_transparency(self) -> None:
+        self._open(TransparencyWindow)
+
+    def open_settings(self) -> None:
+        self._open(SettingsWindow)
+
+    # ---- chạy và dừng -------------------------------------------------------------------------
+
+    def run(self) -> None:
+        if self.icon is not None:
+            self.icon.run_detached()
+        threading.Thread(target=self._poll_loop, daemon=True).start()
+        self.root.after(100, self._pump)
+        try:
+            self.root.mainloop()
+        finally:
+            self._stop.set()
+            if self.icon is not None:
+                self.icon.stop()
+
+    def quit(self) -> None:
+        self._stop.set()
+        self.root.quit()
+
+
+def _already_running() -> bool:
+    """Chỉ một biểu tượng cho mỗi phiên đăng nhập: bấm chạy lần hai không đẻ thêm biểu tượng thứ hai."""
+    if sys.platform != "win32":
+        return False
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    return kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+
+
+def run_tray(data_dir: Path, *, poll_seconds: float = POLL_SECONDS) -> int:
+    if _already_running():
+        print("Biểu tượng Giờ Xanh đã chạy rồi (xem ở khay hệ thống, góc dưới bên phải).")
+        return 0
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)  # chữ và nút sắc nét trên màn hình độ phân giải cao
+        except (AttributeError, OSError):
+            pass
+    TrayApp(LocalClient(data_dir), poll_seconds=poll_seconds).run()
+    return 0
