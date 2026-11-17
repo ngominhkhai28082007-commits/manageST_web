@@ -1,0 +1,9 @@
+# Thư viện chạy OGK-Agent. Cùng danh sách với `dependencies` và nhóm `tray` trong pyproject.toml.
+# Cài: pip install -r requirements.txt   (rồi pip install -e . để có lệnh `python -m ogk_agent`)
+httpx>=0.27
+websockets>=14
+tzdata>=2024.1
+
+# Biểu tượng ở khay hệ thống và các cửa sổ cho trẻ (python -m ogk_agent tray)
+pystray>=0.19
+Pillow>=10
