@@ -16,6 +16,7 @@ import { Topbar } from '../Topbar.tsx'
 type Who = 'all' | AuditEntry['actor']
 const PAGE_SIZE = 10
 const RANGES = [7, 30, RETENTION_DAYS]
+const ROW_GRID = 'grid grid-cols-[110px_150px_minmax(0,1.3fr)_minmax(0,1.4fr)_120px] items-center gap-3'
 
 /** Nhật ký truy cập: ai đã làm gì với dữ liệu của trẻ. Mở màn này cũng được ghi lại (trẻ thấy trong Màn hình minh bạch). */
 export default function AuditLog() {
@@ -95,16 +96,17 @@ function ChildLog({ childId, childName }: { childId: string; childName: string }
           </EmptyState>
         ) : (
           <div role="table" aria-label="Nhật ký truy cập">
-            <div role="row" className="grid grid-cols-[110px_150px_minmax(0,1.3fr)_minmax(0,1.4fr)] items-center gap-3 pb-2 text-xs font-semibold text-faint">
+            <div role="row" className={cn(ROW_GRID, 'pb-2 text-xs font-semibold text-faint')}>
               <span role="columnheader">Thời gian</span>
               <span role="columnheader">Ai</span>
               <span role="columnheader">Hành động</span>
               <span role="columnheader">Chi tiết</span>
+              <span role="columnheader">IP</span>
             </div>
             {shown.map((e) => {
               const { icon: Icon, tile } = auditIcon(e.action)
               return (
-                <div key={e.id} role="row" className="grid grid-cols-[110px_150px_minmax(0,1.3fr)_minmax(0,1.4fr)] items-center gap-3 border-t border-line py-2.5 text-sm">
+                <div key={e.id} role="row" className={cn(ROW_GRID, 'border-t border-line py-2.5 text-sm')}>
                   <span role="cell" className="text-[13px] text-muted tabular-nums">
                     {formatDate(e.at)} {formatClock(e.at)}
                   </span>
@@ -128,6 +130,9 @@ function ChildLog({ childId, childName }: { childId: string; childName: string }
                   </span>
                   <span role="cell" className={cn('truncate', e.detail === '—' ? 'text-faint' : 'text-muted')} title={e.detail}>
                     {e.detail}
+                  </span>
+                  <span role="cell" className={cn('truncate text-[13px] tabular-nums', e.ip ? 'text-muted' : 'text-faint')} title={e.ip ? `Địa chỉ IP của phụ huynh: ${e.ip}` : undefined}>
+                    {e.ip ?? '—'}
                   </span>
                 </div>
               )

@@ -38,11 +38,11 @@ export function describeParentAction(entry: AuditEntry): ParentActionView {
     case 'Đổi quota':
       return { text: 'Bố mẹ đổi quota', icon: CalendarDays, tile: ORANGE, detail }
     case 'Đổi lịch tuần':
-      return { text: 'Bố mẹ đổi lịch tuần', icon: CalendarDays, tile: ORANGE }
+      return { text: 'Bố mẹ đổi lịch tuần', icon: CalendarDays, tile: ORANGE, detail }
     case 'Đổi quy tắc ứng dụng':
-      return { text: 'Bố mẹ đổi quy tắc ứng dụng', icon: LayoutGrid, tile: ORANGE }
+      return { text: 'Bố mẹ đổi quy tắc ứng dụng', icon: LayoutGrid, tile: ORANGE, detail }
     case 'Đổi danh sách tên miền':
-      return { text: 'Bố mẹ đổi danh sách tên miền', icon: LayoutGrid, tile: ORANGE }
+      return { text: 'Bố mẹ đổi danh sách tên miền', icon: LayoutGrid, tile: ORANGE, detail }
     case 'Xóa toàn bộ dữ liệu':
       return { text: 'Bố mẹ xóa toàn bộ dữ liệu của bạn', icon: Trash2, tile: RED }
     case 'Xác nhận thu hồi':

@@ -353,7 +353,7 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
         [old.domainMode !== next.domainMode || JSON.stringify(old.domains) !== JSON.stringify(next.domains), 'Đổi danh sách tên miền'],
       ]
       for (const [isChanged, action] of changed) {
-        if (isChanged) state = withAudit(state, { actor: 'parent', childId: a.childId, action, detail: childName(a.childId) })
+        if (isChanged) state = withAudit(state, { actor: 'parent', childId: a.childId, action, detail: '—' })
       }
       const dev = primaryDevice(s, a.childId)
       if (dev) {

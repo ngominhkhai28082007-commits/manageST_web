@@ -144,6 +144,8 @@ export type AuditEntry = {
   childId?: string
   action: string
   detail: string
+  /** IP của phụ huynh khi làm việc này. Chỉ máy chủ thật có, và chỉ gửi cho phụ huynh, không bao giờ gửi cho máy trẻ. */
+  ip?: string
 }
 
 export type Pairing = {
