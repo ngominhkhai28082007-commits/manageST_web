@@ -20,6 +20,8 @@ DAY_KEYS: tuple[str, ...] = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Text200 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Minutes = Annotated[int, Field(ge=1, le=240)]
+#: Độ dài tối thiểu khi ĐẶT mật khẩu (đăng ký, đặt lại). Đăng nhập không kiểm độ dài, nên mật khẩu đã đặt từ trước vẫn đăng nhập được.
+MIN_PASSWORD_LENGTH = 10
 
 _DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -46,7 +48,7 @@ def validate_domain(value: str) -> str:
 class RegisterIn(ApiModel):
     phone: str
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
-    password: Annotated[str, Field(min_length=8, max_length=128)]
+    password: Annotated[str, Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)]
 
     @field_validator("phone")
     @classmethod
@@ -97,7 +99,7 @@ class VerifyOtpIn(ApiModel):
 
 class ResetPasswordIn(ApiModel):
     reset_token: str
-    password: Annotated[str, Field(min_length=8, max_length=128)]
+    password: Annotated[str, Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)]
 
 
 class AccountOut(ApiModel):
@@ -393,3 +395,9 @@ class AuditOut(ApiModel):
     child_id: str | None
     action: str
     detail: str
+
+
+class ParentAuditOut(AuditOut):
+    """Nhật ký đầy đủ cho phụ huynh: có thêm IP. Trẻ chỉ nhận `AuditOut` (không có IP)."""
+
+    ip: str | None = None

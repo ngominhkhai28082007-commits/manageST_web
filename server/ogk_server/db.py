@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -32,6 +32,26 @@ def make_engine(url: str) -> Engine:
         cursor.close()
 
     return engine
+
+
+def init_db(engine: Engine) -> None:
+    """Tạo bảng còn thiếu và thêm cột mới vào bảng đã có.
+
+    `create_all` chỉ tạo bảng chưa có, không bao giờ thêm cột vào bảng cũ; file DB tạo từ bản trước sẽ thiếu cột và
+    lỗi ở lần ghi đầu tiên. Dự án chưa dùng migration nên các cột thêm sau nằm ở danh sách `ADDED_COLUMNS`.
+    """
+    from . import models  # noqa: F401 - nạp các bảng để create_all biết
+
+    Base.metadata.create_all(engine)
+    existing = {name: {c["name"] for c in inspect(engine).get_columns(name)} for name in inspect(engine).get_table_names()}
+    with engine.begin() as conn:
+        for table, column, ddl_type in ADDED_COLUMNS:
+            if column not in existing.get(table, {column}):
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+
+
+#: (bảng, cột, kiểu SQL) của các cột thêm sau lần phát hành đầu.
+ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)")]
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

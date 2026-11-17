@@ -184,6 +184,9 @@ class AuditEntry(Base):
     child_id: Mapped[str | None] = mapped_column(String(32), index=True)
     action: Mapped[str] = mapped_column(String(100))
     detail: Mapped[str] = mapped_column(Text, default="—")
+    #: Địa chỉ IP của phụ huynh lúc làm việc đó (đề F4.4). Chỉ ghi cho việc của phụ huynh, không ghi IP của máy trẻ;
+    #: chỉ phụ huynh thấy, Màn hình minh bạch của trẻ không có trường này.
+    ip: Mapped[str | None] = mapped_column(String(45))
 
 
 class Deletion(Base):

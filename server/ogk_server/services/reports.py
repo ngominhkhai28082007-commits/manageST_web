@@ -23,6 +23,10 @@ def report_group(group: str | None) -> str:
     return group if group in ("Trò chơi", "Học tập", "Giải trí") else "Khác"
 
 
+#: Đề (F3.2): top 10 ứng dụng và top 10 tên miền.
+TOP_LIMIT = 10
+
+
 def _top(totals: dict[str, int], names: dict[str, str], limit: int) -> list[dict]:
     grand = sum(totals.values())
     rows = [
@@ -115,12 +119,12 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         "used": used,
         "quota": quota,
         "remaining": max(0, quota - used),
-        "topApps": top_over(1, by_app, 4, True),
-        "topDomains": top_over(1, by_domain, 4, False),
-        "topApps7d": top_over(7, by_app, 5, True),
-        "topDomains7d": top_over(7, by_domain, 5, False),
-        "topApps30d": top_over(30, by_app, 5, True),
-        "topDomains30d": top_over(30, by_domain, 5, False),
+        "topApps": top_over(1, by_app, TOP_LIMIT, True),
+        "topDomains": top_over(1, by_domain, TOP_LIMIT, False),
+        "topApps7d": top_over(7, by_app, TOP_LIMIT, True),
+        "topDomains7d": top_over(7, by_domain, TOP_LIMIT, False),
+        "topApps30d": top_over(30, by_app, TOP_LIMIT, True),
+        "topDomains30d": top_over(30, by_domain, TOP_LIMIT, False),
         "last7": series(7),
         "last30": series(30),
         "requests": [_request(r) for r in requests],

@@ -88,6 +88,19 @@ def test_dashboard_numbers_match_the_sample_screens(client):
     assert d["comparison"] == {"total": 75, "previous": 0}
 
 
+def test_top_lists_hold_at_most_ten_entries_biggest_first(client):
+    fam = family(client)
+    fam.dpost(
+        "/events",
+        {"events": [event(f"d{i}", "domain", f"trang-{i}.example", i, iso(-5)) for i in range(1, 13)]},
+    )
+    d = fam.get(f"/reports/{fam.child_id}").json()
+    for key in ("topDomains", "topDomains7d", "topDomains30d"):
+        domains = [x["domain"] for x in d[key]]
+        assert len(domains) == 10, key
+        assert domains[0] == "trang-12.example" and "trang-1.example" not in domains and "trang-2.example" not in domains
+
+
 def test_remaining_time_is_never_negative(client):
     fam = family(client)
     fam.dpost("/events", {"events": [event("big", "app", "app-learn", 600, iso(-5))]})
