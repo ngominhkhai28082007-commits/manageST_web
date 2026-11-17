@@ -159,7 +159,7 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 
 1. **Máy chủ thật** (đã chuẩn bị ở mục 2): đăng ký tài khoản mới, thêm thiết bị, ghép nối ở tab thứ hai, "Công cụ demo" bấm **Cộng 15 phút sử dụng**, ở máy trẻ **Xin thêm giờ**, phụ huynh **Duyệt**: máy trẻ nhận **sau khoảng một giây** nhờ WebSocket. (Tab nền có thể chậm tới ~10 giây: để tab đang quay ở phía trước.)
 2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay".
-3. **Test:** chiếu ba dòng tổng kết `166 passed`, `87 passed`, `189 passed` (tổng 442).
+3. **Test:** chiếu ba dòng tổng kết `166 passed`, `94 passed`, `189 passed` (tổng 449).
 4. **Kết luận thẳng thắn** (đọc to): "Phần chưa làm: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."
 
 **Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows đã làm lát một và hai: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, biểu tượng ở khay. Nhóm có bốn trăm bốn mươi hai test đều đạt. Phần chưa làm, nhóm nói thẳng: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."

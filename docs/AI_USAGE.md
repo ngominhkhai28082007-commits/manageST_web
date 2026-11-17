@@ -1,7 +1,7 @@
 # AI_USAGE: khai báo sử dụng công cụ AI
 
 > Soạn ngày 2026-11-17. **Bản nháp: nhóm đọc, sửa và xác nhận.** Chỗ có dấu **[nhóm xác nhận]** là thông tin mình không tự kiểm chứng được từ kho mã.
-> Số liệu lấy từ lịch sử git của kho (`git log --all`): **89 commit** trên mọi nhánh, từ 2026-10-23 đến 2026-11-10; **87 commit** có dòng `Co-Authored-By: Claude` (Claude Sonnet 5.5 và Claude Opus 5.5). Hai commit còn lại là một commit gộp nhánh và một commit tài liệu wireframe.
+> Số liệu lấy từ lịch sử git của kho (`git log --all`): **97 commit** trên mọi nhánh, từ 2026-10-23 đến 2026-11-17; **95 commit** có dòng `Co-Authored-By: Claude` (Claude Sonnet 5.5 và Claude Opus 5.5). Hai commit còn lại là một commit gộp nhánh và một commit tài liệu wireframe.
 > Đề yêu cầu nêu rõ: **phần nào, công cụ nào, đã kiểm chứng ra sao**.
 
 ## 1. Tóm tắt
@@ -12,7 +12,7 @@ Nhóm dùng AI **ở mức cao**: AI (chủ yếu Claude Code) viết phần l�
 
 | Công cụ | Dùng ở đâu | Nguồn thông tin |
 |---|---|---|
-| **Claude Code** (Anthropic), mô hình Claude Sonnet 5.5 và Claude Opus 5.5 | Viết mã `web/`, `server/`, `agent/`; viết test; sửa lỗi; viết tài liệu; chạy test và thử giao diện | Dòng `Co-Authored-By` trong 87 commit |
+| **Claude Code** (Anthropic), mô hình Claude Sonnet 5.5 và Claude Opus 5.5 | Viết mã `web/`, `server/`, `agent/`; viết test; sửa lỗi; viết tài liệu; chạy test và thử giao diện | Dòng `Co-Authored-By` trong 95 commit |
 | Các skill của Claude Code: `ui-ux-pro-max` (bảng màu, font, khoảng cách), `emil-design-eng` (chuyển động, tương tác) | Chọn nền thiết kế và rà soát độ hoàn thiện giao diện | Quy định 2 trong `CLAUDE.md` |
 | Quy trình lập kế hoạch của Claude Code (brainstorming, writing-plans) | Thiết kế và kế hoạch giao diện | `docs/superpowers/specs/`, `docs/superpowers/plans/` |
 | **Claude** trên giao diện thiết kế (canvas) | Bộ wireframe (36 màn trong kho, nay lưu ở `wireframe/`) | Ghi chú dự án **[nhóm xác nhận]** |
@@ -26,7 +26,7 @@ Nhóm **không** dùng AI để: nộp bài thay, tạo số liệu đo, hay t�
 | Phần | AI làm gì | Nhóm làm gì | Cách kiểm chứng |
 |---|---|---|---|
 | **Web** `web/` (React, Vite, TypeScript, Tailwind) | Viết mã giao diện, kho dữ liệu giả và kho nối máy chủ, 166 test | Đặt yêu cầu, chọn phong cách tối giản, duyệt từng màn, quyết định (ví dụ chỉ làm bản máy tính, ngày 23/10/2026) | 166 test, `oxlint`, `tsc` qua `npm run build`; thử từng màn trên trình duyệt ở cả hai chế độ chạy |
-| **Máy chủ** `server/` (FastAPI, SQLAlchemy, SQLite) | Viết API, bảo mật, 87 test | Quy định về đồng thuận, thời hạn lưu 90 ngày, nút xóa dữ liệu; duyệt | 87 test; chạy thật với web (hai tab, WebSocket); kịch bản e2e với agent |
+| **Máy chủ** `server/` (FastAPI, SQLAlchemy, SQLite) | Viết API, bảo mật, 94 test | Quy định về đồng thuận, thời hạn lưu 90 ngày, nút xóa dữ liệu; duyệt | 94 test; chạy thật với web (hai tab, WebSocket); kịch bản e2e với agent |
 | **Agent** `agent/` (Python, lát 1 và 2) | Viết ghép nối, đếm giờ, đồng bộ, chuông WebSocket, cổng nội bộ, Tray UI; 189 test | Quyết định làm agent thật; trả lời hỏi-đáp trước từng lát | 189 test, trong đó 12 kịch bản e2e chạy agent thật với server thật; chạy thật bằng dòng lệnh trên Windows |
 | **Tài liệu** (`README.md`, `Architecture.md`, `docs/bao-cao-web.md`, `workflow.md`, `PRIVACY.md`, `THREATMODEL.md`) | Soạn nháp từ mã | Đọc, sửa, xác nhận **[nhóm xác nhận]** | Mỗi khẳng định chỉ vào file và tên hàm hoặc tên test; số test lấy từ lần chạy thật; chỗ chưa làm ghi rõ |
 | **Báo cáo** (`BaoCao.docx`, `BaoCaoKyThuatMang.pdf`) | Soạn nháp theo mẫu của Khoa, dựa trên mã, test và số đo thật | Điền tên, phân công, phần trăm đóng góp; đọc và sửa; **chụp Wireshark và quay video** **[nhóm xác nhận]** | Bảng đối chiếu `docs/ra-soat/01-doi-chieu-yeu-cau.md`; đánh dấu rõ thiết kế và số đo |
@@ -46,7 +46,7 @@ Nhóm **không** dùng AI để: nộp bài thay, tạo số liệu đo, hay t�
 
 | Rủi ro | Cách nhóm giảm |
 |---|---|
-| AI viết sai hoặc bịa chi tiết | Test tự động (442 test), chạy thật trên trình duyệt và Windows, đối chiếu mỗi khẳng định tài liệu với mã. Tài liệu ghi rõ phần nào là thiết kế, phần nào đã đo |
+| AI viết sai hoặc bịa chi tiết | Test tự động (449 test), chạy thật trên trình duyệt và Windows, đối chiếu mỗi khẳng định tài liệu với mã. Tài liệu ghi rõ phần nào là thiết kế, phần nào đã đo |
 | Mã có lỗ hổng bảo mật | `docs/THREATMODEL.md` (STRIDE) và checklist ASVS; nêu thẳng các chỗ chưa đạt yêu cầu của đề (chưa có TOTP, phiên bằng Bearer thay cookie, chưa ký chính sách, chưa ghim chứng chỉ...) |
 | Người học không hiểu mã mình nộp | Hỏi-đáp bắt buộc trước khi sửa mã; `docs/ra-soat/05-van-dap.md` gồm câu hỏi và đáp án cho buổi vấn đáp cá nhân |
 | Giấy phép và bản quyền | Dùng thư viện mã nguồn mở phổ biến (FastAPI, SQLAlchemy, React, Vite, httpx, pystray, Pillow) qua trình quản lý gói; không sao chép mã từ nguồn khác **[nhóm xác nhận]** |

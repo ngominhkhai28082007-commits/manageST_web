@@ -1,6 +1,6 @@
 ﻿Kết quả chạy bộ test giao diện web
-Ngày giờ: 2026-11-17 12:31:33
-Nhánh: feature/sua-loi-nho-xac-thuc  Commit gốc: d417c9f (kèm thay đổi chưa commit: khớp tên miền con, mật khẩu 10 ký tự, khóa sau 5 lần sai, top 10, từ chối khóa bí mật mặc định, agent/requirements.txt, ghi IP vào nhật ký, seed cho server)
+Ngày giờ: 2026-11-17 20:39:47
+Nhánh: feature/sua-loi-nho-xac-thuc  Commit gốc: 8fb38e7 (kèm thay đổi chưa commit: cột IP trên web và giá trị cũ → mới cho mọi thay đổi chính sách trong nhật ký)
 Máy: Windows 11, Node v24.15.0
 Lệnh: cd web && npm test -- --reporter=verbose
 ------------------------------------------------------------------------------
@@ -11,30 +11,6 @@ Lệnh: cd web && npm test -- --reporter=verbose
 
  RUN  v5.1.0 D:/Projects/manageST_web/web
 
- ✓ src/lib/time.test.ts > formatDuration > ghi giờ và phút bằng chữ 3ms
- ✓ src/lib/time.test.ts > formatDuration > số âm hoặc lẻ thì làm tròn về giá trị hợp lệ, không ra "-15 phút" 0ms
- ✓ src/lib/time.test.ts > formatShortHours > ghi dạng ngắn 3g30 0ms
- ✓ src/lib/time.test.ts > dayKeyOf > đổi ngày sang T2..CN 1ms
- ✓ src/lib/time.test.ts > formatWhen > chọn cách nói tự nhiên theo độ xa 1ms
- ✓ src/lib/time.test.ts > formatWhen > qua nửa đêm vẫn tính là "Hôm qua" 0ms
- ✓ src/lib/time.test.ts > đồng hồ và ngày > formatClock và formatDate 0ms
- ✓ src/lib/time.test.ts > đồng hồ và ngày > addMinutes giữ định dạng không có Z, cộng qua ngày 0ms
- ✓ src/lib/time.test.ts > đồng hồ và ngày > dateOf và shiftDays 0ms
- ✓ src/lib/time.test.ts > đồng hồ và ngày > minutesOfDay 0ms
- ✓ src/data/validation.test.ts > normalizeDomain > bỏ giao thức, đường dẫn, cổng, viết thường 2ms
- ✓ src/data/validation.test.ts > validateDomain > tên miền hợp lệ, kể cả khi dán cả địa chỉ 0ms
- ✓ src/data/validation.test.ts > validateDomain > bỏ trống, có dấu cách hoặc thiếu phần đuôi thì báo lỗi dễ hiểu 0ms
- ✓ src/data/validation.test.ts > validateDomain > trùng với tên miền đã có (sau khi chuẩn hóa) thì báo đã có 0ms
- ✓ src/data/validation.test.ts > validateAppLimit > giới hạn phải là số phút nguyên, từ 1 tới quota của ngày 0ms
- ✓ src/data/validation.test.ts > validateRegister > báo đúng các lỗi như wireframe 1ms
- ✓ src/data/validation.test.ts > validateRegister > mật khẩu 9 ký tự bị từ chối, đủ 10 ký tự thì được (đề: tối thiểu 10) 0ms
- ✓ src/data/validation.test.ts > validateRegister > số điện thoại đã có tài khoản thì không đăng ký lại được, dù gõ có dấu cách 0ms
- ✓ src/data/validation.test.ts > validateRegister > đủ và đúng thì không có lỗi nào 0ms
- ✓ src/data/validation.test.ts > validateEmail > chỉ nhận dạng a@b.c 0ms
- ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > Thứ Năm: ngủ 0-7h, được dùng 7-19h, giờ học 19-21h, ngủ 21-24h 2ms
- ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > mọi đoạn nối liền nhau và phủ đủ 24 giờ 2ms
- ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > khóa máy đè lên chặn trò chơi khi hai khung chồng nhau 1ms
- ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > ngày không có khung nào thì cả ngày là giờ được dùng 0ms
  ✓ src/components/charts/geometry.test.ts > prismFaces > mặt trái và mặt phải gặp nhau ở cạnh giữa phía trước (x = tâm) 2ms
  ✓ src/components/charts/geometry.test.ts > prismFaces > mặt trên là hình thoi quanh mép trên: đỉnh sau nằm cao hơn mép một "depth", đỉnh trước thấp hơn một "depth" 0ms
  ✓ src/components/charts/geometry.test.ts > prismFaces > khối rất thấp (mép trên trùng mép dưới) vẫn ra đủ ba mặt, không lỗi 0ms
@@ -49,17 +25,41 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/components/charts/geometry.test.ts > usageShare > chưa đặt quota: có dùng thì ghi Vượt, không dùng thì gạch ngang 0ms
  ✓ src/components/charts/geometry.test.ts > filledHeight > theo tỉ lệ với quota, đầy ống khi vượt, và 0 khi không dùng 0ms
  ✓ src/components/charts/geometry.test.ts > filledHeight > dùng rất ít vẫn còn một lớp màu thấy được 0ms
- ✓ src/components/charts/donut.test.ts > donutShapes > không có giá trị nào thì không vẽ đoạn nào 3ms
+ ✓ src/lib/time.test.ts > formatDuration > ghi giờ và phút bằng chữ 2ms
+ ✓ src/lib/time.test.ts > formatDuration > số âm hoặc lẻ thì làm tròn về giá trị hợp lệ, không ra "-15 phút" 0ms
+ ✓ src/lib/time.test.ts > formatShortHours > ghi dạng ngắn 3g30 0ms
+ ✓ src/lib/time.test.ts > dayKeyOf > đổi ngày sang T2..CN 1ms
+ ✓ src/lib/time.test.ts > formatWhen > chọn cách nói tự nhiên theo độ xa 0ms
+ ✓ src/lib/time.test.ts > formatWhen > qua nửa đêm vẫn tính là "Hôm qua" 0ms
+ ✓ src/lib/time.test.ts > đồng hồ và ngày > formatClock và formatDate 0ms
+ ✓ src/lib/time.test.ts > đồng hồ và ngày > addMinutes giữ định dạng không có Z, cộng qua ngày 0ms
+ ✓ src/lib/time.test.ts > đồng hồ và ngày > dateOf và shiftDays 0ms
+ ✓ src/lib/time.test.ts > đồng hồ và ngày > minutesOfDay 0ms
+ ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > Thứ Năm: ngủ 0-7h, được dùng 7-19h, giờ học 19-21h, ngủ 21-24h 3ms
+ ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > mọi đoạn nối liền nhau và phủ đủ 24 giờ 2ms
+ ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > khóa máy đè lên chặn trò chơi khi hai khung chồng nhau 1ms
+ ✓ src/data/schedule.test.ts > dayRuns: thanh "Hôm nay sẽ như thế này" > ngày không có khung nào thì cả ngày là giờ được dùng 0ms
+ ✓ src/components/charts/donut.test.ts > donutShapes > không có giá trị nào thì không vẽ đoạn nào 2ms
  ✓ src/components/charts/donut.test.ts > donutShapes > bỏ qua đoạn bằng 0 và giữ nguyên thứ tự các đoạn còn lại 1ms
  ✓ src/components/charts/donut.test.ts > donutShapes > chỉ một đoạn thì vẽ cả vòng liền một khối (có lỗ ở giữa), không phải một miếng 1ms
  ✓ src/components/charts/donut.test.ts > donutShapes > đoạn đầu bắt đầu ngay sau 12 giờ: nhãn của đoạn đầu nằm lệch sang phải tâm 0ms
  ✓ src/components/charts/donut.test.ts > donutShapes > bộ số mẫu của Tổng quan (50, 25, 20, 40 và phần còn lại 105): năm đoạn, nhãn không đè nhau, nằm trong khung 1ms
  ✓ src/components/charts/donut.test.ts > donutShapes > đoạn rất nhỏ (1%) cạnh nhau vẫn ra đường viền hợp lệ và nhãn không đè nhau 0ms
- ✓ src/components/charts/donut.test.ts > donutShapes > thử 300 bộ số ngẫu nhiên (có đoạn rất nhỏ): luôn không NaN, nhãn không đè nhau và nằm trong khung 32ms
- ✓ src/components/charts/donut.test.ts > sectorPath > đoạn hẹp tự bo ít lại, không ra số lạ 1ms
+ ✓ src/components/charts/donut.test.ts > donutShapes > thử 300 bộ số ngẫu nhiên (có đoạn rất nhỏ): luôn không NaN, nhãn không đè nhau và nằm trong khung 23ms
+ ✓ src/components/charts/donut.test.ts > sectorPath > đoạn hẹp tự bo ít lại, không ra số lạ 0ms
  ✓ src/components/charts/donut.test.ts > percentLabel > làm tròn, ghi "<1%" cho đoạn rất nhỏ, và không chia cho 0 0ms
+ ✓ src/data/validation.test.ts > normalizeDomain > bỏ giao thức, đường dẫn, cổng, viết thường 2ms
+ ✓ src/data/validation.test.ts > validateDomain > tên miền hợp lệ, kể cả khi dán cả địa chỉ 0ms
+ ✓ src/data/validation.test.ts > validateDomain > bỏ trống, có dấu cách hoặc thiếu phần đuôi thì báo lỗi dễ hiểu 0ms
+ ✓ src/data/validation.test.ts > validateDomain > trùng với tên miền đã có (sau khi chuẩn hóa) thì báo đã có 0ms
+ ✓ src/data/validation.test.ts > validateAppLimit > giới hạn phải là số phút nguyên, từ 1 tới quota của ngày 0ms
+ ✓ src/data/validation.test.ts > validateRegister > báo đúng các lỗi như wireframe 1ms
+ ✓ src/data/validation.test.ts > validateRegister > mật khẩu 9 ký tự bị từ chối, đủ 10 ký tự thì được (đề: tối thiểu 10) 0ms
+ ✓ src/data/validation.test.ts > validateRegister > số điện thoại đã có tài khoản thì không đăng ký lại được, dù gõ có dấu cách 0ms
+ ✓ src/data/validation.test.ts > validateRegister > đủ và đúng thì không có lỗi nào 0ms
+ ✓ src/data/validation.test.ts > validateEmail > chỉ nhận dạng a@b.c 0ms
  ✓ src/data/remote/remote.test.ts > shareStructure > giữ nguyên địa chỉ của nhánh không đổi, chỉ nhánh đổi là bản mới 3ms
- ✓ src/data/remote/remote.test.ts > shareStructure > cả cây giống hệt thì trả về đúng cây cũ 1ms
+ ✓ src/data/remote/remote.test.ts > shareStructure > cả cây giống hệt thì trả về đúng cây cũ 0ms
  ✓ src/data/remote/remote.test.ts > shareStructure > mảng đổi độ dài thì là mảng mới nhưng phần tử cũ vẫn được giữ 1ms
  ✓ src/data/remote/remote.test.ts > pickChild > giữ lựa chọn nếu trẻ còn, không thì lấy trẻ đầu tiên, không có trẻ nào thì rỗng 0ms
  ✓ src/data/remote/remote.test.ts > messageFromDetail > giữ nguyên câu nghiệp vụ bằng tiếng Việt 0ms
@@ -74,66 +74,23 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/data/remote/remote.test.ts > parentCall > mã ký tự đặc biệt trong id được mã hóa trong đường dẫn 0ms
  ✓ src/data/remote/remote.test.ts > deviceCall > xin thêm giờ, xin mở ứng dụng, xin mở trang web, thu hồi đồng thuận 0ms
  ✓ src/data/remote/remote.test.ts > deviceCall > trẻ tự gỡ app: gọi đúng endpoint của chính máy 0ms
- ✓ src/data/remote/remote.test.ts > deviceCall > Công cụ demo giả vai agent: gửi sự kiện sử dụng với mã sự kiện riêng mỗi lần (chống đếm trùng) 0ms
+ ✓ src/data/remote/remote.test.ts > deviceCall > Công cụ demo giả vai agent: gửi sự kiện sử dụng với mã sự kiện riêng mỗi lần (chống đếm trùng) 1ms
  ✓ src/data/remote/remote.test.ts > deviceCall > hành động của phụ huynh thì không phải việc của máy trẻ 0ms
- ✓ src/data/persistence.test.ts > loadState > chưa có gì thì dùng dữ liệu mẫu 24ms
- ✓ src/data/persistence.test.ts > loadState > JSON hỏng hoặc sai phiên bản thì quay về dữ liệu mẫu 5ms
- ✓ src/data/persistence.test.ts > loadState > thiếu phần quan trọng hoặc sai kiểu cũng không làm sập 14ms
+ ✓ src/data/persistence.test.ts > loadState > chưa có gì thì dùng dữ liệu mẫu 19ms
+ ✓ src/data/persistence.test.ts > loadState > JSON hỏng hoặc sai phiên bản thì quay về dữ liệu mẫu 7ms
+ ✓ src/data/persistence.test.ts > loadState > thiếu phần quan trọng hoặc sai kiểu cũng không làm sập 12ms
  ✓ src/data/persistence.test.ts > loadState > storage ném lỗi khi đọc thì vẫn dùng được dữ liệu mẫu 1ms
  ✓ src/data/persistence.test.ts > commit > ghi lại và đọc ra đúng thay đổi 2ms
  ✓ src/data/persistence.test.ts > commit > hai tab cùng ghi: giữ cả hai thay đổi 1ms
- ✓ src/data/persistence.test.ts > commit > hành động không đổi gì thì không ghi 0ms
+ ✓ src/data/persistence.test.ts > commit > hành động không đổi gì thì không ghi 1ms
  ✓ src/data/persistence.test.ts > commit > không ghi được (đầy bộ nhớ, bị chặn) thì vẫn trả về state mới, không ném lỗi 1ms
  ✓ src/data/persistence.test.ts > commit > dữ liệu đang lưu bị hỏng thì hành động chạy trên dữ liệu mẫu và ghi đè bản hỏng 1ms
  ✓ src/data/persistence.test.ts > repairIfNeeded > ghi đè bản hỏng bằng dữ liệu mẫu, và không đụng vào bản tốt 1ms
  ✓ src/data/persistence.test.ts > createMemoryStorage > lưu và đọc trong bộ nhớ 0ms
- ✓ src/data/selectors.test.ts > quota và thời gian còn lại > khớp wireframe: dùng 2g15 trên quota 4g, còn 1g45 2ms
- ✓ src/data/selectors.test.ts > quota và thời gian còn lại > dùng quá quota thì còn lại là 0, không âm 1ms
- ✓ src/data/selectors.test.ts > quota và thời gian còn lại > trẻ chưa có dữ liệu thì dùng 0 phút 0ms
- ✓ src/data/selectors.test.ts > quota và thời gian còn lại > trẻ không tồn tại thì quota 0 chứ không báo lỗi 0ms
- ✓ src/data/selectors.test.ts > quota và thời gian còn lại > quota ngày cuối tuần lấy theo thứ trong tuần 0ms
- ✓ src/data/selectors.test.ts > thống kê theo ngày > 7 ngày từ T6 đến hôm nay đúng số liệu báo cáo 2ms
- ✓ src/data/selectors.test.ts > thống kê theo ngày > chia đúng bốn nhóm: tổng bảy ngày là 8g13 / 5g53 / 4g42 / 4g42 0ms
- ✓ src/data/selectors.test.ts > thống kê theo ngày > 30 ngày có đủ 30 cột và ngày cuối là hôm nay 2ms
- ✓ src/data/selectors.test.ts > thống kê theo ngày > trẻ chưa có dữ liệu thì mọi cột là 0 (báo cáo rỗng) 0ms
- ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > hôm nay: 50 / 40 / 25 / 20 phút 1ms
- ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > giới hạn số dòng trả về 0ms
- ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > tên miền 7 ngày khớp báo cáo 0ms
- ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > hôm nay: bốn tên miền 0ms
- ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > đang chờ: thu hồi đứng đầu, rồi mới đến cũ 0ms
- ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > đã xử lý có đủ duyệt, từ chối, và lệnh thất bại 0ms
- ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > nhật ký mới nhất trước, và phụ huynh xem được đúng phần của mình 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > giờ ngủ sắp tới là 21:00 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > đã quá giờ ngủ thì không còn "sắp tới" 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > Trò chơi A đang bị chặn trong Giờ học đến 21:00 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > hết Giờ học thì dùng lại được 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > ứng dụng chặn hẳn thì không có hạn 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > được duyệt mở trong 20 phút thì tạm thời không bị chặn, hết hạn thì bị chặn lại 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > dùng hết giới hạn riêng của ứng dụng thì bị chặn đến hết ngày 0ms
- ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > ứng dụng không có trong chính sách thì không bị chặn 0ms
- ✓ src/data/selectors.test.ts > getChildDashboard: một nguồn cho cả phụ huynh và trẻ > top lấy tối đa 10 tên miền, đúng 10 cái nhiều phút nhất (đề F3.2) 2ms
- ✓ src/data/selectors.test.ts > getChildDashboard: một nguồn cho cả phụ huynh và trẻ > gom đủ số liệu 2ms
- ✓ src/data/selectors.test.ts > chặn tên miền > chế độ chặn danh sách: chỉ tên miền trong danh sách bị chặn 1ms
- ✓ src/data/selectors.test.ts > chặn tên miền > chế độ chỉ cho phép: mọi tên miền ngoài danh sách đều bị chặn 0ms
- ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chặn một tên miền thì chặn luôn mọi tên miền con của nó 0ms
- ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > tên chỉ giống đuôi hoặc là miền khác thì không bị chặn nhầm 1ms
- ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chữ hoa, dấu chấm cuối và khoảng trắng không làm né được bộ lọc 1ms
- ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chuỗi rỗng, một nhãn hay chỉ có đuôi không bị chặn và không làm hỏng bộ lọc 1ms
- ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chế độ chỉ cho phép: tên miền con của mục được phép cũng được phép, tên giống tên thì không 0ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > 20:30 thứ Năm còn quota và ngoài giờ ngủ thì chưa khóa, chưa tới lúc nhắc 1ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > còn 10 phút tới giờ ngủ 21:00 thì nhắc, và nói máy mở lại lúc nào 6ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > nhắc trước = 0 thì không nhắc 0ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > tới giờ ngủ thì khóa theo lịch, mở lại lúc kết thúc khung khóa 5ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > hết quota thì khóa tới khi sang ngày mới và hết khung khóa 5ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > còn 10 phút quota thì nhắc sắp hết giờ 1ms
- ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > quota hôm nay bằng 0 thì máy khóa cả ngày 3ms
- ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > 7 ngày gần nhất so với 7 ngày liền trước 0ms
- ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > trẻ chưa có dữ liệu thì cả hai bằng 0 0ms
- ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > topApps hỗ trợ 30 ngày 0ms
- ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > duyệt thì tạo lệnh, ghi nhật ký, và chỉ cộng giờ khi lệnh đã áp dụng 7ms
+ ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > duyệt thì tạo lệnh, ghi nhật ký, và chỉ cộng giờ khi lệnh đã áp dụng 5ms
  ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > máy offline thì lệnh đứng ở "Đã gửi", online lại mới chạy tiếp 1ms
  ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > advanceCommands không đổi gì thì trả đúng state cũ (để không vẽ lại vô ích) 1ms
- ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > hủy lệnh chỉ được khi chưa tới máy trẻ; lệnh thất bại thì gửi lại được 5ms
+ ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > hủy lệnh chỉ được khi chưa tới máy trẻ; lệnh thất bại thì gửi lại được 7ms
  ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > từ chối và hủy yêu cầu 1ms
  ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > duyệt yêu cầu mở ứng dụng thì ứng dụng tạm thời dùng được 1ms
  ✓ src/data/reducer.test.ts > duyệt yêu cầu và lệnh xuống máy trẻ > duyệt yêu cầu mở trang web thì tên miền được bỏ khỏi danh sách chặn 2ms
@@ -143,10 +100,10 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/data/reducer.test.ts > kiểm tra đầu vào, không làm gì khi không hợp lệ > máy đã thu hồi thì mọi thao tác bị bỏ qua 0ms
  ✓ src/data/reducer.test.ts > kiểm tra đầu vào, không làm gì khi không hợp lệ > id không tồn tại thì không làm gì 0ms
  ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > xác nhận thu hồi thì máy ngừng ghi ngay, yêu cầu khác của máy đó bị hủy 1ms
- ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > không có đường từ chối yêu cầu thu hồi 1ms
- ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > trẻ gửi yêu cầu thu hồi: chỉ một yêu cầu đang chờ cho mỗi máy 1ms
+ ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > không có đường từ chối yêu cầu thu hồi 0ms
+ ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > trẻ gửi yêu cầu thu hồi: chỉ một yêu cầu đang chờ cho mỗi máy 0ms
  ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > trẻ gỡ app: yêu cầu đang chờ và lệnh đang đi bị hủy, ghi nhật ký 1ms
- ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > xóa khỏi danh sách chỉ áp dụng cho máy không còn hoạt động 1ms
+ ✓ src/data/reducer.test.ts > thu hồi đồng thuận và gỡ app > xóa khỏi danh sách chỉ áp dụng cho máy không còn hoạt động 0ms
  ✓ src/data/reducer.test.ts > phụ huynh thu hồi hoặc gỡ thiết bị > thu hồi: máy ngừng ghi ngay, yêu cầu đang chờ bị hủy, ghi nhật ký cho trẻ thấy 1ms
  ✓ src/data/reducer.test.ts > phụ huynh thu hồi hoặc gỡ thiết bị > gỡ thiết bị: biến khỏi danh sách, hủy lệnh đang đi, dọn mã ghép nối của máy đó 1ms
  ✓ src/data/reducer.test.ts > sửa thông tin trẻ > đổi tên và năm sinh, ghi nhật ký để trẻ thấy 1ms
@@ -159,7 +116,7 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/data/reducer.test.ts > ghi nhật ký xem > xem báo cáo ghi một dòng; xem lặp lại trong 1 phút không ghi thêm 0ms
  ✓ src/data/reducer.test.ts > ghép nối thiết bị > luồng đầy đủ: phụ huynh tạo mã, máy trẻ nhập mã, trẻ đồng ý 1ms
  ✓ src/data/reducer.test.ts > ghép nối thiết bị > sai mã hoặc hết hạn thì báo lỗi, thử lại đúng thì qua 1ms
- ✓ src/data/reducer.test.ts > ghép nối thiết bị > trẻ không đồng ý thì máy vẫn chờ, không online 1ms
+ ✓ src/data/reducer.test.ts > ghép nối thiết bị > trẻ không đồng ý thì máy vẫn chờ, không online 0ms
  ✓ src/data/reducer.test.ts > ghép nối thiết bị > trẻ chưa nhập mã thì không thể "đồng ý" tắt 0ms
  ✓ src/data/reducer.test.ts > ghép nối thiết bị > hủy ghép nối thì bỏ máy đang chờ 1ms
  ✓ src/data/reducer.test.ts > ghép nối thiết bị > thông tin không hợp lệ thì không tạo gì 0ms
@@ -167,7 +124,7 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/data/reducer.test.ts > công cụ demo > cộng 15 phút sử dụng và dùng hết quota 1ms
  ✓ src/data/reducer.test.ts > công cụ demo > trẻ mới chưa có dữ liệu vẫn cộng được 0ms
  ✓ src/data/reducer.test.ts > công cụ demo > nhảy sang giờ khác trong ngày giữ nguyên số phút được cho thêm; sang ngày mới thì mất 1ms
- ✓ src/data/reducer.test.ts > công cụ demo > giờ không hợp lệ thì bỏ qua 1ms
+ ✓ src/data/reducer.test.ts > công cụ demo > giờ không hợp lệ thì bỏ qua 0ms
  ✓ src/data/reducer.test.ts > công cụ demo > reset về dữ liệu mẫu 2ms
  ✓ src/data/reducer.test.ts > tài khoản > đăng ký rồi vào luôn; trùng tên hoặc dữ liệu sai thì không tạo 1ms
  ✓ src/data/reducer.test.ts > tài khoản > đăng nhập bằng tên hoặc số điện thoại, đăng xuất 1ms
@@ -177,9 +134,52 @@ Lệnh: cd web && npm test -- --reporter=verbose
  ✓ src/data/reducer.test.ts > kiểm tra giá trị nhập > các lỗi đăng ký đúng như wireframe 1ms
  ✓ src/data/reducer.test.ts > kiểm tra giá trị nhập > isScheduleOverlap, kể cả khung đi qua nửa đêm 0ms
  ✓ src/data/reducer.test.ts > nextId > tạo id kế tiếp, bỏ qua id không theo số 0ms
+ ✓ src/data/selectors.test.ts > quota và thời gian còn lại > khớp wireframe: dùng 2g15 trên quota 4g, còn 1g45 2ms
+ ✓ src/data/selectors.test.ts > quota và thời gian còn lại > dùng quá quota thì còn lại là 0, không âm 1ms
+ ✓ src/data/selectors.test.ts > quota và thời gian còn lại > trẻ chưa có dữ liệu thì dùng 0 phút 0ms
+ ✓ src/data/selectors.test.ts > quota và thời gian còn lại > trẻ không tồn tại thì quota 0 chứ không báo lỗi 0ms
+ ✓ src/data/selectors.test.ts > quota và thời gian còn lại > quota ngày cuối tuần lấy theo thứ trong tuần 0ms
+ ✓ src/data/selectors.test.ts > thống kê theo ngày > 7 ngày từ T6 đến hôm nay đúng số liệu báo cáo 1ms
+ ✓ src/data/selectors.test.ts > thống kê theo ngày > chia đúng bốn nhóm: tổng bảy ngày là 8g13 / 5g53 / 4g42 / 4g42 0ms
+ ✓ src/data/selectors.test.ts > thống kê theo ngày > 30 ngày có đủ 30 cột và ngày cuối là hôm nay 2ms
+ ✓ src/data/selectors.test.ts > thống kê theo ngày > trẻ chưa có dữ liệu thì mọi cột là 0 (báo cáo rỗng) 1ms
+ ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > hôm nay: 50 / 40 / 25 / 20 phút 1ms
+ ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > giới hạn số dòng trả về 0ms
+ ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > tên miền 7 ngày khớp báo cáo 1ms
+ ✓ src/data/selectors.test.ts > ứng dụng và tên miền dùng nhiều nhất > hôm nay: bốn tên miền 0ms
+ ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > đang chờ: thu hồi đứng đầu, rồi mới đến cũ 0ms
+ ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > đã xử lý có đủ duyệt, từ chối, và lệnh thất bại 0ms
+ ✓ src/data/selectors.test.ts > yêu cầu và nhật ký > nhật ký mới nhất trước, và phụ huynh xem được đúng phần của mình 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > giờ ngủ sắp tới là 21:00 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > đã quá giờ ngủ thì không còn "sắp tới" 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > Trò chơi A đang bị chặn trong Giờ học đến 21:00 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > hết Giờ học thì dùng lại được 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > ứng dụng chặn hẳn thì không có hạn 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > được duyệt mở trong 20 phút thì tạm thời không bị chặn, hết hạn thì bị chặn lại 1ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > dùng hết giới hạn riêng của ứng dụng thì bị chặn đến hết ngày 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và chặn ứng dụng > ứng dụng không có trong chính sách thì không bị chặn 0ms
+ ✓ src/data/selectors.test.ts > getChildDashboard: một nguồn cho cả phụ huynh và trẻ > top lấy tối đa 10 tên miền, đúng 10 cái nhiều phút nhất (đề F3.2) 2ms
+ ✓ src/data/selectors.test.ts > getChildDashboard: một nguồn cho cả phụ huynh và trẻ > gom đủ số liệu 1ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > chế độ chặn danh sách: chỉ tên miền trong danh sách bị chặn 1ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > chế độ chỉ cho phép: mọi tên miền ngoài danh sách đều bị chặn 0ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chặn một tên miền thì chặn luôn mọi tên miền con của nó 0ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > tên chỉ giống đuôi hoặc là miền khác thì không bị chặn nhầm 1ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chữ hoa, dấu chấm cuối và khoảng trắng không làm né được bộ lọc 0ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chuỗi rỗng, một nhãn hay chỉ có đuôi không bị chặn và không làm hỏng bộ lọc 0ms
+ ✓ src/data/selectors.test.ts > chặn tên miền > khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên) > chế độ chỉ cho phép: tên miền con của mục được phép cũng được phép, tên giống tên thì không 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > 20:30 thứ Năm còn quota và ngoài giờ ngủ thì chưa khóa, chưa tới lúc nhắc 1ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > còn 10 phút tới giờ ngủ 21:00 thì nhắc, và nói máy mở lại lúc nào 6ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > nhắc trước = 0 thì không nhắc 0ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > tới giờ ngủ thì khóa theo lịch, mở lại lúc kết thúc khung khóa 5ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > hết quota thì khóa tới khi sang ngày mới và hết khung khóa 4ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > còn 10 phút quota thì nhắc sắp hết giờ 1ms
+ ✓ src/data/selectors.test.ts > khóa máy và nhắc giờ > quota hôm nay bằng 0 thì máy khóa cả ngày 4ms
+ ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > 7 ngày gần nhất so với 7 ngày liền trước 1ms
+ ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > trẻ chưa có dữ liệu thì cả hai bằng 0 1ms
+ ✓ src/data/selectors.test.ts > so sánh kỳ báo cáo > topApps hỗ trợ 30 ngày 1ms
 
  Test Files  9 passed (9)
       Tests  166 passed (166)
-   Start at  12:31:34
-   Duration  341ms (import 40%, tests 31%, transform 19%, worker 9%)
+   Start at  20:39:49
+   Duration  315ms (import 40%, tests 31%, transform 20%, worker 9%)
 

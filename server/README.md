@@ -91,7 +91,7 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng 
 - Token thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
 - Đăng nhập sai và "quên mật khẩu" trả cùng một thông điệp dù tài khoản có tồn tại hay không.
 - Chống đoán: giới hạn 5 lần đăng nhập sai mỗi 15 phút cho mỗi chuỗi định danh gõ vào (tên đăng nhập hoặc số điện thoại), 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
-- Nhật ký kiểm toán lưu thêm IP của phụ huynh ở mỗi việc phụ huynh làm (chỉ phụ huynh thấy, Màn hình minh bạch của trẻ không có trường này; không lưu IP của máy trẻ).
+- Nhật ký kiểm toán lưu thêm IP của phụ huynh ở mỗi việc phụ huynh làm (chỉ phụ huynh thấy: có ở `/audit` và `/sync/parent`, hiện thành cột IP trên web; Màn hình minh bạch và `/sync/device` của trẻ không có trường này; không lưu IP của máy trẻ).
 - Mọi truy vấn kiểm tra trẻ/máy thuộc đúng tài khoản; không thuộc thì trả 404 (không lộ có tồn tại).
 
 ## Chưa làm (ghi rõ để khỏi hiểu nhầm)

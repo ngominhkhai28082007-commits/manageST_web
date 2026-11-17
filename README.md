@@ -80,7 +80,7 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 cd web && npm test          # 166 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 87 test máy chủ
+cd server && .venv/Scripts/python.exe -m pytest     # 94 test máy chủ
 cd agent && .venv/Scripts/python.exe -m pytest      # 189 test agent (cách cài và chạy: agent/README.md)
 ```
 

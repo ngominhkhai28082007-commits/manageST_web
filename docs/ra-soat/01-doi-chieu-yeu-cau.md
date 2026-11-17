@@ -1,8 +1,8 @@
 # Đối chiếu yêu cầu của thầy (DoAn01) với sản phẩm Giờ Xanh
 
 > Rà soát ngày 2026-11-16 trên nhánh `feature/agent-tray-ui` (commit `ef746b8`).
-> **Cập nhật 2026-11-17** (nhánh `feature/sua-loi-nho-xac-thuc`, chưa commit): đã sửa tám việc nhỏ của nhóm 1 sau hỏi-đáp Quy định 3 (mật khẩu tối thiểu 10 ký tự, khóa đăng nhập sau 5 lần sai, khớp tên miền con, top 10, từ chối khóa bí mật mặc định, `agent/requirements.txt`, ghi IP vào nhật ký, dữ liệu mẫu cho server). Hàng F5.1, F2.3, F3.2, F4.4 và F5.5, bảng tổng hợp và số test đã theo mã mới.
-> **Cách làm:** đọc đề `DoAn01.docx`; đọc mã `agent/`, `server/`, `web/`; chạy cả ba bộ test (lúc rà soát: web 159, server 76, agent 189, tổng 424; sau khi sửa lỗi nhỏ ngày 17/11: web 166, server 87, agent 189, tổng 442; đều đạt);
+> **Cập nhật 2026-11-17** (nhánh `feature/sua-loi-nho-xac-thuc`, chưa commit): đã sửa tám việc nhỏ của nhóm 1 sau hỏi-đáp Quy định 3 (mật khẩu tối thiểu 10 ký tự, khóa đăng nhập sau 5 lần sai, khớp tên miền con, top 10, từ chối khóa bí mật mặc định, `agent/requirements.txt`, ghi IP và giá trị cũ → mới vào nhật ký, dữ liệu mẫu cho server). Hàng F5.1, F2.3, F3.2, F4.4 và F5.5, bảng tổng hợp và số test đã theo mã mới.
+> **Cách làm:** đọc đề `DoAn01.docx`; đọc mã `agent/`, `server/`, `web/`; chạy cả ba bộ test (lúc rà soát: web 159, server 76, agent 189, tổng 424; sau khi sửa lỗi nhỏ ngày 17/11: web 166, server 94, agent 189, tổng 449; đều đạt);
 > chạy web ở chế độ mô phỏng và thử từng màn của phụ huynh lẫn của trẻ; kiểm tra bố cục điện thoại.
 > Chỉ vào file và **tên hàm hoặc tên test** (không ghi số dòng) để tài liệu không lỗi thời mỗi lần sửa mã.
 > Các việc "Có nháp" nghĩa là mình đã soạn bản nháp kèm theo; nhóm phải đọc, sửa và xác nhận trước khi nộp.
@@ -32,7 +32,7 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 | Nhóm | Số mục | Đạt | Một phần | Chưa |
 |---|---|---|---|---|
 | Mục 4.3 giao thức (bắt buộc đặc tả) | 5 | 2 | 2 | 1 |
-| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 4 | 18 | 6 |
+| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 5 | 17 | 6 |
 | Mục 6, báo cáo kỹ thuật mạng M1 đến M6 | 6 | 2 (M2, M5) | 4 | 0 |
 | NÊN CÓ | 5 | 0 | 2 | 3 |
 | CÓ THÌ TỐT (cộng cả TOTP của F5) | 5 | 0 | 0 | 5 |
@@ -40,8 +40,8 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 Năm điều cần biết:
 
 1. **Agent mới xong lát 1 và 2 trong 5 lát.** Nó đếm giờ, ghi nhật ký và có biểu tượng khay cho trẻ, nhưng **chưa chặn thật** (`LogOnlyActions`), chưa là Windows Service, chưa có DNS proxy. Gần như toàn bộ F2 và phần "khóa thật" của F1 phụ thuộc vào đây. Đây là khoảng trống lớn nhất, và cũng là phần "trọng tâm đánh giá: kỹ thuật hệ thống và mạng" của đề.
-2. **Điểm mạnh nhất là minh bạch và đồng thuận** (F3.3, F3.4, F4.1 đạt; ghi nhật ký cả việc phụ huynh xem; trẻ thấy cùng một nguồn dữ liệu; thu hồi đồng thuận không thể từ chối). Nên nói rõ khi vấn đáp.
-3. **Một nhóm lệch nhỏ sửa nhanh** (mỗi việc dưới nửa ngày). **Đã sửa ngày 17/11/2026:** mật khẩu 10 ký tự, khóa 5 lần sai, khớp tên miền con, top 10, từ chối khóa bí mật mặc định, `requirements.txt`, ghi IP vào nhật ký, dữ liệu mẫu cho server. Nhóm này đã xong; còn thiếu giá trị cũ → mới cho mọi thay đổi (F4.4). Xem mục 8.
+2. **Điểm mạnh nhất là minh bạch và đồng thuận** (F3.3, F3.4, F4.1, F4.4 đạt; ghi nhật ký cả việc phụ huynh xem; trẻ thấy cùng một nguồn dữ liệu; thu hồi đồng thuận không thể từ chối). Nên nói rõ khi vấn đáp.
+3. **Một nhóm lệch nhỏ sửa nhanh** (mỗi việc dưới nửa ngày). **Đã sửa ngày 17/11/2026:** mật khẩu 10 ký tự, khóa 5 lần sai, khớp tên miền con, top 10, từ chối khóa bí mật mặc định, `requirements.txt`, ghi IP vào nhật ký, dữ liệu mẫu cho server. Nhóm này đã xong, gồm cả giá trị cũ → mới cho mọi thay đổi chính sách (F4.4). Xem mục 8.
 4. **Dashboard không dùng được trên điện thoại.** Đã đo: trang có bề rộng tối thiểu 1280 px nên ở màn 390 px bị tràn ngang. Khớp với quyết định ngày 23/10/2026 "chỉ làm bản máy tính", nhưng **lệch đề** (mục 4.2 và mục 8 đều ghi dùng được trên trình duyệt điện thoại).
 5. **Số đo thật đã có (17/11/2026) nhưng chưa đủ.** Báo cáo kỹ thuật mạng đã đo: CPU và RAM của agent (rảnh 0,05% một lõi, 39 MB), độ trễ áp dụng chính sách (0,375 giây khi có chuông, 30 lần), độ trễ DNS trên **nguyên mẫu** (agent chưa có DNS proxy), ba kịch bản chịu lỗi và các thử nghiệm đường vòng. **Vẫn chưa đo:** sai số đếm giờ ±30 giây mỗi giờ bằng bấm giờ một giờ liên tục; độ trễ DNS với DNS proxy thật của agent; khóa máy trong 5 giây (chưa có lệnh khóa). Không được ghi các mục này như thể đã đo.
 
@@ -119,7 +119,7 @@ Quy định về dữ liệu kiểm thử: **đã tuân thủ**. Dữ liệu m�
 | F4.1 | BẮT BUỘC | Mô hình dữ liệu 1 phụ huynh : n trẻ : m thiết bị | Đạt | `models.py` (`Account` có nhiều `Child` có nhiều `Device`, xóa theo tầng); test `test_pairing_for_an_existing_child_adds_a_second_device`, `test_another_account_cannot_see_or_touch_my_children_and_devices` | Lưu ý: lệnh và "cộng giờ" chỉ gửi tới **máy đầu tiên** của trẻ (`services/devices.primary_device`); máy thứ hai vẫn nhận chính sách qua heartbeat |
 | F4.2 | BẮT BUỘC | Thay đổi chính sách có hiệu lực trong 60 giây; lệnh khẩn (khóa ngay, cộng giờ) trong 5 giây | Một phần | Heartbeat 60 giây cộng chuông WebSocket (chính sách và cộng giờ tới máy trong khoảng 1 giây); e2e `test_parent_edits_reach_the_agent_through_the_bell` | Chưa có "khóa ngay"; độ trễ đã đo (báo cáo mạng, M4.3): có chuông p50 0,375 s, p95 0,392 s trên loopback |
 | F4.3 | BẮT BUỘC | Chính sách đánh số phiên bản và có ký hiệu toàn vẹn (HMAC hoặc chữ ký) để agent từ chối chính sách bị sửa | Một phần | Có số phiên bản (`Policy.version`, ETag, `policy_stale`); test `test_agent_policy_supports_etag_so_unchanged_policy_is_not_downloaded_again` | **Không có HMAC hay chữ ký.** Bản chính sách trong `agent.db` sửa tay được |
-| F4.4 | BẮT BUỘC | Nhật ký kiểm toán mọi thay đổi: ai, lúc nào, **từ IP nào**, giá trị cũ và mới. Trẻ xem được (NT5) | Một phần | `audit.py` (`record`), `services/policy.audit_changes`, `routers/audit_log.py`, web `AuditLog.tsx`; **ghi cả việc phụ huynh xem báo cáo trước khi trả dữ liệu**; trẻ xem ở Màn hình minh bạch; test `test_parent_viewing_the_report_is_logged_and_the_child_can_see_it`, `test_saving_policy_bumps_version_writes_audit_and_queues_a_command` | IP của phụ huynh đã lưu từ 17/11/2026 (`audit.current_ip`, cột `audit.ip`; chỉ phụ huynh thấy, không lưu IP máy trẻ; test `test_audit_ip.py`). **Còn thiếu giá trị cũ → mới** cho mọi thay đổi: mới có cho quota; các thay đổi khác chỉ ghi tên trẻ |
+| F4.4 | BẮT BUỘC | Nhật ký kiểm toán mọi thay đổi: ai, lúc nào, **từ IP nào**, giá trị cũ và mới. Trẻ xem được (NT5) | Đạt | `audit.py` (`record`), `services/policy.audit_changes`, `routers/audit_log.py`, web `AuditLog.tsx`; **ghi cả việc phụ huynh xem báo cáo trước khi trả dữ liệu**; trẻ xem ở Màn hình minh bạch; test `test_parent_viewing_the_report_is_logged_and_the_child_can_see_it`, `test_saving_policy_bumps_version_writes_audit_and_queues_a_command` | IP của phụ huynh đã lưu từ 17/11/2026 (`audit.current_ip`, cột `audit.ip`; chỉ phụ huynh thấy, không lưu IP máy trẻ; hiện ở cột IP của màn Nhật ký truy cập trên web qua `/sync/parent`, gói `/sync/device` của máy trẻ không có; test `test_audit_ip.py`). **Giá trị cũ → mới** có cho mọi thay đổi chính sách từ 17/11/2026 (`policy.audit_changes`): chế độ và từng ngày quota, lịch và nhắc trước, quy tắc/nhóm/khung giờ của từng ứng dụng, chế độ và từng tên miền thêm/bỏ, báo ứng dụng mới; trẻ thấy cùng chi tiết trong Màn hình minh bạch; test `test_policy_audit.py`; **chú thích:** khi sửa thông tin trẻ, năm sinh chỉ ghi giá trị mới (tên ghi cũ → mới) |
 | F4.5 | NÊN CÓ | Gỡ cài đặt hợp pháp: nhập mật khẩu phụ huynh trên máy trẻ, có ghi sự kiện gỡ | Một phần (lệch có chủ ý) | Trẻ **tự gỡ** (`POST /devices/self/uninstall`, `agent.uninstall`, nút "Gỡ Giờ Xanh" ở Tray) hoặc gửi yêu cầu thu hồi; việc gỡ được ghi nhật ký ("Gỡ app") | Không đòi mật khẩu phụ huynh, vì theo Quy định 4 trẻ phải tự rút được. Cần bảo vệ lựa chọn này (mục 7) |
 | F4.6 | CÓ THÌ TỐT | Tạm nghỉ của phụ huynh 2 giờ, có ghi log | Chưa | Không | Xem mục 2 |
 
@@ -158,7 +158,7 @@ Quy định về dữ liệu kiểm thử: **đã tuân thủ**. Dữ liệu m�
 - **Độ bền dữ liệu:** hàng đợi sự kiện, khóa chống trùng `client_event_id`, chuyển phút sang hàng đợi và đánh dấu đã báo trong một giao dịch; "xóa trước, gửi sau" để dữ liệu không sống lại.
 - **Cổng nội bộ của Tray an toàn hơn mức đề yêu cầu:** mã bí mật cục bộ, từ chối mọi yêu cầu có `Origin` (chống trang web gọi), kiểm tra `Host` (chống DNS rebinding), giới hạn kích thước và thời gian đọc (`agent/local_api.py`).
 - **Dữ liệu tối thiểu thật sự:** không đọc tiêu đề cửa sổ, schema từ chối trường lạ.
-- **442 test**, trong đó 12 kịch bản e2e chạy agent thật với server thật; 36 wireframe (SVG và PNG); báo cáo kỹ thuật web; tài liệu luồng.
+- **449 test**, trong đó 12 kịch bản e2e chạy agent thật với server thật; 36 wireframe (SVG và PNG); báo cáo kỹ thuật web; tài liệu luồng.
 
 ## 7. Những chỗ lệch đề có chủ ý (cần bảo vệ khi vấn đáp)
 
@@ -185,7 +185,7 @@ Ký hiệu công sức: **S** dưới nửa ngày, **M** từ một đến ba ng
 | 4 | **Đã làm 17/11:** khớp tên miền con trong `isDomainBlocked` (theo ranh giới nhãn), kèm test các ca của bộ dữ liệu kiểm thử | F2.3 (mô hình) |
 | 5 | **Đã làm 17/11:** `agent/requirements.txt` | Mục 8 |
 | 6 | Từ chối `OGK_SECRET_KEY` mặc định khi không ở chế độ dev | F5.5 |
-| 7 | **Đã làm 17/11 (phần IP; giá trị cũ → mới còn thiếu):** ghi IP và giá trị cũ → mới vào nhật ký kiểm toán | F4.4 |
+| 7 | **Đã làm 17/11 (IP và giá trị cũ → mới):** ghi IP và giá trị cũ → mới vào nhật ký kiểm toán | F4.4 |
 | 8 | **Đã làm 17/11:** dữ liệu mẫu (seed) cho server và tài khoản demo trong README | Mục 8 |
 
 **Nhóm 2: vừa (M)**
@@ -217,7 +217,7 @@ Nếu chỉ còn ít thời gian, thứ tự có lợi nhất: phần còn lại
 
 ```bash
 cd web    && npm test                                   # 166 test
-cd server && .venv/Scripts/python.exe -m pytest         # 87 test
+cd server && .venv/Scripts/python.exe -m pytest         # 94 test
 cd agent  && .venv/Scripts/python.exe -m pytest         # 189 test
 ```
 

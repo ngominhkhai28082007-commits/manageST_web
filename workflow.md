@@ -241,7 +241,7 @@ Chưa cần làm ở quy mô gia đình: bảng tổng theo ngày thay cho cộn
 ## 8. Kiểm chứng cả luồng
 
 - `agent/tests/test_e2e.py` dựng OGK-Server thật rồi chạy: ghép nối → phút lên dashboard → gửi lại không đếm trùng → đổi chính sách qua chuông → cộng giờ → xóa dữ liệu → thu hồi → trẻ tự gỡ.
-- Số test hiện ghi trong README: web 166, server 87, agent 189.
+- Số test hiện ghi trong README: web 166, server 94, agent 189.
 
 ## 9. Xem thêm
 

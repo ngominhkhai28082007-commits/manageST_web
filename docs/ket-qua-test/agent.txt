@@ -1,6 +1,6 @@
 ﻿Kết quả chạy bộ test OGK-Agent
-Ngày giờ: 2026-11-17 12:31:33
-Nhánh: feature/sua-loi-nho-xac-thuc  Commit gốc: d417c9f (kèm thay đổi chưa commit: khớp tên miền con, mật khẩu 10 ký tự, khóa sau 5 lần sai, top 10, từ chối khóa bí mật mặc định, agent/requirements.txt, ghi IP vào nhật ký, seed cho server)
+Ngày giờ: 2026-11-17 20:39:47
+Nhánh: feature/sua-loi-nho-xac-thuc  Commit gốc: 8fb38e7 (kèm thay đổi chưa commit: cột IP trên web và giá trị cũ → mới cho mọi thay đổi chính sách trong nhật ký)
 Máy: Windows 11, Python 3.12.10
 Lệnh: cd agent && .venv\Scripts\python.exe -m pytest -vv
 ------------------------------------------------------------------------------
@@ -204,4 +204,34 @@ tests/test_usage.py::test_event_time_is_now_for_today PASSED             [ 98%]
 tests/test_usage.py::test_minutes_from_yesterday_are_stamped_inside_yesterday PASSED [ 99%]
 tests/test_usage.py::test_used_today_ignores_other_days PASSED           [100%]
 
-============================ 189 passed in 47.95s =============================
+============================== warnings summary ===============================
+tests/test_tray_ui.py::test_an_unreachable_agent_is_explained_not_hidden
+  D:\Projects\manageST_web\agent\.venv\Lib\site-packages\_pytest\unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored in: <function Variable.__del__ at 0x000002B97D61F600>
+  
+  Traceback (most recent call last):
+    File "D:\Projects\manageST_web\agent\ogk_agent\tray\app.py", line 95, in run
+      result = work()
+               ^^^^^^
+    File "D:\Projects\manageST_web\agent\ogk_agent\tray\ui.py", line 300, in <lambda>
+      self.app.background(lambda: self.app.client.request_time(minutes, reason), self._sent, self._send_failed)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "D:\Projects\manageST_web\agent\tests\test_tray_ui.py", line 59, in request_time
+      self._do("time", minutes, reason)
+    File "D:\Projects\manageST_web\agent\tests\test_tray_ui.py", line 40, in _do
+      raise self.error
+  ogk_agent.tray.client.AgentUnavailable: tắt rồi
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "C:\Users\Ngo Minh Khai\AppData\Local\Programs\Python\Python312\Lib\tkinter\__init__.py", line 414, in __del__
+      if self._tk.getboolean(self._tk.call("info", "exists", self._name)):
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  RuntimeError: main thread is not in main loop
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 189 passed, 1 warning in 30.86s =======================
