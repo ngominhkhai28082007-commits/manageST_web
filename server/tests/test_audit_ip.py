@@ -49,3 +49,17 @@ def test_an_old_database_without_the_ip_column_gets_it_added_and_keeps_its_rows(
     init_db(engine)  # chạy lần hai không lỗi (cột đã có)
     with engine.connect() as conn:
         assert conn.execute(text("SELECT action, ip FROM audit")).all() == [("Xem báo cáo", None)]
+
+
+def test_the_web_sync_snapshot_carries_the_ip_for_the_parent_only(client, app):
+    fam = enroll(client, register(client))
+    assert fam.get(f"/reports/{fam.child_id}").status_code == 200
+
+    parent_rows = fam.get("/sync/parent").json()["audit"]
+    assert any(row["actor"] == "parent" and row["ip"] == "testclient" for row in parent_rows)
+    assert all("ip" not in row for row in parent_rows if row["actor"] != "parent")  # chỉ việc của phụ huynh mới có IP
+
+    # Gói cho máy trẻ dùng chung hàm dựng, nên phải chắc chắn không lọt IP nào.
+    child_view = fam.dget("/sync/device")
+    assert child_view.status_code == 200
+    assert "testclient" not in child_view.text and '"ip"' not in child_view.text

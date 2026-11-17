@@ -60,25 +60,120 @@ def replace_data(policy: Policy, data: dict) -> None:
 
 
 def audit_changes(db: Session, clock: Clock, child: Child, old: dict, new: dict) -> None:
-    """Mỗi thay đổi quan trọng một dòng nhật ký, giống bản thử trên giao diện, để trẻ thấy bố mẹ đã đổi gì."""
-    for day in DAY_KEYS:
-        if old["dailyQuota"][day] != new["dailyQuota"][day]:
-            audit.record(
-                db,
-                clock,
-                actor="parent",
-                child_id=child.id,
-                action="Đổi quota",
-                detail=f"{day}: {_duration(old['dailyQuota'][day])} → {_duration(new['dailyQuota'][day])}",
-            )
-    checks = (
-        ("Đổi lịch tuần", ("schedules", "reminderMinutes")),
-        ("Đổi quy tắc ứng dụng", ("apps", "notifyNewApps")),
-        ("Đổi danh sách tên miền", ("domainMode", "domains")),
+    """Ghi nhật ký mọi thay đổi chính sách kèm giá trị cũ → mới (đề F4.4), để trẻ thấy bố mẹ đã đổi gì.
+
+    Quota mỗi ngày một dòng; các nhóm còn lại mỗi nhóm một dòng gộp. Nhóm nào có khác biệt mà không diễn tả được
+    (vd chỉ đổi thứ tự) thì vẫn ghi một dòng, chi tiết "—": không để lọt một thay đổi nào.
+    """
+
+    def row(action: str, detail: str) -> None:
+        audit.record(db, clock, actor="parent", child_id=child.id, action=action, detail=_clip(detail))
+
+    for detail in _quota_changes(old, new):
+        row("Đổi quota", detail)
+    groups = (
+        ("Đổi lịch tuần", ("schedules", "reminderMinutes"), _schedule_changes),
+        ("Đổi quy tắc ứng dụng", ("apps", "notifyNewApps"), _app_changes),
+        ("Đổi danh sách tên miền", ("domainMode", "domains"), _domain_changes),
     )
-    for action, keys in checks:
+    for action, keys, describe in groups:
         if any(old[k] != new[k] for k in keys):
-            audit.record(db, clock, actor="parent", child_id=child.id, action=action, detail=child.name)
+            row(action, "; ".join(describe(old, new)) or "—")
+
+
+_QUOTA_MODES = {"same": "Chung mọi ngày", "per-day": "Theo từng ngày"}
+_DOMAIN_MODES = {"blocklist": "Chặn các tên miền trong danh sách", "allowlist": "Chỉ cho phép các tên miền trong danh sách"}
+_SCHEDULE_KINDS = {"lock": "Khóa máy", "block-games": "Chặn trò chơi"}
+MAX_DETAIL = 500
+
+
+def _clip(text: str) -> str:
+    return text if len(text) <= MAX_DETAIL else text[: MAX_DETAIL - 1] + "…"
+
+
+def _on_off(value: bool) -> str:
+    return "Bật" if value else "Tắt"
+
+
+def _quota_changes(old: dict, new: dict) -> list[str]:
+    rows = []
+    if old["quotaMode"] != new["quotaMode"]:
+        rows.append(f"Chế độ: {_QUOTA_MODES[old['quotaMode']]} → {_QUOTA_MODES[new['quotaMode']]}")
+    rows += [
+        f"{day}: {_duration(old['dailyQuota'][day])} → {_duration(new['dailyQuota'][day])}"
+        for day in DAY_KEYS
+        if old["dailyQuota"][day] != new["dailyQuota"][day]
+    ]
+    return rows
+
+
+def _schedule_text(s: dict) -> str:
+    return f"{_SCHEDULE_KINDS.get(s['kind'], s['kind'])} {s['from']}–{s['to']} ({', '.join(s['days'])})"
+
+
+def _by_id(items: list[dict]) -> dict[str, dict]:
+    return {item["id"]: item for item in items}
+
+
+def _schedule_changes(old: dict, new: dict) -> list[str]:
+    parts = []
+    before, after = _by_id(old["schedules"]), _by_id(new["schedules"])
+    for sid, s in after.items():
+        if sid not in before:
+            parts.append(f"Thêm {s['name']}: {_schedule_text(s)}")
+        elif before[sid] != s:
+            parts.append(f"{s['name']}: {_schedule_text(before[sid])} → {_schedule_text(s)}")
+    parts += [f"Bỏ {s['name']}" for sid, s in before.items() if sid not in after]
+    if old["reminderMinutes"] != new["reminderMinutes"]:
+        parts.append(f"Nhắc trước: {_duration(old['reminderMinutes'])} → {_duration(new['reminderMinutes'])}")
+    return parts
+
+
+def _app_rule(app: dict) -> str:
+    if app["rule"] == "limit":
+        return f"Giới hạn {_duration(app.get('limitMinutes') or 0)}"
+    return "Chặn" if app["rule"] == "block" else "Cho phép"
+
+
+def _app_change(before: dict, after: dict, schedules: dict[str, dict]) -> str:
+    def window(app: dict) -> str:
+        sid = app.get("blockedBy")
+        return schedules.get(sid, {}).get("name", sid) if sid else "không"
+
+    fields = (
+        ("quy tắc", _app_rule(before), _app_rule(after)),
+        ("nhóm", before["group"], after["group"]),
+        ("khung giờ chặn", window(before), window(after)),
+    )
+    return ", ".join(f"{label} {a} → {b}" for label, a, b in fields if a != b)
+
+
+def _app_changes(old: dict, new: dict) -> list[str]:
+    parts = []
+    before, after = _by_id(old["apps"]), _by_id(new["apps"])
+    schedules = _by_id(new["schedules"])
+    for aid, app in after.items():
+        if aid not in before:
+            parts.append(f"Thêm {app['name']}: {_app_rule(app)}")
+        elif diff := _app_change(before[aid], app, schedules):
+            parts.append(f"{app['name']}: {diff}")
+    parts += [f"Bỏ {app['name']}" for aid, app in before.items() if aid not in after]
+    if old["notifyNewApps"] != new["notifyNewApps"]:
+        parts.append(f"Báo ứng dụng mới: {_on_off(old['notifyNewApps'])} → {_on_off(new['notifyNewApps'])}")
+    return parts
+
+
+def _domain_changes(old: dict, new: dict) -> list[str]:
+    parts = []
+    if old["domainMode"] != new["domainMode"]:
+        parts.append(f"Chế độ: {_DOMAIN_MODES[old['domainMode']]} → {_DOMAIN_MODES[new['domainMode']]}")
+    added = [d for d in new["domains"] if d not in old["domains"]]
+    removed = [d for d in old["domains"] if d not in new["domains"]]
+    if added:
+        parts.append("Thêm: " + ", ".join(added))
+    if removed:
+        parts.append("Bỏ: " + ", ".join(removed))
+    return parts
 
 
 def _duration(minutes: int) -> str:

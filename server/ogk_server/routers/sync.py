@@ -168,9 +168,9 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         "usage": _usage(db, ctx, child_ids, usage_days),
         "requests": [_request(ctx, r) for r in requests],
         "commands": [_command(ctx, c) for c in commands],
-        # Giao diện đọc nhật ký theo thứ tự cũ -> mới.
+        # Giao diện đọc nhật ký theo thứ tự cũ -> mới. IP chỉ đi cùng gói của phụ huynh (Quy định 4: máy trẻ không nhận IP).
         "audit": [
-            _compact({"id": str(e.id), "at": local_iso(ctx, e.at), "actor": e.actor, "childId": e.child_id, "action": e.action, "detail": e.detail})
+            _compact({"id": str(e.id), "at": local_iso(ctx, e.at), "actor": e.actor, "childId": e.child_id, "action": e.action, "detail": e.detail, "ip": e.ip if parent_view else None})
             for e in reversed(entries)
         ],
         "deletions": [
