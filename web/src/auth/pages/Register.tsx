@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
 import { PasswordField } from '../../components/ui/PasswordField.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
-import { digitsOnly, validateRegister } from '../../data/validation.ts'
+import { digitsOnly, MIN_PASSWORD_LENGTH, validateRegister } from '../../data/validation.ts'
 import type { RegisterErrors } from '../../data/validation.ts'
 import { useAuthApi } from '../authApi.ts'
 import { AuthLayout, SkipIfLoggedIn } from '../AuthLayout.tsx'
@@ -102,7 +102,7 @@ export default function Register() {
             clear('password')
           }}
           error={errors.password}
-          hint="Ít nhất 8 ký tự."
+          hint={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`}
           disabled={loading}
         />
         <PasswordField

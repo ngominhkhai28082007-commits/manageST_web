@@ -11,7 +11,7 @@ import type { BadgeTone } from '../../components/ui/Badge.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { LinkButton } from '../../components/ui/LinkButton.tsx'
 import { Segmented } from '../../components/ui/Segmented.tsx'
-import { periodComparison, topApps, topDomains, usageByDay } from '../../data/selectors.ts'
+import { periodComparison, TOP_LIMIT, topApps, topDomains, usageByDay } from '../../data/selectors.ts'
 import { REPORT_GROUPS } from '../../data/types.ts'
 import type { ChildRequest, ReportGroup } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
@@ -70,8 +70,8 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
   const days = usageByDay(state, childId, range)
   const { total, previous } = periodComparison(state, childId, range)
   const entries = state.policies[childId]?.apps ?? []
-  const apps = topApps(state, childId, range === 7 ? '7d' : '30d', 5)
-  const domains = topDomains(state, childId, range === 7 ? '7d' : '30d', 5)
+  const apps = topApps(state, childId, range === 7 ? '7d' : '30d', TOP_LIMIT)
+  const domains = topDomains(state, childId, range === 7 ? '7d' : '30d', TOP_LIMIT)
 
   const empty = days.every((d) => d.minutes === 0)
   if (empty) return <EmptyReport childName={child.name} picker={picker} childId={childId} />

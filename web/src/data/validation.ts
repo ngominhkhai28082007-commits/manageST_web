@@ -36,8 +36,11 @@ export function validateUsername(value: string, accounts: readonly Account[]): s
   return null
 }
 
+/** Độ dài tối thiểu khi ĐẶT mật khẩu (đăng ký, quên mật khẩu). Máy chủ kiểm cùng số này ở schemas.py; lúc đăng nhập không kiểm độ dài. */
+export const MIN_PASSWORD_LENGTH = 10
+
 export function validatePassword(value: string): string | null {
-  return value.length >= 8 ? null : 'Mật khẩu cần ít nhất 8 ký tự.'
+  return value.length >= MIN_PASSWORD_LENGTH ? null : `Mật khẩu cần ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`
 }
 
 export function validatePasswordConfirm(password: string, confirm: string): string | null {

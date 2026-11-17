@@ -45,27 +45,33 @@ describe('validateRegister', () => {
   const accounts = createSeed().accounts
 
   it('báo đúng các lỗi như wireframe', () => {
-    expect(validateRegister({ phone: '09123', username: 'an.me', password: 'matkhau1', confirm: 'khac' }, accounts)).toEqual({
+    expect(validateRegister({ phone: '09123', username: 'an.me', password: 'matkhau123', confirm: 'khac' }, accounts)).toEqual({
       phone: 'Số điện thoại không hợp lệ.',
       username: 'Tên đăng nhập đã được dùng.',
       confirm: 'Mật khẩu nhập lại chưa khớp.',
     })
-    expect(validateRegister({ phone: '0987654321', username: '12345', password: 'matkhau1', confirm: 'matkhau1' }, accounts).username).toBe(
+    expect(validateRegister({ phone: '0987654321', username: '12345', password: 'matkhau123', confirm: 'matkhau123' }, accounts).username).toBe(
       'Tên đăng nhập cần có ít nhất một chữ cái.',
     )
     expect(validateRegister({ phone: '0987654321', username: 'be.na', password: '123', confirm: '123' }, accounts).password).toBe(
-      'Mật khẩu cần ít nhất 8 ký tự.',
+      'Mật khẩu cần ít nhất 10 ký tự.',
     )
   })
 
+  it('mật khẩu 9 ký tự bị từ chối, đủ 10 ký tự thì được (đề: tối thiểu 10)', () => {
+    const base = { phone: '0987654321', username: 'be.na' }
+    expect(validateRegister({ ...base, password: 'matkhau12', confirm: 'matkhau12' }, accounts).password).toBe('Mật khẩu cần ít nhất 10 ký tự.')
+    expect(validateRegister({ ...base, password: 'matkhau123', confirm: 'matkhau123' }, accounts).password).toBeUndefined()
+  })
+
   it('số điện thoại đã có tài khoản thì không đăng ký lại được, dù gõ có dấu cách', () => {
-    expect(validateRegister({ phone: '0912 345 678', username: 'be.na', password: 'matkhau1', confirm: 'matkhau1' }, accounts).phone).toBe(
+    expect(validateRegister({ phone: '0912 345 678', username: 'be.na', password: 'matkhau123', confirm: 'matkhau123' }, accounts).phone).toBe(
       'Số điện thoại đã được dùng.',
     )
   })
 
   it('đủ và đúng thì không có lỗi nào', () => {
-    expect(validateRegister({ phone: '0987 654 321', username: 'be.na', password: 'matkhau1', confirm: 'matkhau1' }, accounts)).toEqual({})
+    expect(validateRegister({ phone: '0987 654 321', username: 'be.na', password: 'matkhau123', confirm: 'matkhau123' }, accounts)).toEqual({})
   })
 })
 

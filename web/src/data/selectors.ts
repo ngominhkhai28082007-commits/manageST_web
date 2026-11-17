@@ -2,6 +2,7 @@ import { addMinutes, dateOf, dayKeyOf, formatClock, formatDate, formatDuration, 
 import { isScheduleActive } from './schedule.ts'
 import { REPORT_GROUPS, reportGroupOf } from './types.ts'
 import type { AppState, AuditEntry, ChildRequest, Device, ReportGroup, UsageDay } from './types.ts'
+import { normalizeDomain } from './validation.ts'
 
 // Mọi màn hình chỉ đọc dữ liệu qua các hàm ở đây. Màn Tổng quan của phụ huynh và Màn hình minh bạch
 // của trẻ cùng gọi getChildDashboard, nên trẻ luôn thấy đúng những gì phụ huynh thấy (Quy định 4).
@@ -90,6 +91,9 @@ function daysOfRange(s: AppState, childId: string, range: UsageRange): UsageDay[
   const dates = new Set(dateRange(s, RANGE_DAYS[range]))
   return (s.usage[childId] ?? []).filter((u) => dates.has(u.date))
 }
+
+/** Đề (F3.2): top 10 ứng dụng và top 10 tên miền. Server dùng cùng con số (`TOP_LIMIT`). */
+export const TOP_LIMIT = 10
 
 /** Ứng dụng dùng nhiều nhất. `share` là tỉ lệ trên tổng thời gian dùng trong khoảng đó (0 đến 1). */
 export function topApps(s: AppState, childId: string, range: UsageRange, limit: number): TopApp[] {
@@ -239,13 +243,13 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
     used: usedToday(s, childId),
     quota: quotaToday(s, childId),
     remaining: remainingToday(s, childId),
-    topApps: topApps(s, childId, 'today', 4),
-    topDomains: topDomains(s, childId, 'today', 4),
-    topApps7d: topApps(s, childId, '7d', 5),
-    topDomains7d: topDomains(s, childId, '7d', 5),
+    topApps: topApps(s, childId, 'today', TOP_LIMIT),
+    topDomains: topDomains(s, childId, 'today', TOP_LIMIT),
+    topApps7d: topApps(s, childId, '7d', TOP_LIMIT),
+    topDomains7d: topDomains(s, childId, '7d', TOP_LIMIT),
     last30: usageByDay(s, childId, 30),
-    topApps30d: topApps(s, childId, '30d', 5),
-    topDomains30d: topDomains(s, childId, '30d', 5),
+    topApps30d: topApps(s, childId, '30d', TOP_LIMIT),
+    topDomains30d: topDomains(s, childId, '30d', TOP_LIMIT),
     last7: usageByDay(s, childId, 7),
     requests: s.requests.filter((r) => r.childId === childId && r.kind !== 'revoke'),
     parentViews: parentViewsOfChild(s, childId),
@@ -255,12 +259,21 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
 
 // ---- Khóa máy, nhắc giờ, chặn tên miền, so sánh kỳ báo cáo ---------------------------------
 
-/** Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn tên miền có trong danh sách; "chỉ cho phép" chặn mọi tên miền khác. */
+/** `domain` là chính `entry` hay tên miền con của nó? "www.facebook.com" thuộc "facebook.com"; "notfacebook.com" thì không, vì thiếu dấu chấm ở ranh giới. */
+function isSameOrSubdomain(domain: string, entry: string): boolean {
+  return domain === entry || domain.endsWith(`.${entry}`)
+}
+
+/**
+ * Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn các tên miền trong danh sách và mọi tên miền con của chúng;
+ * "chỉ cho phép" chặn mọi tên miền không thuộc danh sách (tên miền con của một mục được phép thì cũng được phép).
+ */
 export function isDomainBlocked(s: AppState, childId: string, domain: string): boolean {
   const policy = s.policies[childId]
   if (!policy) return false
-  const d = domain.trim().toLowerCase()
-  return policy.domainMode === 'blocklist' ? policy.domains.includes(d) : !policy.domains.includes(d)
+  const d = normalizeDomain(domain)
+  const listed = policy.domains.some((entry) => isSameOrSubdomain(d, entry))
+  return policy.domainMode === 'blocklist' ? listed : !listed
 }
 
 export type LockInfo = {

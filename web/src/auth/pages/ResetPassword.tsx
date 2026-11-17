@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
 import { PasswordField } from '../../components/ui/PasswordField.tsx'
-import { validatePassword, validatePasswordConfirm } from '../../data/validation.ts'
+import { MIN_PASSWORD_LENGTH, validatePassword, validatePasswordConfirm } from '../../data/validation.ts'
 import { useAuthApi } from '../authApi.ts'
 import { AuthLayout } from '../AuthLayout.tsx'
 import { Notice } from '../parts.tsx'
@@ -73,7 +73,7 @@ export default function ResetPassword() {
           }}
           error={errors.password}
           placeholder="Nhập mật khẩu mới"
-          hint="Ít nhất 8 ký tự."
+          hint={`Ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`}
           disabled={loading}
         />
         <PasswordField
