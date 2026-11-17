@@ -63,7 +63,7 @@ npm install
 npm run dev:api
 ```
 
-Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho phép địa chỉ này gọi API). Bản này không có dữ liệu mẫu: bạn đăng ký tài khoản mới.
+Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho phép địa chỉ này gọi API). Bản này không có dữ liệu mẫu: bạn đăng ký tài khoản mới, hoặc chạy `cd server && OGK_DEV_MODE=1 .venv/Scripts/python.exe -m ogk_server.seed` (cùng thư mục chạy máy chủ) để có tài khoản `an.me` / `matkhau123`, trẻ Bé An và 7 ngày số liệu.
 
 ### Kịch bản thử khoảng 5 phút
 
@@ -77,10 +77,10 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 159 test giao diện và logic
+cd web && npm test          # 166 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 76 test máy chủ
+cd server && .venv/Scripts/python.exe -m pytest     # 87 test máy chủ
 cd agent && .venv/Scripts/python.exe -m pytest      # 189 test agent (cách cài và chạy: agent/README.md)
 ```
 

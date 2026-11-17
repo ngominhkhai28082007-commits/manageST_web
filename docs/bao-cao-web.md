@@ -370,7 +370,7 @@ Bảo vệ máy chủ và tài khoản khỏi bị dội yêu cầu hoặc đoá
 | Giới hạn | Mức | Tính theo |
 |---|---|---|
 | Mọi yêu cầu | 300 mỗi phút | Địa chỉ IP |
-| Đăng nhập sai | 10 lần trong 15 phút | Tên đăng nhập đang thử |
+| Đăng nhập sai | 5 lần trong 15 phút | Chuỗi định danh đang thử (tên đăng nhập hoặc số điện thoại) |
 | Nhập mã ghép nối | 10 lần mỗi phút | Địa chỉ IP |
 | Nhập sai mã OTP | 5 lần | Mỗi mã OTP |
 
@@ -443,7 +443,7 @@ Máy chủ còn từ chối: sự kiện có giờ ở tương lai quá 5 phút 
 
 ### 9.1. Đăng ký
 
-1. Web kiểm tra dạng dữ liệu ngay trên trình duyệt: số điện thoại 10 số bắt đầu bằng 0; tên đăng nhập từ 3 ký tự, chỉ chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới, có ít nhất một chữ cái; mật khẩu từ 8 ký tự; nhập lại phải khớp. Việc này chỉ để phản hồi nhanh.
+1. Web kiểm tra dạng dữ liệu ngay trên trình duyệt: số điện thoại 10 số bắt đầu bằng 0; tên đăng nhập từ 3 ký tự, chỉ chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới, có ít nhất một chữ cái; mật khẩu từ 10 ký tự; nhập lại phải khớp. Việc này chỉ để phản hồi nhanh.
 2. Web gửi `POST /auth/register`. **Máy chủ kiểm tra lại toàn bộ** (không tin trình duyệt), rồi kiểm tra tên đăng nhập và số điện thoại chưa ai dùng. Trùng thì trả 409 kèm câu nói rõ ô nào trùng, web đưa lỗi vào đúng ô.
 3. Máy chủ **băm mật khẩu** bằng **scrypt** (thuật toán băm cố ý chậm và tốn bộ nhớ để kẻ đoán mò khó thử hàng loạt), kèm một chuỗi "muối" ngẫu nhiên 16 byte riêng cho mỗi tài khoản. Chỉ lưu bản băm; mật khẩu gốc không lưu.
 4. Máy chủ tạo tài khoản và trả về **token đăng nhập**. Web lưu token, rồi chuyển sang bước Thêm thiết bị.
@@ -452,7 +452,7 @@ Máy chủ còn từ chối: sự kiện có giờ ở tương lai quá 5 phút 
 
 1. Người dùng nhập số điện thoại, tên đăng nhập hoặc email Google, và mật khẩu. Web gửi `POST /auth/login`.
 2. Máy chủ tìm tài khoản theo một trong ba cách đó, băm mật khẩu vừa nhập và so với bản băm đã lưu bằng phép so sánh **thời gian không đổi** (để kẻ xấu không đo thời gian phản hồi mà đoán được số ký tự đúng). Nếu không có tài khoản, máy chủ **vẫn băm một lần giả** cho tốn thời gian tương đương, nên không ai phân biệt được "không có tài khoản" với "sai mật khẩu" qua độ trễ.
-3. Sai: trả **một câu duy nhất** "Thông tin đăng nhập không đúng", dù không có tài khoản hay sai mật khẩu (không lộ ai có tài khoản). Mỗi lần sai được đếm; quá 10 lần trong 15 phút cho cùng một tên đăng nhập thì khóa tạm (429).
+3. Sai: trả **một câu duy nhất** "Thông tin đăng nhập không đúng", dù không có tài khoản hay sai mật khẩu (không lộ ai có tài khoản). Mỗi lần sai được đếm; đủ 5 lần sai trong 15 phút cho cùng một chuỗi định danh (tên đăng nhập hoặc số điện thoại, đúng như người dùng gõ) thì khóa tạm (429).
 4. Đúng: máy chủ tạo token và trả về.
 
 ### 9.3. Token của phụ huynh (JWT)
@@ -526,7 +526,7 @@ Với Google, quy tắc là: nếu email đã có tài khoản thì đăng nhậ
 
 **Bước 3: đặt mật khẩu mới** (màn "Đặt mật khẩu mới").
 
-1. Web gửi `POST /auth/password/reset` kèm reset token và mật khẩu mới (từ 8 ký tự).
+1. Web gửi `POST /auth/password/reset` kèm reset token và mật khẩu mới (từ 10 ký tự).
 2. Máy chủ kiểm tra reset token: chữ ký đúng, mục đích đúng là "reset", còn hạn, số epoch còn khớp.
 3. Máy chủ **băm mật khẩu mới**, lưu vào, và **tăng số epoch** của tài khoản. Hai hệ quả: mọi phiên đăng nhập cũ bị đăng xuất, và chính reset token này không dùng lại được (vì epoch đã đổi).
 4. Web đưa người dùng về trang Đăng nhập kèm thông báo "Đã đổi mật khẩu".
@@ -632,7 +632,7 @@ Ghi rõ để không ai hiểu nhầm:
 | Giới hạn xin mã OTP theo số điện thoại | Mới có giới hạn chung theo IP; nên bổ sung giới hạn riêng khi nối SMS thật |
 | Cập nhật dashboard bằng hỏi định kỳ 2,5 giây | Đơn giản và bền; có thể đổi sang đẩy từ máy chủ (SSE hoặc WebSocket) nếu cần tức thì hơn |
 | Heartbeat 10 giây trong bản web | Bản thật theo kiến trúc là 60 giây |
-| Di chuyển cơ sở dữ liệu (migration) | Chưa có công cụ như Alembic; bảng được tạo tự động khi khởi động |
+| Di chuyển cơ sở dữ liệu (migration) | Chưa có công cụ như Alembic; bảng được tạo tự động khi khởi động, cột thêm sau (`audit.ip`) được thêm bằng `ALTER TABLE` |
 | Khóa bí mật mặc định | Chỉ để chạy thử. **Bắt buộc đặt `OGK_SECRET_KEY` riêng khi chạy thật** |
 | HTTPS | Máy chủ hỗ trợ (cờ TLS hoặc reverse proxy) nhưng phải tự bật và tự có chứng chỉ |
 | Giao diện điện thoại | Theo quyết định ngày 23/10/2026: chỉ làm bản máy tính |

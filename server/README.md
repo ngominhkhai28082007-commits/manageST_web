@@ -23,6 +23,14 @@ OGK_DEV_MODE=1 .venv/Scripts/python.exe -m uvicorn ogk_server.main:create_app --
 .venv/Scripts/python.exe -m pytest
 ```
 
+### Dữ liệu mẫu (seed)
+
+```bash
+OGK_DEV_MODE=1 .venv/Scripts/python.exe -m ogk_server.seed     # cùng thư mục và cùng OGK_DATABASE_URL với máy chủ
+```
+
+Tạo tài khoản `an.me` / `matkhau123`, trẻ Bé An với chính sách đầy đủ và 7 ngày số liệu. Chạy lại không tạo trùng. **Chỉ chạy khi bật `OGK_DEV_MODE`** (từ chối nếu không), và không bao giờ tự chạy lúc khởi động: tài khoản có mật khẩu công khai không được nằm trên máy chủ thật.
+
 ### Bật TLS (khi chạy thật trong LAN hoặc VPS)
 
 ```bash
@@ -37,7 +45,7 @@ Kiến trúc yêu cầu TLS 1.2 trở lên. Hoặc đặt sau một reverse prox
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `OGK_DATABASE_URL` | `sqlite:///./ogk.db` | Cơ sở dữ liệu |
-| `OGK_SECRET_KEY` | giá trị thử | Khóa ký token phụ huynh. **Bắt buộc đổi khi chạy thật** |
+| `OGK_SECRET_KEY` | giá trị thử | Khóa ký token phụ huynh. **Bắt buộc đổi khi chạy thật**: nếu không bật `OGK_DEV_MODE` mà vẫn dùng khóa mặc định thì server từ chối khởi động |
 | `OGK_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ gia đình: quyết định "hôm nay", khung giờ ngủ |
 | `OGK_RETENTION_DAYS` | `90` | Dữ liệu sử dụng tự xóa sau ngần này ngày |
 | `OGK_TOKEN_HOURS` | `12` | Hạn token đăng nhập |
@@ -79,10 +87,11 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng 
 
 ## Bảo mật
 
-- Mật khẩu băm bằng scrypt; token phụ huynh là JWT HS256 có hạn, tự mất hiệu lực khi đổi mật khẩu (`token_epoch`).
+- Mật khẩu (ít nhất 10 ký tự khi đặt) băm bằng scrypt; token phụ huynh là JWT HS256 có hạn, tự mất hiệu lực khi đổi mật khẩu (`token_epoch`).
 - Token thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
 - Đăng nhập sai và "quên mật khẩu" trả cùng một thông điệp dù tài khoản có tồn tại hay không.
-- Chống đoán: giới hạn 10 lần đăng nhập sai mỗi 15 phút cho mỗi tên đăng nhập, 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
+- Chống đoán: giới hạn 5 lần đăng nhập sai mỗi 15 phút cho mỗi chuỗi định danh gõ vào (tên đăng nhập hoặc số điện thoại), 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
+- Nhật ký kiểm toán lưu thêm IP của phụ huynh ở mỗi việc phụ huynh làm (chỉ phụ huynh thấy, Màn hình minh bạch của trẻ không có trường này; không lưu IP của máy trẻ).
 - Mọi truy vấn kiểm tra trẻ/máy thuộc đúng tài khoản; không thuộc thì trả 404 (không lộ có tồn tại).
 
 ## Chưa làm (ghi rõ để khỏi hiểu nhầm)
@@ -90,4 +99,4 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng 
 - **OGK-Agent** (dịch vụ Windows, Tray UI, DNS proxy) chưa có; máy chủ đã sẵn API cho nó.
 - Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật.
 - Đăng nhập Google chưa kiểm tra `id_token` do Google ký; gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
-- Chưa có migration (Alembic): bảng tạo bằng `create_all`. Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.
+- Chưa có migration (Alembic): bảng tạo bằng `create_all`; riêng cột thêm sau (hiện là `audit.ip`) được `init_db` tự thêm bằng `ALTER TABLE` khi khởi động. Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.
