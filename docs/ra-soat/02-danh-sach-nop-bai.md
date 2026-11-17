@@ -1,0 +1,119 @@
+# Danh sách nộp bài: có gì, thiếu gì
+
+> Rà soát ngày 2026-11-17, đối chiếu **mục 8 "Sản phẩm phải nộp"** của đề `DoAn01.docx` với kho `manageST_web` (nhánh `feature/agent-tray-ui`, commit `ef746b8`).
+> Mọi tệp mới trong đợt này **chưa commit** (Quy định 5: chỉ commit khi nhóm yêu cầu). Xem mục 5 để biết cách đưa vào Git.
+> **Cập nhật 2026-11-17** (nhánh `feature/sua-loi-nho-xac-thuc`, chưa commit): sau khi sửa các lỗi nhỏ, số test hiện tại là web 166, server 87, agent 189, tổng 442. Bảng đo cài thử ở mục 1 giữ số của commit `ef746b8`.
+
+## 1. Bảng theo mục 8 của đề
+
+Tình trạng: **Đạt**, **Có nháp** (đã soạn, nhóm phải đọc và xác nhận), **Một phần**, **Chưa**.
+
+| # | Tệp hoặc thư mục theo đề | Đề yêu cầu | Hiện có trong kho | Tình trạng | Việc cần làm |
+|---|---|---|---|---|---|
+| 1 | `/agent` | Mã nguồn, `requirements.txt`, hướng dẫn cài dịch vụ; chạy được trên máy Windows sạch | `agent/` có mã, README, `pyproject.toml`, 189 test. Có `requirements.txt` (thêm 17/11/2026). **Chưa là Windows Service** nên không có hướng dẫn cài dịch vụ; chạy bằng `pair`, `run`, `tray` | Một phần | Ghi rõ trong README "chạy bằng dòng lệnh, chưa là dịch vụ". Thử trên một máy Windows chưa từng cài gì (mình mới thử trên bản xuất sạch của kho, cùng máy) |
+| 2 | `/server` | FastAPI, **migration**, **dữ liệu mẫu (seed)**; tài khoản demo trong README | `server/` có mã, README, 87 test. **Không có migration** (bảng tạo bằng `create_all`). **Có seed** (`python -m ogk_server.seed`, chỉ chạy khi bật `OGK_DEV_MODE`; thêm 17/11/2026), tạo tài khoản `an.me` / `matkhau123`; README đã hướng dẫn | Một phần | Migration bằng Alembic (M), hoặc ghi rõ lý do chưa làm (đã có bước thêm cột tự động cho `audit.ip`) |
+| 3 | `/dashboard` | Giao diện phụ huynh và màn hình minh bạch cho trẻ; **dùng được trên trình duyệt điện thoại** | `web/` (tên khác). Có đủ dashboard và Màn hình minh bạch. **Không dùng được trên điện thoại**: đã đo, trang rộng tối thiểu 1280 px nên ở màn 390 px bị tràn ngang | Một phần | Ghi trong README "`web/` chính là `/dashboard` của đề". Làm bố cục co giãn (L) hoặc nêu rõ lệch đề (quyết định 23/10/2026) |
+| 4 | `/tests` | Tối thiểu 15 unit test và 5 kịch bản tích hợp; **nộp kèm ảnh chụp kết quả chạy** | **442 test** (web 166, server 87, agent 189; 12 e2e). Nhật ký chạy thật ở `docs/ket-qua-test/` | Một phần (đủ số lượng) | **Chụp 3 ảnh màn hình thật** (mục 3). Thêm `tests/README.md` chỉ đường, vì test nằm cạnh từng phần chứ không ở một thư mục `/tests` |
+| 5 | `/docs/BaoCao.docx` | Báo cáo chính 20–30 trang; mục phân công và tự đánh giá đóng góp theo phần trăm | **Có nháp** theo mẫu trình bày của Khoa CNTT, **30 trang** (bìa, 4 trang phần đầu, 25 trang nội dung kèm phụ lục; các chương nối tiếp nhau để không vượt 30 trang). Bìa có chỗ trống cho logo trường, tên, MSSV | Có nháp | Điền tên, MSSV, giảng viên, phân công và phần trăm (tổng 100%); đọc và sửa; cập nhật mục lục (Word: chọn tất cả, bấm F9); kiểm tra số trang |
+| 6 | `/docs/BaoCaoKyThuatMang.pdf` | Phụ lục M1 đến M6; hạng mục trọng tâm | **Có bản nháp với số đo thật** (17/11/2026): CPU và RAM của agent, độ trễ áp dụng chính sách, độ trễ DNS trên nguyên mẫu, 3 kịch bản chịu lỗi, thử nghiệm đường vòng, đồng hồ; mỗi mục ghi rõ thiết kế, nguyên mẫu hay đo thật. Số liệu thô ở `docs/ky-thuat-mang/du-lieu-do/`; bản Word để sửa ở `docs/ky-thuat-mang/BaoCaoKyThuatMang.docx` | Có nháp | **Chụp Wireshark** (M1, cần quyền quản trị); điền tên và MSSV ở bìa; đo lại M1, M3 (mục 1 đến 5) và M4.2 khi có DNS proxy; thử VPN, USB, Safe Mode; đọc hiểu chương trình đo trước khi đưa vào kho (Quy định 3); xuất lại PDF sau khi sửa |
+| 7 | `/docs/PRIVACY.md` | Bảng dữ liệu, mục đích, thời hạn, người xem; thêm bản cho trẻ đọc | **Có nháp** (`docs/PRIVACY.md`, có bản cho trẻ ở mục 7) | Có nháp | Điền email liên hệ; quyết định 6 chỗ chưa khớp ở mục 6 của file |
+| 8 | `/docs/THREATMODEL.md` | Bảng STRIDE và checklist ASVS; tối thiểu 8 mối đe dọa | **Có nháp**: 19 mối đe dọa, có hai kịch bản bắt buộc | Có nháp | Nhóm đọc, sửa mức rủi ro nếu không đồng ý |
+| 9 | `/docs/AI_USAGE.md` | Khai báo sử dụng AI: phần nào, công cụ nào, kiểm chứng ra sao | **Có nháp** | Có nháp | Xác nhận các chỗ **[nhóm xác nhận]**; điền bảng cuối |
+| 10 | `/demo/video.mp4` | Video 5–7 phút, có phụ đề hoặc thuyết minh tiếng Việt | **Chưa có** (nhóm tự làm) | Chưa | Quay theo kịch bản `04-kich-ban-video.md`; đặt ở `demo/video.mp4` |
+| 11 | `/README.md` | Cài đặt được trong 15 phút trên máy sạch; giảng viên cài thử theo tài liệu | `README.md` có hai cách chạy và kịch bản 5 phút. **Đã chạy thử từ bản xuất sạch của kho: khoảng 70 giây** (cache đã ấm, cần có Node, Python 3.12 và `uv`) | Đạt (có lưu ý) | Xem lưu ý dưới bảng |
+
+**Lưu ý về README (mục 11):**
+
+- Dòng "`cd agent && pytest  # 189 test agent`" chỉ đúng khi đã chạy thêm `uv pip install -e ../server`. Trên máy sạch, theo đúng README thì agent cho **177 test đạt và 1 bị bỏ qua** (cụm e2e cần máy chủ). Nên sửa dòng này hoặc thêm bước cài `../server` vào hướng dẫn agent.
+- README nên ghi rõ **yêu cầu cài trước**: Node.js 20.19 trở lên hoặc 22.12 trở lên, Python 3.12 trở lên, `uv` (hoặc `pip`).
+- "Máy sạch" của thầy có thể chưa có Python hay Node: nên thêm một đoạn "cài từ đầu" (liên kết tải và phiên bản) và đo lại thời gian trên một máy thật sự mới.
+
+Kết quả đo lần cài thử (2026-11-16, commit `ef746b8`, máy phát triển, cache npm và `uv` đã ấm; số test trong bảng là của commit đó, nay web là 166 và server là 87):
+
+| Bước | Thời gian | Kết quả |
+|---|---|---|
+| Xuất bản sạch của kho (`git archive`) và giải nén | 6,5 giây | Xong |
+| Web: `npm install` | 10,7 giây | 65 gói |
+| Web: `npm test`, `npm run lint`, `npm run build` | 1,7; 0,6; 2,5 giây | 159 test đạt; lint sạch; build xong |
+| Server: tạo venv và cài (`uv`) | 0,4 và 6,3 giây | Xong |
+| Server: `pytest` | 22,4 giây | 76 test đạt |
+| Agent: tạo venv và cài (`uv`) | 0,0 và 3,7 giây | Xong |
+| Agent: `pytest` (chưa cài `../server`) | 15,6 giây | 177 đạt, 1 bị bỏ qua |
+| **Tổng** | **khoảng 70 giây** | Cài lạnh (chưa có cache) sẽ lâu hơn, ước vài phút |
+
+## 2. Các thứ thầy có thể hỏi mà kho chưa có
+
+Ngoài mục 8, nhiều chỗ của đề kéo theo giấy tờ nộp kèm:
+
+| Tài liệu | Nguồn trong đề | Tình trạng |
+|---|---|---|
+| Bảng phân loại tên miền tối thiểu 200 mục | F2 BẮT BUỘC: "nộp kèm" | **Có nháp** 211 mục: `docs/du-lieu-kiem-thu/phan-loai-ten-mien.csv` |
+| Bộ 50 tên miền kiểm thử (an toàn, công khai) | F2 và Phụ lục | **Có nháp** 90 truy vấn: `docs/du-lieu-kiem-thu/ten-mien-kiem-thu.csv` |
+| Đặc tả vòng đời và giao thức (ghép đôi, heartbeat, WebSocket, ngoại tuyến, chính sách hết hạn) | Mục 4.3: "bắt buộc đặc tả trong báo cáo" | Có nháp trong `BaoCao.docx`, chương 3. **Chưa quyết** fail-open hay fail-closed (P5) |
+| Quyết định thiết kế và lý do (khi lệch đề) | Vấn đáp | `docs/ra-soat/01-doi-chieu-yeu-cau.md`, mục 7 |
+| Câu hỏi và đáp án cho vấn đáp cá nhân | Hình thức chấm: sản phẩm, báo cáo và **vấn đáp cá nhân** | `docs/ra-soat/05-van-dap.md` |
+
+## 3. Ảnh chụp kết quả chạy test (nhóm tự chụp)
+
+Chụp **ảnh màn hình thật** của cửa sổ dòng lệnh ở lúc dòng tổng kết hiện ra. Nhật ký chạy thật đã lưu ở `docs/ket-qua-test/` làm bằng chứng phụ, không thay thế ảnh chụp.
+
+```bash
+cd web    && npm test                                  # chụp dòng "Tests  166 passed (166)"
+cd server && .venv/Scripts/python.exe -m pytest -v     # chụp dòng "87 passed"
+cd agent  && .venv/Scripts/python.exe -m pytest -v     # chụp dòng "189 passed" (đã cài ../server để có 12 e2e)
+```
+
+Nên đặt tên `tests/anh-chup-web.png`, `anh-chup-server.png`, `anh-chup-agent.png` và nhắc ngày, nhánh, commit trong chú thích.
+
+## 4. Mẫu trình bày báo cáo (Khoa CNTT, ĐH KHTN)
+
+Mình dựa vào **hai văn bản chính thức của Khoa CNTT** tìm được trên trang của Khoa: "Hướng dẫn viết báo cáo thực tập" và "Một số qui định về hình thức trình bày khóa luận tốt nghiệp". Không tìm được mẫu riêng cho **đồ án môn học**, nên cần hỏi thầy xem môn có mẫu riêng không.
+
+| Mục | Quy định của Khoa | Đã áp dụng trong `BaoCao.docx` |
+|---|---|---|
+| Khổ giấy, in | A4, một mặt | A4 |
+| Font | Times New Roman, cỡ 13 (khóa luận cho phép 13 hoặc 14), Unicode | Times New Roman 13 |
+| Giãn dòng | 1,5 lines | 1,5 |
+| Lề | Báo cáo thực tập: trên 3,5; dưới 3; trái 3,5; phải 2 cm. **Khóa luận: trên 3; dưới 3,5; trái 3,5; phải 2 cm** | Theo khóa luận: trên 3; dưới 3,5; trái 3,5; phải 2 cm |
+| Số trang | Giữa, cuối trang | Giữa, cuối trang |
+| Đánh số | Chương, mục, tiểu mục bằng số Ả-rập, tối đa ba cấp ("Chương 3", "3.1", "3.1.1"); đánh số bảng và hình | Đã áp dụng |
+| Cấu trúc | Bìa, phụ bìa, lời cảm ơn, mục lục, bảng hình và chữ viết tắt, tóm tắt, nội dung (Mở đầu, Tổng quan, Cơ sở lý thuyết, Kết quả, Kết luận, Hướng phát triển), tài liệu tham khảo, phụ lục | Đã áp dụng; thêm lời cam đoan (có trong hướng dẫn báo cáo thực tập) |
+| Tài liệu tham khảo | Tác giả, tên bài hoặc sách, nơi xuất bản, năm, trang | Đã áp dụng |
+
+**Hai văn bản của Khoa lệch nhau ở lề trên và dưới** (3 và 3,5 so với 3,5 và 3). Nếu thầy dùng mẫu khác, đổi ở Word: Bố cục, Lề trang. Bìa cứng nền xanh chữ vàng của khóa luận không áp dụng vì nộp bằng tệp. **Chưa chèn logo trường** (không có tệp logo chính thức trong kho): chèn tay nếu thầy yêu cầu.
+
+## 5. Những việc nhóm phải tự làm
+
+| # | Việc | Ai làm được |
+|---|---|---|
+| 1 | Xin thầy **bản đề đầy đủ** (mục 1, 2, 3, 7: thang điểm, demo D1, nguyên tắc NT1 đến NT4) và hỏi: "bộ 50 tên miền" nghĩa là gì; có mẫu báo cáo riêng không | Nhóm |
+| 2 | Điền thông tin trong `BaoCao.docx`: tên và MSSV ba thành viên, lớp, học phần, giảng viên, lời cảm ơn, **mục phân công và phần trăm đóng góp** | Nhóm |
+| 3 | Xác nhận `AI_USAGE.md`; điền email liên hệ ở `PRIVACY.md` | Nhóm |
+| 4 | Chụp ảnh kết quả test (mục 3) | Nhóm |
+| 5 | **Quay video 5–7 phút** theo `04-kich-ban-video.md`, có thuyết minh hoặc phụ đề tiếng Việt | Nhóm |
+| 6 | Chụp **Wireshark** thật cho M1 (khi có DNS proxy; nếu chưa thì dùng ảnh làm mốc kèm chú thích rõ) | Nhóm |
+| 7 | Quyết định có làm tiếp lát 3 (chặn thật) và lát 5 (DNS proxy) trước hạn nộp hay không | Nhóm |
+| 8 | Dọn kho trước khi nộp: không nộp `.claude/`, `design/logo/phac-thao/`, `.playwright-mcp/`; quyết định có nộp `workflow.md`, `HUONG-DAN-GIT.md` hay không; `CLAUDE.md` liên quan `AI_USAGE.md` | Nhóm |
+| 9 | **Lịch sử git chỉ có một tác giả** (89 commit từ cùng một tài khoản). Nếu cả ba người cùng làm, nên nêu đóng góp ngoài mã (thiết kế, kiểm thử, video, báo cáo) ở mục phân công, để thầy không thắc mắc khi hỏi vấn đáp | Nhóm |
+| 10 | Đưa vào Git theo Quy định 5: nhánh `feature/...` từ `main`, commit nhỏ `<loại>: <mô tả>`, mở PR, tự đọc diff, Squash and Merge | Nhóm (hoặc nhờ AI khi nhóm yêu cầu rõ) |
+
+## 6. Dựng thư mục nộp đúng cấu trúc của đề
+
+Kho hiện có tên thư mục khác đề (`web/` thay `dashboard/`, test nằm cạnh từng phần). **Không đổi tên trong kho** (README và lệnh chạy đều dựa vào `web/`). Cách an toàn: dựng một **bản sao** để nộp. Ví dụ bằng PowerShell (chạy sau khi đã hoàn tất mọi sửa):
+
+```powershell
+$src = "D:\Projects\manageST_web"; $dst = "D:\Nop\OGK-nhom"      # đổi đường dẫn cho phù hợp
+robocopy "$src\agent"  "$dst\agent"     /E /XD .venv __pycache__ .pytest_cache data *.egg-info
+robocopy "$src\server" "$dst\server"    /E /XD .venv __pycache__ .pytest_cache *.egg-info /XF *.db *.db-wal *.db-shm
+robocopy "$src\web"    "$dst\dashboard" /E /XD node_modules dist
+robocopy "$src\docs"   "$dst\docs"      BaoCao.docx BaoCaoKyThuatMang.pdf PRIVACY.md THREATMODEL.md AI_USAGE.md bao-cao-web.md
+robocopy "$src\docs\ket-qua-test" "$dst\tests" /E
+robocopy "$src\docs\ky-thuat-mang\du-lieu-do" "$dst\docs\du-lieu-do" /E      # số liệu thô của báo cáo mạng (chứng cứ cho M4, M5)
+robocopy "$src\docs\du-lieu-kiem-thu" "$dst\docs\du-lieu-kiem-thu" /E   # bộ tên miền kiểm thử
+Copy-Item "$src\README.md" "$dst\README.md"
+# thêm tay: demo\video.mp4, tests\anh-chup-*.png
+```
+
+Nếu đổi `web` thành `dashboard` trong bản sao, sửa luôn các lệnh `cd web` trong `README.md` của bản sao. Hoặc giữ `web/` và thêm một dòng vào README: "`web/` chính là `/dashboard` của đề".
+
+Kiểm tra cuối: giải nén bản sao vào một thư mục mới và làm đúng theo README, bấm giờ; mở `BaoCao.docx` bằng Word và chuyển thử sang PDF để xem số trang.

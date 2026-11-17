@@ -1,0 +1,175 @@
+# PRIVACY: dữ liệu nào, để làm gì, giữ bao lâu, ai xem được
+
+> Tài liệu dữ liệu của **Giờ Xanh** (OpenGuard Kids: OGK-Agent, OGK-Server và web). Soạn ngày 2026-11-17 từ mã trong kho
+> (`server/ogk_server/models.py`, `schemas.py`, `agent/ogk_agent/store.py`, `web/src/content/policy.ts`).
+> Khớp với Chính sách **bản 1.0** (cập nhật 01/10/2026) mà app đang cho hai bên đọc.
+> **Đây là bản nháp: nhóm phải đọc, sửa và xác nhận.** Chỗ nào lời công bố chưa khớp với mã thì ghi ở mục 6.
+> Mục 7 là **bản dành cho trẻ đọc**, viết bằng lời đơn giản.
+
+## 1. Phạm vi sử dụng hợp pháp
+
+Giờ Xanh là công cụ **đồng hành**, không phải phần mềm theo dõi lén.
+
+**Dùng để:** phụ huynh hoặc người giám hộ hợp pháp cùng trẻ quản lý thời gian dùng **máy tính Windows của trẻ**, với sự **biết và đồng ý của cả hai bên**.
+
+**Không dùng để:**
+
+- theo dõi người lớn (vợ, chồng, người yêu, đồng nghiệp...) hoặc bất kỳ ai không phải trẻ do mình giám hộ;
+- chạy ngầm, giấu biểu tượng, ngụy trang tên hay chống gỡ cài đặt;
+- ghi lại nội dung riêng tư: tin nhắn, phím gõ, ảnh chụp màn hình, camera, micro.
+
+Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `docs/ra-soat/01-doi-chieu-yeu-cau.md`):
+
+1. **Hai bên cùng đồng ý** ở bước ghép nối. Trẻ không đồng ý thì máy không được kích hoạt và không có token nào được cấp.
+2. **Trẻ luôn thấy** biểu tượng đồng hồ ở khay hệ thống. Không có nút ẩn hay thoát.
+3. **Trẻ xem được đúng dữ liệu phụ huynh xem** (cùng một nguồn dữ liệu), kể cả những lần phụ huynh đã mở báo cáo.
+4. **Thu hồi và gỡ bất cứ lúc nào:** trẻ gửi yêu cầu thu hồi (phụ huynh chỉ có nút xác nhận, không từ chối được) hoặc tự gỡ app; sau đó máy ngừng ghi ngay.
+5. **Chỉ thu dữ liệu tối thiểu** và đã công bố ở mục 2; máy chủ từ chối mọi trường dữ liệu lạ.
+6. **Không bán, không chia sẻ** cho bên thứ ba.
+
+**Cơ sở pháp lý tham chiếu.** Đề bài nêu Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân. Từ 01/01/2026 còn có Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15. Nhóm bám các nguyên tắc chung của hai văn bản: có sự đồng ý của người đại diện hợp pháp và của trẻ, nêu rõ mục đích, thu thập tối thiểu, quyền rút lại đồng ý và quyền xóa. **Nhóm chưa đối chiếu từng điều khoản**; cần kiểm tra thêm văn bản hướng dẫn đang còn hiệu lực trước khi khẳng định tuân thủ.
+
+## 2. Bảng dữ liệu: trường dữ liệu, mục đích, thời hạn, người xem
+
+"Phụ huynh" là tài khoản sở hữu trẻ đó. "Trẻ" xem qua Màn hình minh bạch và màn Chính sách trên máy của mình.
+
+### A. Tài khoản phụ huynh
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Tên đăng nhập | Server, bảng `accounts` | Đăng nhập | Đến khi tài khoản bị xóa (hiện **chưa có** nút xóa tài khoản, mục 6) | Chính phụ huynh |
+| Số điện thoại | Server, `accounts` | Đăng nhập; nhận mã xác minh khi quên mật khẩu | Như trên | Chính phụ huynh |
+| Bản băm mật khẩu (scrypt, có muối) | Server, `accounts` | Xác thực. Mật khẩu gốc **không lưu** | Như trên | Không ai xem được (một chiều) |
+| Email Google (nếu đăng nhập bằng Google) | Server, `accounts` | Đăng nhập | Như trên | Chính phụ huynh |
+| Tên hiển thị | Server, `accounts` | Hiển thị trên dashboard | Như trên | Chính phụ huynh |
+| Mã xác minh quên mật khẩu (chỉ **bản băm**, số lần sai, đã dùng) | Server, `otp_codes` | Chứng minh sở hữu số điện thoại | Hiệu lực 5 phút; bản ghi chỉ chứa bản băm | Không ai xem được |
+
+### B. Trẻ và thiết bị
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Tên trẻ | Server, `children` | Hiển thị trên dashboard và máy trẻ | Đến khi tài khoản bị xóa (chưa có nút xóa riêng một trẻ, mục 6) | Phụ huynh; trẻ (thấy tên mình) |
+| Năm sinh | Server, `children` | Xác định nhóm tuổi (6–11) để áp chính sách mặc định. Chỉ lưu **năm**, không lưu ngày sinh | Như trên | Phụ huynh |
+| Tên máy, hệ điều hành (Windows 10 hoặc 11) | Server, `devices` | Để phụ huynh phân biệt các máy | Đến khi gỡ thiết bị | Phụ huynh; trẻ |
+| Trạng thái máy, lần cuối báo về | Server, `devices` | Hiện trực tuyến hay ngoại tuyến | Đến khi gỡ thiết bị | Phụ huynh; trẻ |
+| Thời điểm hai bên đồng ý, phiên bản chính sách đã đồng ý | Server, `devices` | Bằng chứng đồng ý của cả phụ huynh và trẻ | Đến khi gỡ thiết bị | Phụ huynh; trẻ (mục "Lịch sử đồng thuận") |
+| Bản băm token thiết bị | Server, `devices` | Xác thực máy. Token gốc chỉ trả **một lần** cho máy | Đến khi thu hồi hoặc gỡ | Không ai xem được |
+| Mã ghép nối 6 số | Server, `pairings` | Ghép nối | Hiệu lực 10 phút; bản ghi mất khi hủy ghép nối hoặc gỡ thiết bị | Phụ huynh |
+
+### C. Chính sách do phụ huynh đặt
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Quota mỗi ngày, lịch khóa máy, mốc nhắc | Server, `policies`; bản sao trên máy trẻ | Áp dụng quản lý thời gian | Đến khi phụ huynh đổi | Phụ huynh; trẻ (màn Chính sách) |
+| Danh sách ứng dụng: tên chương trình, nhóm, quy tắc, giới hạn | Server, `policies`; bản sao trên máy trẻ | Đối chiếu ứng dụng đang mở | Như trên | Phụ huynh; trẻ |
+| Danh sách tên miền chặn hoặc cho phép | Server, `policies`; bản sao trên máy trẻ | Chặn website theo danh sách | Như trên | Phụ huynh; trẻ |
+
+### D. Dữ liệu sử dụng
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Tên chương trình đang ở cửa sổ trước nhất (ví dụ `chrome`, viết thường) và số phút dùng | Máy trẻ (sổ tay SQLite, giữ 7 ngày); Server, `usage_events` | Tính quota còn lại; giới hạn theo ứng dụng; báo cáo | **Server: 90 ngày rồi tự xóa** (kiểm mỗi giờ) hoặc xóa ngay khi bấm "Xóa toàn bộ dữ liệu". Máy trẻ: 7 ngày, hoặc xóa ngay khi bị thu hồi hoặc gỡ | Phụ huynh; trẻ |
+| Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
+| Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
+| Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". **Hiện agent chưa thu tên miền** (cần DNS proxy, mục 6) | Phụ huynh; trẻ |
+
+### E. Yêu cầu của trẻ và lệnh xuống máy
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Yêu cầu của trẻ: loại (xin giờ, mở ứng dụng, mở trang, thu hồi), số phút, tên ứng dụng hoặc tên miền, lý do (tối đa 200 ký tự), lời nhắn, trạng thái, lời nhắn của phụ huynh | Server, `requests` | Phụ huynh duyệt hay từ chối | Đến khi bấm "Xóa toàn bộ dữ liệu". **Chưa tự xóa theo 90 ngày** (mục 6) | Phụ huynh; trẻ |
+| Lệnh xuống máy (cộng giờ, mở ứng dụng, mở trang, xóa dữ liệu, chính sách mới): loại, trạng thái, số phút, tên ứng dụng hoặc tên miền | Server, `commands` | Đưa thay đổi xuống máy trẻ và theo dõi từng nấc (đã gửi, đã nhận, đã áp dụng) | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh |
+
+### F. Nhật ký kiểm toán
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Thời điểm, ai làm (phụ huynh, trẻ, hệ thống), hành động, chi tiết. **Gồm cả việc phụ huynh xem báo cáo hay nhật ký** | Server, `audit` | Minh bạch: để trẻ thấy bố mẹ đã xem và đổi gì | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh xem toàn bộ; **trẻ xem những dòng của phụ huynh** |
+| Địa chỉ IP của phụ huynh lúc làm việc đó (chỉ ở dòng nhật ký của phụ huynh; **không ghi IP của máy trẻ**) | Server, `audit.ip` | Đề F4.4: biết việc nào làm từ đâu; phát hiện người lạ dùng tài khoản | Như dòng trên | **Chỉ phụ huynh**; Màn hình minh bạch của trẻ không có trường này |
+| Bản ghi mỗi lần "Xóa toàn bộ dữ liệu" (thời điểm, lệnh) | Server, `deletions` | Chứng minh việc xóa đã thực hiện | Như trên | Phụ huynh |
+
+### G. Trên máy trẻ (OGK-Agent)
+
+| Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
+|---|---|---|---|---|
+| Token máy, địa chỉ máy chủ, mã máy | `%LOCALAPPDATA%\OGK-Agent\agent.db` | Nói chuyện với máy chủ | Đến khi thu hồi hoặc gỡ (gỡ thì xóa sạch) | Không ai cố ý xem; **tệp này trẻ đọc được** vì chưa có ACL (mục 6) |
+| Chính sách gần nhất, số giây dùng theo ngày và ứng dụng, hàng đợi sự kiện chờ gửi, giờ thưởng, lệnh đã áp dụng | Cùng tệp | Vẫn áp dụng chính sách và đếm giờ khi mất mạng; gửi bù không trùng | Số giây dùng giữ 7 ngày; xóa ngay khi thu hồi hoặc gỡ; lệnh "Xóa toàn bộ dữ liệu" xóa số giây, hàng đợi và giờ thưởng | Trẻ thấy qua Tray |
+| Cổng nội bộ và mã bí mật cục bộ (`local_api.json`) | Cùng thư mục | Để biểu tượng khay hỏi agent (không giữ token máy chủ) | Xóa khi agent dừng | Chỉ tiến trình cục bộ của cùng người dùng |
+
+## 3. Dữ liệu KHÔNG thu thập
+
+Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (chỉ ghi **tên miền**); tin nhắn; phím gõ; ảnh chụp màn hình; camera và micro; mật khẩu; vị trí con trỏ và thao tác chuột (chỉ biết "rảnh tay bao lâu"); vị trí địa lý; danh bạ; tệp của trẻ.
+
+Điều này được bảo đảm trong mã, không chỉ trong lời hứa: cảm biến chỉ đọc **tên chương trình** của cửa sổ trước nhất và thời gian rảnh tay (`agent/ogk_agent/sensors/windows.py`); lược đồ sự kiện của máy chủ từ chối trường lạ (`extra="forbid"` trong `schemas.UsageEventIn`).
+
+## 4. Ai xem được (tóm tắt)
+
+| Bên | Xem được gì | Ghi chú |
+|---|---|---|
+| **Phụ huynh** | Mọi dữ liệu của trẻ mình quản lý | Máy chủ kiểm tra quyền sở hữu ở tầng truy vấn; không thuộc thì trả "không tìm thấy". **Mỗi lần xem báo cáo hay nhật ký đều được ghi lại** trước khi trả dữ liệu |
+| **Trẻ** | Đúng dữ liệu phụ huynh xem về mình, cộng danh sách những lần bố mẹ đã xem | Cùng một hàm dựng báo cáo cho cả hai bên |
+| **Người vận hành máy chủ** | Có thể đọc cơ sở dữ liệu SQLite | Chạy tại nhà thì là phụ huynh. Trong phạm vi bài nộp là nhóm phát triển và giảng viên khi chấm |
+| **Bên thứ ba** | Không | Không bán, không chia sẻ; ứng dụng không gọi ra dịch vụ nào ngoài máy chủ của gia đình |
+
+## 5. Quyền của hai bên và cách thực hiện ngay trong app
+
+| Quyền | Ai | Cách làm |
+|---|---|---|
+| Xem dữ liệu | Trẻ; phụ huynh | Màn hình minh bạch (trẻ); Tổng quan, Báo cáo, Nhật ký truy cập (phụ huynh) |
+| Xóa dữ liệu | Phụ huynh | "Xóa toàn bộ dữ liệu" ở màn Trẻ em và thiết bị: máy chủ xóa ngay, máy trẻ xóa khi nhận lệnh (máy ngoại tuyến thì lệnh nằm chờ). Việc xóa hiện trong nhật ký và Màn hình minh bạch. Ngoài ra dữ liệu sử dụng **tự xóa sau 90 ngày** |
+| Thu hồi đồng thuận | Trẻ; phụ huynh | Trẻ gửi yêu cầu, phụ huynh **chỉ xác nhận**; hoặc phụ huynh thu hồi trực tiếp. Sau đó máy ngừng ghi ngay (máy chủ từ chối mọi cuộc gọi của máy với mã 403) |
+| Gỡ app | Trẻ; phụ huynh | Trẻ tự gỡ bất cứ lúc nào, kể cả khi mất mạng; phụ huynh gỡ thiết bị khỏi tài khoản. Phụ huynh được báo |
+| Sửa thông tin trẻ | Phụ huynh | Màn Trẻ em và thiết bị, nút "Sửa". Việc sửa được ghi nhật ký để trẻ thấy |
+
+## 6. Bảo vệ dữ liệu và những chỗ chưa khớp
+
+**Đã có:** mật khẩu băm scrypt có muối; token thiết bị và mã xác minh chỉ lưu bản băm; TLS 1.2 trở lên cấu hình được (bật bằng cờ của Uvicorn hoặc reverse proxy); kiểm tra quyền sở hữu mọi truy vấn; giới hạn tần suất; lược đồ từ chối trường lạ; "xóa trước, gửi sau" để dữ liệu đã xóa không sống lại.
+
+**Chưa khớp hoặc chưa có (cần nhóm quyết định hoặc làm tiếp):**
+
+1. **Hạn lưu chưa đồng đều.** Màn Chính sách nói "dữ liệu lưu 90 ngày", nhưng chỉ `usage_events` tự xóa. `requests`, `commands` và `audit` chưa có hạn. Gợi ý: yêu cầu và lệnh áp 90 ngày; nhật ký kiểm toán có hạn riêng, dài hơn và **ghi rõ trong chính sách** (vì đó là bằng chứng cho trẻ kiểm tra).
+2. **Chưa có nút xóa tài khoản phụ huynh**, và chưa xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ).
+3. **Chưa mã hóa trường nhạy cảm khi lưu** (AES-GCM), mục tiêu của đề ở F5.
+4. **Dữ liệu agent nằm ở `%LOCALAPPDATA%`**, trẻ đọc và sửa được; cần chuyển sang ProgramData với ACL chỉ SYSTEM và Administrators được ghi (lát 4 của agent).
+5. **Tên miền:** nội dung đồng thuận đã công bố "tên miền đã truy cập" nhưng agent **chưa thu** (cần DNS proxy, lát 5). Chưa gây hại, vì app công bố nhiều hơn mức đang thu; nên chú thích khi nộp.
+6. **Đăng nhập Google và SMS** đang giả lập (máy chủ tin email gửi lên; mã xác minh chỉ hiện trong chế độ phát triển). Không làm lộ thêm dữ liệu nhưng cần nêu để minh bạch.
+
+## 7. Bản dành cho trẻ đọc
+
+### Giờ Xanh biết gì về bạn?
+
+Giờ Xanh giúp bạn và bố mẹ cùng giữ thói quen dùng máy tính. Giờ Xanh **không chạy ngầm**: bạn luôn thấy hình đồng hồ ở góc màn hình.
+
+**Bố mẹ thấy:**
+
+- bạn dùng máy bao lâu mỗi ngày;
+- tên các ứng dụng bạn mở (ví dụ "Trình duyệt", "Trò chơi A");
+- tên các trang web bạn vào, **không có nội dung trang**;
+- những lần bạn xin thêm giờ.
+
+**Bố mẹ KHÔNG thấy:**
+
+- tin nhắn của bạn;
+- bạn gõ phím gì;
+- ảnh chụp màn hình;
+- camera và micro;
+- mật khẩu của bạn.
+
+**Bạn cũng thấy y hệt những gì bố mẹ thấy.** Hãy mở "Màn hình minh bạch". Ở đó còn có danh sách những lần bố mẹ đã xem dữ liệu của bạn.
+
+**Giữ bao lâu?** Dữ liệu về bạn chỉ giữ **90 ngày** rồi tự xóa. Nếu bố mẹ xóa dữ liệu của bạn sớm hơn, bạn sẽ thấy việc đó trong "Màn hình minh bạch".
+
+**Bạn làm được gì?**
+
+- **Xin thêm giờ** khi cần làm bài.
+- **Xin thu hồi đồng ý:** bố mẹ chỉ có thể bấm "Xác nhận", không từ chối được. Xác nhận xong, Giờ Xanh ngừng ghi ngay.
+- **Tự gỡ Giờ Xanh** bất cứ lúc nào. Bố mẹ sẽ được báo.
+
+**Bạn hỏi, mình đáp**
+
+- *Bố mẹ có đọc tin nhắn của mình không?* Không. Giờ Xanh không đọc tin nhắn.
+- *Giờ Xanh có nhìn thấy mình qua camera không?* Không. Giờ Xanh không dùng camera.
+- *Mình có tắt được Giờ Xanh không?* Có. Bạn gửi yêu cầu thu hồi hoặc tự gỡ. Biểu tượng chỉ biến mất khi Giờ Xanh đã ngừng.
+- *Có ai khác xem được dữ liệu của mình không?* Không. Chỉ bố mẹ bạn và chính bạn.
+
+Nếu có điều gì bạn thấy chưa đúng, hãy nói với bố mẹ hoặc gửi cho nhóm làm ra Giờ Xanh: **[email liên hệ của nhóm]**.

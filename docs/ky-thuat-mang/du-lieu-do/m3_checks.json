@@ -1,0 +1,49 @@
+{
+  "elevated": false,
+  "direct_8_8_8_8": {
+    "1.1.1.1": {
+      "ok": true,
+      "ms": 36.6,
+      "answer": "Standard query response 0x17e5 NOERROR A example.com A 104.20.23.154 (TTL 102), A 172.66.147.243 (TTL 102)"
+    },
+    "9.9.9.9": {
+      "ok": true,
+      "ms": 42.6,
+      "answer": "Standard query response 0x6efc NOERROR A example.com A 172.66.147.243 (TTL 200), A 104.20.23.154 (TTL 200)"
+    }
+  },
+  "registry_dns_setting": {
+    "can_open_for_write": false,
+    "error": "PermissionError"
+  },
+  "doh_ip_literal": {
+    "status": 200,
+    "ms": 145.6,
+    "answers": [
+      "172.66.147.243",
+      "104.20.23.154"
+    ],
+    "port": 443
+  },
+  "dot_853": {
+    "ok": true,
+    "ms": 221.0,
+    "answer": "Standard query response 0x5b53 NOERROR A example.com A 104.20.23.154 (TTL 182), A 172.66.147.243 (TTL 182)",
+    "tls": "TLSv1.3",
+    "port": 853
+  },
+  "ip_direct": {
+    "status_line": "HTTP/1.1 200 OK",
+    "ms": 186.3,
+    "tls": "TLSv1.3",
+    "note": "đã biết IP, không cần DNS"
+  },
+  "local_accounts": {
+    "local_accounts": 7,
+    "enabled": 3,
+    "guest_enabled": false
+  },
+  "safeboot": {
+    "services_started_in_safe_mode": 91
+  }
+}

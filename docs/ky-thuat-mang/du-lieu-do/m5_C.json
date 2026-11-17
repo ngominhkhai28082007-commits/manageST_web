@@ -1,0 +1,21 @@
+{
+  "scenario": "C",
+  "online_first_s": 0.014307799996458925,
+  "device_status_before_kill": "online",
+  "device_fields": [
+    "childId",
+    "consent",
+    "id",
+    "lastSeen",
+    "name",
+    "os",
+    "status"
+  ],
+  "processes_matching_agent_15s_after_kill": [],
+  "processes_matching_agent_after_offline": [],
+  "offline_seen_after_kill_s": 166.66905110000516,
+  "restart_to_online_s": 1.0309778999944683,
+  "counted_seconds_before_kill": 70.0,
+  "counted_seconds_after_restart": 70.0,
+  "outbox_rows_after_restart_sync": 0
+}
