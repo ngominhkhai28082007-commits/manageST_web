@@ -33,6 +33,9 @@ class ClientIpMiddleware:
             current_ip.reset(token)
 
 
+#: Dòng nhật ký khi agent báo giờ máy bị đổi (F1.5). Ngoài phụ huynh, trẻ cũng thấy dòng này ở Màn hình minh bạch (Quy định 4).
+CLOCK_CHANGED = "Giờ máy bị đổi"
+
 #: Cùng một lượt xem lặp lại trong ngần này giây (tải lại trang, đổi tab...) chỉ ghi một lần.
 VIEW_DEDUPE_SECONDS = 60
 

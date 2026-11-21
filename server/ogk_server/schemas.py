@@ -301,10 +301,22 @@ class EventsOut(ApiModel):
     rejected: int
 
 
+class ClockChangeIn(ApiModel):
+    """Agent thấy giờ máy bị dời (F1.5). Chỉ có lúc nào và dời bao nhiêu giây: không có gì khác về máy hay về trẻ."""
+
+    #: Lúc phát hiện, theo giờ thật của agent (ISO 8601).
+    at: Annotated[str, StringConstraints(max_length=40)]
+    #: Dương: giờ máy bị đẩy tới; âm: bị lùi. Tối đa 10 năm mỗi chiều.
+    shift_seconds: Annotated[int, Field(ge=-315_360_000, le=315_360_000)]
+    #: jump: agent thấy ngay lúc giờ máy nhảy. server: lệch so với giờ máy chủ (thường là đổi giờ lúc agent tắt).
+    source: Literal["jump", "server"]
+
+
 class HeartbeatIn(ApiModel):
     #: Bản chính sách agent đang giữ. Khác bản mới nhất thì phản hồi nhắc agent tải lại.
     policy_version: int = 0
     app_version: str | None = Field(default=None, max_length=32)
+    clock_changes: Annotated[list[ClockChangeIn], Field(max_length=20)] = []
 
 
 class CommandOut(ApiModel):

@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -25,7 +26,7 @@ from ogk_agent.actions import LogOnlyActions  # noqa: E402
 from ogk_agent.agent import Agent  # noqa: E402
 from ogk_agent.api import Revoked, ServerClient  # noqa: E402
 from ogk_agent.chime import listen  # noqa: E402
-from ogk_agent.clock import Clock  # noqa: E402
+from ogk_agent.clock import Clock, utcnow  # noqa: E402
 from ogk_agent.config import AgentConfig  # noqa: E402
 from ogk_agent.enroll import pair  # noqa: E402
 from ogk_agent.local_api import LocalApi  # noqa: E402
@@ -276,3 +277,20 @@ async def test_the_child_asks_to_revoke_through_the_tray_port_and_the_parent_can
         assert status["state"] == "revoked" and "today" not in status  # Tray biết để báo "đã ngừng được quản lý"
     finally:
         await api.stop()
+
+
+async def test_turning_the_clock_back_3_hours_is_caught_logged_for_the_parent_and_shown_to_the_child(world: World) -> None:
+    """F1.5 từ đầu đến cuối: trẻ lùi giờ máy 3 giờ. Agent giữ giờ thật, máy chủ ghi một dòng nhật ký, và trẻ thấy đúng dòng đó."""
+    await world.agent.sync_once()
+    world.agent.watch_clock()
+    world.agent.clock._now_fn = lambda: utcnow() - timedelta(hours=3)  # giờ máy bị lùi (không đổi giờ thật của máy chạy test)
+    world.agent.watch_clock()
+    assert abs((world.agent.clock.now() - utcnow()).total_seconds()) < 5
+
+    assert await world.agent.sync_once() is True  # gửi kèm heartbeat; đối chiếu giờ máy chủ thấy khớp, không ghi thêm
+    logged = world.parent.get("/audit", params={"childId": world.child_id, "actor": "system"}).json()["items"]
+    changes = [e for e in logged if e["action"] == "Giờ máy bị đổi"]
+    assert len(changes) == 1 and changes[0]["detail"].startswith("Giờ máy bị chỉnh lùi 3 giờ")
+    seen = (await world.client.transparency())["clockChanges"]
+    assert [c["detail"] for c in seen] == [changes[0]["detail"]]
+    assert abs((world.agent.clock.now() - utcnow()).total_seconds()) < 5

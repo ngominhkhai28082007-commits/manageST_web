@@ -12,11 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..clock import to_iso
+from ..clock import Clock, to_iso
 from ..context import AppContext
 from ..deps import active_device, get_ctx, get_db
 from ..models import Device, UsageEvent
-from ..schemas import EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
+from ..schemas import ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
 from ..services import commands as command_service
 from ..services import policy as policy_service
 
@@ -24,6 +24,23 @@ router = APIRouter(prefix="/events", tags=["events"])
 
 #: Sự kiện có giờ ở tương lai quá ngần này phút là đồng hồ máy trẻ chạy sai: bỏ.
 MAX_FUTURE = timedelta(minutes=5)
+
+
+def _span(seconds: int) -> str:
+    minutes = abs(seconds) // 60
+    hours, minutes = divmod(minutes, 60)
+    days, hours = divmod(hours, 24)
+    parts = [f"{n} {unit}" for n, unit in ((days, "ngày"), (hours, "giờ"), (minutes, "phút")) if n]
+    return " ".join(parts) or f"{abs(seconds)} giây"
+
+
+def describe_clock_change(change: ClockChangeIn, clock: Clock) -> str:
+    """Câu cho phụ huynh và trẻ đọc. Nói rõ là không có thêm giờ, và không đổ lỗi: Windows tự chỉnh giờ cũng có thể gây ra."""
+    way = "tới" if change.shift_seconds > 0 else "lùi"
+    moment = _parse(change.at)
+    when = f" lúc {clock.local(moment):%H:%M %d/%m}" if moment else ""
+    how = "" if change.source == "jump" else " (phát hiện khi đối chiếu giờ máy chủ)"
+    return f"Giờ máy bị chỉnh {way} {_span(change.shift_seconds)}{when}{how}. Giờ Xanh vẫn tính theo giờ thật nên không có thêm thời gian."
 
 
 def _parse(at: str) -> datetime | None:
@@ -102,9 +119,12 @@ def ingest(
 def heartbeat(
     body: HeartbeatIn, device: Device = Depends(active_device), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
 ) -> HeartbeatOut:
-    """Agent báo "còn sống" mỗi 60 giây. Phản hồi mang theo lệnh đang chờ và cho biết chính sách có cũ không."""
+    """Agent báo "còn sống" mỗi 60 giây, kèm các lần giờ máy bị đổi nếu có. Phản hồi mang theo giờ máy chủ (để agent
+    đối chiếu đồng hồ), lệnh đang chờ, và cho biết chính sách có cũ không."""
     device.last_seen = ctx.clock.db_now()
     device.status = "online"
+    for change in body.clock_changes:
+        audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action=audit.CLOCK_CHANGED, detail=describe_clock_change(change, ctx.clock))
     policy = policy_service.ensure(db, device.child)
     return HeartbeatOut(
         server_time=to_iso(ctx.clock.db_now()) or "",

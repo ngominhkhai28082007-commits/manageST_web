@@ -251,3 +251,48 @@ def test_device_goes_offline_when_heartbeats_stop_and_online_again_after_one(cli
     assert fam.get("/devices").json()[0]["status"] == "offline"
     fam.dpost("/events/heartbeat", {})
     assert fam.get("/devices").json()[0]["status"] == "online"
+
+
+# ---- giờ máy bị đổi (F1.5) ----------------------------------------------------------------------
+
+
+def test_a_clock_change_reported_by_the_agent_is_logged_for_the_parent_and_shown_to_the_child(client):
+    fam = family(client)
+    change = {"at": iso(), "shiftSeconds": -3 * 3600, "source": "jump"}
+    assert fam.dpost("/events/heartbeat", {"policyVersion": 0, "clockChanges": [change]}).status_code == 200
+
+    logged = fam.get("/audit", params={"childId": fam.child_id, "actor": "system"}).json()["items"]
+    [entry] = [e for e in logged if e["action"] == "Giờ máy bị đổi"]
+    assert entry["detail"].startswith("Giờ máy bị chỉnh lùi 3 giờ lúc 20:30 22/10.")
+    assert "không có thêm thời gian" in entry["detail"]
+
+    # Quy định 4: phụ huynh thấy gì thì trẻ thấy nấy, cùng một dòng.
+    seen_by_child = fam.dget("/transparency").json()["clockChanges"]
+    assert [c["detail"] for c in seen_by_child] == [entry["detail"]]
+
+
+def test_a_clock_change_found_against_server_time_says_so(client):
+    fam = family(client)
+    change = {"at": iso(), "shiftSeconds": 26 * 3600 + 5 * 60, "source": "server"}
+    fam.dpost("/events/heartbeat", {"clockChanges": [change]})
+    [detail] = [c["detail"] for c in fam.dget("/transparency").json()["clockChanges"]]
+    assert detail.startswith("Giờ máy bị chỉnh tới 1 ngày 2 giờ 5 phút lúc 20:30 22/10 (phát hiện khi đối chiếu giờ máy chủ).")
+
+
+def test_clock_changes_carry_nothing_but_time_and_size(client):
+    fam = family(client)
+    bad = [
+        {"at": iso(), "shiftSeconds": 60, "source": "jump", "windowTitle": "x"},  # trường lạ: từ chối (dữ liệu tối thiểu)
+        {"at": iso(), "shiftSeconds": 60, "source": "guess"},
+        [{"at": iso(), "shiftSeconds": 60, "source": "jump"}] * 21,
+    ]
+    for body in bad:
+        changes = body if isinstance(body, list) else [body]
+        assert fam.dpost("/events/heartbeat", {"clockChanges": changes}).status_code == 422
+    assert fam.dget("/transparency").json()["clockChanges"] == []
+
+
+def test_a_heartbeat_without_clock_changes_logs_nothing(client):
+    fam = family(client)
+    fam.dpost("/events/heartbeat", {"policyVersion": 0})
+    assert fam.dget("/transparency").json()["clockChanges"] == []

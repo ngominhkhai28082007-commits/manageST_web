@@ -8,14 +8,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import __version__
 from .actions import Actions, LogOnlyActions
 from .aio import sleep_unless, wait_any
 from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
-from .clock import Clock, iso
+from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
 from .policy import Decision, evaluate, quota_for, upcoming_lock
@@ -31,6 +31,14 @@ UPLOAD_BATCH = 500
 MAX_BATCHES_PER_SYNC = 20
 #: Các khóa máy chủ thêm vào bản chính sách để xem; không phải chính sách.
 SERVER_VIEW_KEYS = {"version", "bonusToday", "quotaToday"}
+#: Giữa hai lần lấy mẫu, giờ máy đi khác đồng hồ đơn điệu quá ngần này giây nghĩa là giờ máy vừa bị đổi.
+#: Nhiễu đo được trên máy thử chỉ 1,32 ms (p95), nên 5 giây không bắt nhầm. (Trên Windows đồng hồ đơn điệu
+#: là GetTickCount64, vẫn chạy khi máy ngủ, nên ngủ dậy không bị tưởng là đổi giờ.)
+CLOCK_JUMP_SECONDS = 5.0
+#: Đối chiếu máy chủ thấy độ lệch khác lần trước quá ngần này giây thì ghi sự kiện (đổi giờ lúc agent tắt).
+#: Dưới ngưỡng là đồng hồ trôi bình thường (máy thử chậm hơn NTP khoảng 1 giây): chỉnh lặng lẽ.
+CLOCK_SKEW_SECONDS = 60.0
+MAX_CLOCK_CHANGES = 20
 
 
 class Agent:
@@ -42,6 +50,11 @@ class Agent:
         self.actions = actions
         self.clock = clock
         self.meter = UsageMeter(store, clock)
+        self.clock.offset = timedelta(seconds=store.clock_offset())
+        #: Đồng hồ đơn điệu (chỉ đi tới, đổi giờ máy không ảnh hưởng). Test thay bằng đồng hồ giả.
+        self.steady = time.monotonic
+        #: Giờ thật và đồng hồ đơn điệu ở lần kiểm tra trước: mốc để phát hiện giờ máy bị đổi.
+        self._clock_mark: tuple[datetime, float] | None = None
         #: Ứng dụng ở lần lấy mẫu gần nhất, và lần đồng bộ gần nhất nói chuyện được với máy chủ: để Tray UI hiện cho trẻ xem.
         self.last_app: str | None = None
         self.last_sync_at: datetime | None = None
@@ -73,6 +86,47 @@ class Agent:
             app=app,
             allowed_apps=self.store.allowed_apps(now),
         )
+
+    # ---- chống chỉnh đồng hồ (F1.5) ----------------------------------------------------------
+
+    def watch_clock(self) -> None:
+        """Gọi ở mỗi lần lấy mẫu. So giờ thật với mốc lần trước: nó phải đi đúng bằng đồng hồ đơn điệu. Đi khác hẳn nghĩa là
+        có người vừa đổi giờ máy: nới `offset` đúng bằng cú nhảy để giờ thật đứng yên (lùi 3 giờ không có thêm quota, đẩy qua
+        nửa đêm không sang ngày mới), rồi ghi lại. Chạy được cả khi mất mạng."""
+        if self.store.state != "active":
+            return
+        now, steady = self.clock.now(), self.steady()
+        if self._clock_mark is not None:
+            then, steady_then = self._clock_mark
+            jump = (now - then).total_seconds() - (steady - steady_then)
+            if abs(jump) > CLOCK_JUMP_SECONDS:
+                self._set_offset(self.clock.offset.total_seconds() - jump)
+                self._note_clock_change(jump, "jump")
+                now = self.clock.now()
+        self._clock_mark = (now, steady)
+
+    def align_with_server(self, server_time: str, sent_steady: float) -> None:
+        """Gọi sau mỗi heartbeat. Giờ thật ≈ giờ máy chủ + nửa thời gian đi về (cách của Cristian).
+        Bắt được cả lần đổi giờ lúc agent đang tắt, mà `watch_clock` không thấy."""
+        server_now = parse_iso(server_time)
+        if server_now is None or self.store.state != "active":
+            return
+        steady = self.steady()
+        offset = (server_now + timedelta(seconds=(steady - sent_steady) / 2) - self.clock.system_now()).total_seconds()
+        change = self.clock.offset.total_seconds() - offset  # giờ máy đã bị dời ngần này so với lần chỉnh trước
+        if abs(change) > CLOCK_SKEW_SECONDS:
+            self._note_clock_change(change, "server")
+        self._set_offset(offset)
+        # Đặt lại mốc: giờ thật vừa được chỉnh có chủ đích. Không thì lần lấy mẫu sau tưởng đó là cú nhảy và chỉnh ngược lại.
+        self._clock_mark = (self.clock.now(), steady)
+
+    def _set_offset(self, seconds: float) -> None:
+        self.clock.offset = timedelta(seconds=seconds)
+        self.store.save_clock_offset(seconds)
+
+    def _note_clock_change(self, shift_seconds: float, source: str) -> None:
+        log.warning("Giờ máy bị dời %+.0f giây (%s). Agent vẫn tính theo giờ thật và sẽ ghi vào nhật ký.", shift_seconds, source)
+        self.store.add_clock_change(iso(self.clock.now()), round(shift_seconds), source)
 
     # ---- cho Tray UI xem ----------------------------------------------------------------------
 
@@ -157,7 +211,11 @@ class Agent:
         if self.store.state != "active":
             return False
         try:
-            reply = await self.client.heartbeat(self.store.policy_version(), __version__)
+            pending = self.store.clock_changes(MAX_CLOCK_CHANGES)
+            sent_steady = self.steady()
+            reply = await self.client.heartbeat(self.store.policy_version(), __version__, [change for _, change in pending])
+            self.store.delete_clock_changes([seq for seq, _ in pending])
+            self.align_with_server(reply.get("serverTime", ""), sent_steady)
             refresh = reply["policyStale"] or self.store.policy() is None
             for command in reply["commands"]:
                 refresh |= await self._run_command(command)
@@ -249,10 +307,12 @@ class Agent:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _sample_loop(self, stop: asyncio.Event) -> None:
-        last = time.monotonic()
+        last = self.steady()
+        self.watch_clock()  # đặt mốc đầu tiên
         while not await sleep_unless(stop, self.config.sample_seconds):
-            now = time.monotonic()
+            now = self.steady()
             try:
+                self.watch_clock()
                 self.record_sample(self.sensor.sample(), now - last)
             except Exception:  # noqa: BLE001 - một lần lấy mẫu lỗi không được làm chết cả agent
                 log.exception("Lấy mẫu lỗi, bỏ qua lần này.")

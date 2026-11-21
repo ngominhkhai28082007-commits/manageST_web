@@ -349,6 +349,7 @@ class TransparencyWindow(BaseWindow):
         self.today = self._tab("Hôm nay", (("what", "Mục", 300), ("value", "Thời gian", 140)))
         self.week = self._tab("7 ngày", (("day", "Ngày", 120), ("used", "Đã dùng", 160), ("quota", "Quota", 160)))
         self.views = self._tab("Bố mẹ đã xem", (("at", "Lúc", 100), ("action", "Việc", 160), ("detail", "Chi tiết", 200)))
+        self.clock = self._tab("Giờ máy", (("at", "Lúc", 100), ("detail", "Chi tiết", 360)))
         self.reqs = self._tab("Yêu cầu của bạn", (("kind", "Yêu cầu", 260), ("status", "Trạng thái", 180)))
         self.load()
 
@@ -375,6 +376,8 @@ class TransparencyWindow(BaseWindow):
         self._fill(self.today, self._today_rows(data))
         self._fill(self.week, [(d["label"], text.format_minutes(d["minutes"]), text.format_minutes(d["quota"])) for d in data.get("last7", [])])
         self._fill(self.views, [(text.day_time(v["at"]), v["action"], v["detail"]) for v in data.get("parentViews", [])] or [("", "Chưa có lần xem nào", "")])
+        # Bố mẹ thấy các lần giờ máy bị đổi trong nhật ký, nên bạn cũng thấy y như vậy (Quy định 4).
+        self._fill(self.clock, [(text.day_time(c["at"]), c["detail"]) for c in data.get("clockChanges", [])] or [("", "Giờ máy chưa bị đổi lần nào")])
         self._fill(self.reqs, [(text.describe_request(r), text.REQUEST_STATUS.get(r["status"], r["status"])) for r in data.get("requests", [])] or [("Bạn chưa gửi yêu cầu nào", "")])
 
     @staticmethod

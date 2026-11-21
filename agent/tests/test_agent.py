@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from ogk_agent.agent import Agent
 from ogk_agent.api import Revoked, Unauthorized, Unreachable
-from ogk_agent.clock import Clock
+from ogk_agent.clock import Clock, iso
 from ogk_agent.config import AgentConfig
 from ogk_agent.policy import Decision
 from ogk_agent.sensors import UNKNOWN_APP, Sample
@@ -48,14 +49,18 @@ class FakeClient:
         self.events_error: Exception | None = None
         self.ack_errors: dict[tuple[str, str], Exception] = {}
         self.received: list[dict] = []
+        self.clock_changes: list[dict] = []
+        #: Giờ máy chủ trả ở heartbeat. Rỗng: agent không đối chiếu.
+        self.server_time = ""
 
-    async def heartbeat(self, policy_version: int, app_version: str) -> dict:
+    async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None) -> dict:
         self.calls.append(("heartbeat", policy_version))
         if self.heartbeat_error:
             raise self.heartbeat_error
+        self.clock_changes.extend(clock_changes or [])
         commands, self.commands = self.commands, []
         latest = self.policy["version"]
-        return {"serverTime": "", "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
+        return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
 
     async def fetch_policy(self, have_version: int) -> dict | None:
         self.calls.append(("policy", have_version))
@@ -106,9 +111,11 @@ def actions() -> RecordingActions:
 
 
 @pytest.fixture
-def agent(store: LocalStore, client: FakeClient, clock: Clock, actions: RecordingActions, tmp_path: Path) -> Agent:
+def agent(store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, actions: RecordingActions, tmp_path: Path) -> Agent:
     store.save_credentials("http://server", "dev1", "ogk_tok")
-    return Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+    agent.steady = lambda: now.steady
+    return agent
 
 
 def command(cid: str, kind: str, payload: dict | None = None, state: str = "sent") -> dict:
@@ -327,3 +334,124 @@ async def test_sync_does_nothing_when_not_paired(store: LocalStore, client: Fake
     agent = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
     assert await agent.sync_once() is False
     assert client.calls == []
+
+
+# ---- chống chỉnh đồng hồ (F1.5) ---------------------------------------------------------------------
+
+BEDTIME = {"id": "s1", "kind": "lock", "name": "Giờ ngủ", "days": list(DAYS), "from": "21:00", "to": "07:00"}
+
+
+def _sample_after(agent: Agent, now: FakeNow, seconds: float = 10) -> Decision | None:
+    now.advance(seconds=seconds)
+    agent.watch_clock()
+    return agent.record_sample(Sample("chrome", 0), seconds)
+
+
+async def test_turning_the_clock_back_3_hours_gives_no_extra_time_and_is_recorded(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    """Tiêu chí F1.5: lùi đồng hồ 3 giờ thì quota không tăng, và có sự kiện được ghi nhận."""
+    await agent.sync_once()  # tải chính sách: 120 phút mỗi ngày
+    now.advance(hours=1)  # 21:30
+    store.add_usage(TODAY, "chrome", 120 * 60)  # đã dùng hết
+    agent.watch_clock()
+    before = agent.view()["today"]
+    assert before["remainingMinutes"] == 0
+
+    now.set_system_clock(hours=-3)  # 18:30 trên máy
+    decision = _sample_after(agent, now)
+
+    assert decision.state == "block"
+    assert agent.view()["today"]["remainingMinutes"] == 0
+    assert agent.clock.local().hour == 21  # giờ thật vẫn là 21:30, không phải 18:30
+    [(_, change)] = store.clock_changes(10)
+    assert change["source"] == "jump" and change["shiftSeconds"] == -3 * 3600
+
+    await agent.sync_once()
+    assert client.clock_changes == [change]  # gửi lên máy chủ kèm heartbeat
+    assert store.clock_changes(10) == []
+
+
+async def test_turning_the_clock_back_out_of_bedtime_keeps_the_device_locked(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    client.policy = server_policy(schedules=[BEDTIME])
+    await agent.sync_once()
+    now.advance(hours=2)  # 22:30, đang giờ ngủ
+    agent.watch_clock()
+    now.set_system_clock(hours=-3)  # 19:30 trên máy: ngoài giờ ngủ
+    decision = _sample_after(agent, now)
+    assert decision.state == "block" and decision.reason.startswith("Giờ ngủ")
+
+
+async def test_pushing_the_clock_past_midnight_does_not_start_a_new_day(agent: Agent, store: LocalStore, client: FakeClient, now: FakeNow) -> None:
+    await agent.sync_once()
+    store.add_usage(TODAY, "chrome", 120 * 60)
+    agent.watch_clock()
+    now.set_system_clock(hours=12)  # sáng hôm sau trên máy
+    decision = _sample_after(agent, now)
+    assert agent.clock.today().isoformat() == TODAY
+    assert decision.remaining_minutes == 0
+    assert store.clock_changes(10)[0][1]["shiftSeconds"] == 12 * 3600
+
+
+async def test_a_clock_change_waits_offline_and_is_sent_once_the_server_answers(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    agent.watch_clock()
+    now.set_system_clock(hours=-3)
+    _sample_after(agent, now)
+    client.heartbeat_error = Unreachable("mất mạng")
+    await agent.sync_once()
+    assert len(store.clock_changes(10)) == 1  # chưa gửi được thì vẫn giữ
+    client.heartbeat_error = None
+    await agent.sync_once()
+    assert len(client.clock_changes) == 1 and store.clock_changes(10) == []
+
+
+def test_normal_time_passing_and_tiny_jitter_are_not_clock_changes(agent: Agent, store: LocalStore, now: FakeNow) -> None:
+    agent.watch_clock()
+    for _ in range(30):
+        _sample_after(agent, now)
+    now.set_system_clock(seconds=3)  # dưới ngưỡng 5 giây (ví dụ Windows tự chỉnh giờ một chút)
+    _sample_after(agent, now)
+    assert store.clock_changes(10) == []
+
+
+async def test_server_time_catches_a_clock_changed_while_the_agent_was_off(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    real = now.now
+    now.set_system_clock(hours=-3)  # trẻ lùi giờ lúc agent tắt: agent mới bật không thấy cú nhảy nào
+    client.server_time = iso(real)
+    await agent.sync_once()
+    assert agent.clock.now() == real
+    [(_, change)] = store.clock_changes(10)
+    assert change["source"] == "server" and change["shiftSeconds"] == -3 * 3600
+
+
+async def test_small_drift_against_the_server_is_corrected_silently(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    client.server_time = iso(now.now + timedelta(seconds=20))
+    await agent.sync_once()
+    assert agent.clock.offset == timedelta(seconds=20)
+    assert store.clock_changes(10) == []
+
+
+async def test_a_heartbeat_right_after_a_clock_change_does_not_correct_twice(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    """Heartbeat chạy giữa lúc đổi giờ và lần lấy mẫu kế tiếp: chỉnh một lần thôi, ghi một sự kiện."""
+    agent.watch_clock()
+    now.set_system_clock(hours=-3)
+    client.server_time = iso(now.now + timedelta(hours=3))
+    await agent.sync_once()
+    _sample_after(agent, now)
+    assert agent.clock.now() == now.now + timedelta(hours=3)
+    assert len(store.clock_changes(10)) == 1
+
+
+def test_the_correction_survives_a_restart(agent: Agent, store: LocalStore, client: FakeClient, now: FakeNow, actions: RecordingActions, tmp_path: Path) -> None:
+    agent.watch_clock()
+    now.set_system_clock(hours=-3)
+    _sample_after(agent, now)
+    restarted = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, Clock("Asia/Ho_Chi_Minh", now_fn=lambda: now.now))
+    assert restarted.clock.local().hour == 20  # 20:30 + 10 giây, không phải 17:30
+
+
+async def test_a_revoked_device_does_not_watch_the_clock(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    client.heartbeat_error = Revoked(403, "đã thu hồi")
+    await agent.sync_once()
+    agent.watch_clock()
+    now.set_system_clock(hours=-3)
+    _sample_after(agent, now)
+    assert store.clock_changes(10) == []

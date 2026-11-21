@@ -85,8 +85,11 @@ class ServerClient:
 
     # ---- hằng ngày --------------------------------------------------------------------------
 
-    async def heartbeat(self, policy_version: int, app_version: str) -> dict:
-        return (await self._request("POST", "/events/heartbeat", json={"policyVersion": policy_version, "appVersion": app_version})).json()
+    async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None) -> dict:
+        body: dict = {"policyVersion": policy_version, "appVersion": app_version}
+        if clock_changes:
+            body["clockChanges"] = clock_changes
+        return (await self._request("POST", "/events/heartbeat", json=body)).json()
 
     async def fetch_policy(self, have_version: int) -> dict | None:
         """None nghĩa là chính sách chưa đổi (304): khỏi tải lại."""

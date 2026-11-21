@@ -52,6 +52,7 @@ class FakeAgentClient:
             "topApps": [{"name": "Chrome", "minutes": 90}], "topDomains": [{"domain": "wikipedia.org", "minutes": 20}],
             "last7": [{"label": "T6", "minutes": 210, "quota": 240}, {"label": "Hôm nay", "minutes": 135, "quota": 240}],
             "parentViews": [{"id": 1, "at": "2026-10-22T12:00:00Z", "action": "Xem báo cáo", "detail": "Bé An · 7 ngày"}],
+            "clockChanges": [{"id": 2, "at": "2026-10-22T13:00:00Z", "detail": "Giờ máy bị chỉnh lùi 3 giờ lúc 20:00 22/10."}],
             "requests": [{"id": "r1", "kind": "time", "minutes": 30, "reason": "Làm bài tập", "status": "approved"}],
         }
 
@@ -233,6 +234,7 @@ def test_the_transparency_window_lists_exactly_what_the_server_says_the_parent_s
     assert any(row[0] == "Ứng dụng: Chrome" for row in today) and any(row[0] == "Trang web: wikipedia.org" for row in today)
     assert [window.week.item(i, "values")[0] for i in window.week.get_children()] == ["T6", "Hôm nay"]
     assert window.views.item(window.views.get_children()[0], "values")[1] == "Xem báo cáo"
+    assert window.clock.item(window.clock.get_children()[0], "values")[1].startswith("Giờ máy bị chỉnh lùi 3 giờ")  # trẻ thấy như bố mẹ
     assert window.reqs.item(window.reqs.get_children()[0], "values")[1] == "Bố mẹ đã đồng ý"
     assert "Cập nhật lúc" in window.state.cget("text")
 

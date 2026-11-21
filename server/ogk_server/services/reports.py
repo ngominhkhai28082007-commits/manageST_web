@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..clock import DAY_KEYS, days_back, to_iso
 from ..context import AppContext
 from ..models import AuditEntry, Child, Policy, Request, UsageEvent
@@ -114,6 +115,15 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
             .limit(100)
         )
     )
+    # Các lần giờ máy bị đổi: phụ huynh thấy trong nhật ký, nên trẻ cũng phải thấy (Quy định 4).
+    clock_changes = list(
+        db.scalars(
+            select(AuditEntry)
+            .where(AuditEntry.child_id == child.id, AuditEntry.action == audit.CLOCK_CHANGED)
+            .order_by(AuditEntry.id.desc())
+            .limit(20)
+        )
+    )
 
     return {
         "used": used,
@@ -131,6 +141,7 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         "parentViews": [
             {"id": e.id, "at": to_iso(e.at), "action": e.action, "detail": e.detail} for e in parent_views
         ],
+        "clockChanges": [{"id": e.id, "at": to_iso(e.at), "detail": e.detail} for e in clock_changes],
         "lastSyncAt": to_iso(device.last_seen) if device else None,
     }
 

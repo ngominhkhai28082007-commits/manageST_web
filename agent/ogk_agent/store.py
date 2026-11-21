@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE TABLE IF NOT EXISTS bonus (day TEXT PRIMARY KEY, minutes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS allowance (app_id TEXT PRIMARY KEY, until TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS applied (command_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS clock_changes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, shift_seconds INTEGER NOT NULL, source TEXT NOT NULL
+);
 """
 
 
@@ -125,6 +128,28 @@ class LocalStore:
     def was_applied(self, command_id: str) -> bool:
         return self._db.execute("SELECT 1 FROM applied WHERE command_id = ?", (command_id,)).fetchone() is not None
 
+    # ---- giờ máy bị chỉnh (F1.5) ----------------------------------------------------------------
+
+    def clock_offset(self) -> float:
+        """Số giây cộng vào giờ máy để ra giờ thật. Giữ qua các lần khởi động lại agent."""
+        return float(self._get("clock_offset") or 0)
+
+    def save_clock_offset(self, seconds: float) -> None:
+        self._set("clock_offset", repr(seconds))
+
+    def add_clock_change(self, at: str, shift_seconds: int, source: str) -> None:
+        """Xếp hàng một lần giờ máy bị chỉnh, chờ gửi kèm heartbeat. Mất mạng thì vẫn nằm đây cho tới khi gửi được."""
+        with self._db:
+            self._db.execute("INSERT INTO clock_changes (at, shift_seconds, source) VALUES (?, ?, ?)", (at, shift_seconds, source))
+
+    def clock_changes(self, limit: int) -> list[tuple[int, dict]]:
+        rows = self._db.execute("SELECT seq, at, shift_seconds, source FROM clock_changes ORDER BY seq LIMIT ?", (limit,))
+        return [(r["seq"], {"at": r["at"], "shiftSeconds": r["shift_seconds"], "source": r["source"]}) for r in rows]
+
+    def delete_clock_changes(self, seqs: list[int]) -> None:
+        with self._db:
+            self._db.executemany("DELETE FROM clock_changes WHERE seq = ?", [(s,) for s in seqs])
+
     # ---- số giây đã dùng ----------------------------------------------------------------------
 
     def add_usage(self, day: str, app: str, seconds: float) -> None:
@@ -167,10 +192,10 @@ class LocalStore:
     # ---- xóa ----------------------------------------------------------------------------------
 
     def wipe_collected(self) -> None:
-        """Lệnh "Xóa toàn bộ dữ liệu": bỏ số giờ đã dùng, hàng đợi và giờ thưởng (máy chủ cũng đặt giờ thưởng về 0).
+        """Lệnh "Xóa toàn bộ dữ liệu": bỏ số giờ đã dùng, hàng đợi, giờ thưởng (máy chủ cũng đặt giờ thưởng về 0) và các lần đổi giờ chưa gửi.
         Giữ thông tin ghép nối và chính sách vì các thứ đó không phải dữ liệu về trẻ."""
         with self._db:
-            for table in ("usage", "outbox", "bonus"):
+            for table in ("usage", "outbox", "bonus", "clock_changes"):
                 self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
 
     def stop_managing(self) -> None:
@@ -183,7 +208,7 @@ class LocalStore:
     def unpair(self) -> None:
         """Token không còn hợp lệ hoặc trẻ tự gỡ: xóa sạch, về lại trạng thái chưa ghép nối."""
         with self._db:
-            for table in ("kv", "usage", "outbox", "bonus", "allowance", "applied"):
+            for table in ("kv", "usage", "outbox", "bonus", "allowance", "applied", "clock_changes"):
                 self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
 
     def prune(self, keep_from: str) -> None:

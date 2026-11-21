@@ -14,6 +14,7 @@ import argparse
 import asyncio
 import logging
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from . import __version__
@@ -134,6 +135,7 @@ def _status(config: AgentConfig) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     clock = Clock(config.timezone)
+    clock.offset = timedelta(seconds=store.clock_offset())  # "hôm nay" theo giờ thật, như agent
     labels = {"unpaired": "chưa ghép nối", "active": "đang được quản lý", "revoked": "đã thu hồi hoặc đã gỡ (agent không ghi gì nữa)"}
     print(f"Trạng thái: {labels.get(store.state, store.state)}")
     if credentials:
