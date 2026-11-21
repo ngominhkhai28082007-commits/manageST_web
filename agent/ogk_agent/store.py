@@ -12,7 +12,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from . import dpapi
 from .clock import iso
+
+#: Giá trị bắt đầu bằng chữ này là bí mật đã mã hóa DPAPI (phần sau là base64 của khối mã hóa).
+SECRET_PREFIX = "dpapi:"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -82,13 +86,35 @@ class LocalStore:
         """unpaired: chưa ghép nối. active: đang được quản lý. revoked: đã thu hồi hoặc đã gỡ, ngừng ghi mọi thứ."""
         return self._get("state") or "unpaired"
 
+    # ---- bí mật: mã hóa bằng DPAPI trước khi ghi xuống tệp (đề F5.5) ----------------------------------
+
+    def _get_secret(self, key: str) -> str | None:
+        """Đọc một bí mật. Sổ tay cũ còn chữ thường thì mã hóa lại ngay. Không giải mã được (sổ tay chép từ máy khác) thì như chưa có."""
+        raw = self._get(key)
+        if raw is None:
+            return None
+        if raw.startswith(SECRET_PREFIX):
+            try:
+                return dpapi.unprotect(base64.b64decode(raw[len(SECRET_PREFIX):])).decode("utf-8")
+            except (OSError, ValueError):
+                return None
+        if dpapi.AVAILABLE:
+            self._set(key, self._seal(raw))
+        return raw
+
+    @staticmethod
+    def _seal(value: str) -> str:
+        if not dpapi.AVAILABLE:
+            return value
+        return SECRET_PREFIX + base64.b64encode(dpapi.protect(value.encode("utf-8"))).decode("ascii")
+
     def save_credentials(self, server_url: str, device_id: str, token: str) -> None:
         with self._db:
-            for key, value in (("server_url", server_url), ("device_id", device_id), ("token", token), ("state", "active")):
+            for key, value in (("server_url", server_url), ("device_id", device_id), ("token", self._seal(token)), ("state", "active")):
                 self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
     def credentials(self) -> Credentials | None:
-        server_url, device_id, token = self._get("server_url"), self._get("device_id"), self._get("token")
+        server_url, device_id, token = self._get("server_url"), self._get("device_id"), self._get_secret("token")
         return Credentials(server_url, device_id, token) if server_url and device_id and token else None
 
     # ---- chính sách ----------------------------------------------------------------------
@@ -115,11 +141,11 @@ class LocalStore:
         self._set("last_contact", iso(moment))
 
     def policy_key(self) -> bytes | None:
-        raw = self._get("policy_key")
+        raw = self._get_secret("policy_key")
         return base64.b64decode(raw) if raw else None
 
     def save_policy_key(self, key: bytes) -> None:
-        self._set("policy_key", base64.b64encode(key).decode("ascii"))
+        self._set("policy_key", self._seal(base64.b64encode(key).decode("ascii")))
 
     def policy(self) -> dict | None:
         raw = self._get("policy")
