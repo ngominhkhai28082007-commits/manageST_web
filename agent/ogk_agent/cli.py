@@ -44,6 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="Chạy agent.")
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
     r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
+    r.add_argument("--enforce", action="store_true", help="Chặn thật: đóng ứng dụng bị chặn (mặc định chỉ ghi nhật ký).")
     t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
     t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
@@ -89,7 +90,7 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
         store.close()
 
 
-async def _run(config: AgentConfig) -> int:
+async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if store.state != "active" or credentials is None:
@@ -103,10 +104,19 @@ async def _run(config: AgentConfig) -> int:
     from .sensors.windows import WindowsSensor
 
     client = ServerClient(credentials.server_url, credentials.token)
-    agent = Agent(config, store, client, WindowsSensor(), LogOnlyActions(), Clock(config.timezone))
+    if enforce:
+        from .enforce_windows import WindowsActions
+
+        actions = WindowsActions()
+    else:
+        actions = LogOnlyActions()
+    agent = Agent(config, store, client, WindowsSensor(), actions, Clock(config.timezone))
     print(f"Giờ Xanh {__version__} đang chạy trên máy này. Bố mẹ thấy: thời gian dùng máy và tên ứng dụng bạn mở.")
     print("Bố mẹ KHÔNG thấy: tin nhắn, phím gõ, ảnh màn hình, camera, micro, mật khẩu. Nhấn Ctrl+C để dừng.")
-    print("(Bản này chưa chặn thật: chỉ đếm giờ và ghi nhật ký.)")
+    if enforce:
+        print("Đang chặn thật: ứng dụng bị chặn sẽ được đóng, và biểu tượng khay nói rõ lý do.")
+    else:
+        print("(Chưa chặn thật: chỉ đếm giờ và ghi nhật ký. Chạy với --enforce để chặn thật.)")
     stop = asyncio.Event()
     api = LocalApi(agent, config.data_dir)
     await api.start()
@@ -200,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pair":
             return asyncio.run(_pair(config, args))
         if args.command == "run":
-            return asyncio.run(_run(config))
+            return asyncio.run(_run(config, enforce=args.enforce))
         if args.command == "tray":
             return _tray(config, args)
         if args.command == "status":

@@ -67,6 +67,10 @@ class Agent:
         #: Ứng dụng ở lần lấy mẫu gần nhất, và lần đồng bộ gần nhất nói chuyện được với máy chủ: để Tray UI hiện cho trẻ xem.
         self.last_app: str | None = None
         self.last_sync_at: datetime | None = None
+        #: Lần chặn ứng dụng gần nhất, để Tray hiện cửa sổ lý do (đề F2.2). `seq` tăng mỗi lần trẻ mở lại một ứng dụng bị chặn,
+        #: nên Tray hiện cửa sổ đúng một lần cho mỗi lần chặn, không phải mỗi lần hỏi trạng thái.
+        self.blocked_app: dict | None = None
+        self._blocking: str | None = None
 
     # ---- đếm giờ và quyết định ----------------------------------------------------------------
 
@@ -79,8 +83,17 @@ class Agent:
         if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
             self.meter.record(sample.app or UNKNOWN_APP, min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS))
         decision = self.decide(sample.app)
+        self._note_blocked_app(decision, None if sample.locked else sample.app)
         self.actions.apply(decision, sample.app)
         return decision
+
+    def _note_blocked_app(self, decision: Decision, app: str | None) -> None:
+        blocking = app if decision.state == "block" and decision.scope == "app" else None
+        if blocking is not None and blocking != self._blocking:
+            seq = (self.blocked_app or {}).get("seq", 0) + 1
+            names = {a["id"]: a.get("name") for a in (self.store.policy() or {}).get("apps", [])}
+            self.blocked_app = {"seq": seq, "app": blocking, "name": names.get(blocking) or blocking, "reason": decision.reason}
+        self._blocking = blocking
 
     def _policy(self) -> tuple[dict | None, bool]:
         """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).
@@ -234,6 +247,7 @@ class Agent:
             # Lát 1 và 2 chỉ ghi nhật ký. Báo cho trẻ biết để không ai hiểu nhầm rằng máy đang bị khóa thật.
             "enforcing": not isinstance(self.actions, LogOnlyActions),
             "policyExpired": self.policy_expired(now),
+            "blockedApp": self.blocked_app,
         }
         return view
 

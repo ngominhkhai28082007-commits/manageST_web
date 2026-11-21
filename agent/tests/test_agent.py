@@ -148,6 +148,16 @@ def test_idle_time_is_not_counted(agent: Agent) -> None:
     assert agent.meter.used_minutes() == 0
 
 
+def test_each_new_block_of_an_app_is_recorded_once_for_the_tray_to_explain(agent: Agent, store: LocalStore) -> None:
+    store.save_policy(1, server_policy(apps=[{"id": "game", "name": "Trò chơi A", "group": "Trò chơi", "rule": "block"}]))
+    agent.record_sample(Sample("game", 0), 3)
+    agent.record_sample(Sample("game", 0), 3)  # vẫn đang mở: cùng một lần chặn
+    assert agent.view()["blockedApp"] == {"seq": 1, "app": "game", "name": "Trò chơi A", "reason": "Bố mẹ đã chặn ứng dụng này."}
+    agent.record_sample(Sample("chrome", 0), 3)
+    agent.record_sample(Sample("game", 0), 3)  # mở lại: lần chặn mới
+    assert agent.view()["blockedApp"]["seq"] == 2
+
+
 def test_a_locked_screen_is_not_counted_even_right_after_locking(agent: Agent) -> None:
     """Đề F1.3: bấm Win+L là ngừng tính ngay, không chờ đủ 5 phút rảnh tay."""
     agent.record_sample(Sample("chrome", 0), 3)

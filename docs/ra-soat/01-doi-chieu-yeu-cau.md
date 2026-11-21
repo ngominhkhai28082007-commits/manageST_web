@@ -32,7 +32,7 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 | Nhóm | Số mục | Đạt | Một phần | Chưa |
 |---|---|---|---|---|
 | Mục 4.3 giao thức (bắt buộc đặc tả) | 5 | 4 | 1 | 0 |
-| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 10 | 13 | 5 |
+| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 11 | 12 | 5 |
 | Mục 6, báo cáo kỹ thuật mạng M1 đến M6 | 6 | 2 (M2, M5) | 4 | 0 |
 | NÊN CÓ | 5 | 0 | 2 | 3 |
 | CÓ THÌ TỐT (cộng cả TOTP của F5) | 5 | 0 | 0 | 5 |
@@ -90,7 +90,7 @@ Ngoài ra có phần nhóm **làm vượt đề** (mục 6) mà thầy có thể
 | Mã | Mức | Yêu cầu và tiêu chí | Tình trạng | Đã có (bằng chứng) | Còn thiếu |
 |---|---|---|---|---|---|
 | F2.1 | BẮT BUỘC | Kiểm soát ứng dụng theo danh sách cho phép/chặn, đối chiếu tên tiến trình **kèm SHA-256 của tệp thực thi**. Đổi tên `notepad.exe` thành `game.exe` vẫn nhận đúng | Chưa | Quy tắc cho phép/giới hạn/chặn theo mã ứng dụng (= tên chương trình viết thường): `AppEntryIn`, `policy._app_block`, `sensors.app_name`; test `test_blocked_app_is_blocked_only_for_that_app`, `test_unknown_app_is_allowed` | **Không có SHA-256.** Đổi tên tệp là qua mặt được. Không có thao tác chặn thật |
-| F2.2 | BẮT BUỘC | Khi chặn: kết thúc tiến trình và hiện cửa sổ giải thích lý do, không im lặng | Một phần | **Giải thích lý do thì có**: Tray hiện lý do nhắc/chặn (`decision.reason`), web có `AppBlockedWindow.tsx` ("Trò chơi A đang bị chặn"), `SiteBlockedWindow.tsx` | **Chưa kết thúc tiến trình** (cần lát 3) |
+| F2.2 | BẮT BUỘC | Khi chặn: kết thúc tiến trình và hiện cửa sổ giải thích lý do, không im lặng | Đạt | **Giải thích lý do:** Tray hiện lý do nhắc/chặn (`decision.reason`), web có `AppBlockedWindow.tsx`, `SiteBlockedWindow.tsx`. **Kết thúc tiến trình (21/11/2026, `run --enforce`):** `enforce_windows.WindowsActions` gửi `WM_CLOSE` để ứng dụng đóng êm, quá 5 giây (`CLOSE_GRACE_SECONDS`) vẫn chạy thì `TerminateProcess`; chỉ tiến trình trong phiên của trẻ, không bao giờ đóng danh sách bảo vệ (`PROTECTED`: Explorer, Task Manager, màn hình khóa, terminal, chính agent). Mỗi lần chặn mới, Tray mở cửa sổ "Ứng dụng bị chặn" đúng một lần (`Agent.blocked_app`, `tray/ui.BlockedAppWindow`). Test `test_a_blocked_app_is_asked_to_close_first_and_only_ended_after_the_grace`, `test_protected_programs_and_device_locks_never_close_anything`, `test_the_real_win32_calls_find_and_end_a_process_in_this_session`, `test_the_reason_window_opens_once_for_each_new_block_but_not_for_an_old_one`; đã thử tay `WM_CLOSE` trên một cửa sổ thật (tiến trình tự thoát, mã 0) | Chưa chạy trọn vòng agent + Tray + một ứng dụng thật bị chặn. Đổi tên tệp để lách vẫn được cho tới khi có SHA-256 (B3) |
 | F2.3 | BẮT BUỘC | Lọc website bằng DNS proxy cục bộ `127.0.0.1:53`, chặn tên miền và mọi tên miền con. Chặn ≥ 95% trong bộ 50 tên miền; 0 dương tính giả trên 20 tên miền giáo dục | Chưa | Chính sách có `domainMode` (chặn danh sách hoặc chỉ cho phép) và `domains`, server chuẩn hóa tên miền (`schemas.normalize_domain`, test `test_domains_are_normalized_and_deduplicated`). Web mô phỏng chặn bằng `selectors.isDomainBlocked`, **đã sửa ngày 17/11/2026 sang khớp theo ranh giới nhãn** (`isSameOrSubdomain`): `www.facebook.com` bị chặn khi danh sách có `facebook.com`, còn `box.com` không bị chặn khi danh sách có `x.com`; chạy bộ 90 tên miền: chặn đúng 50/50, 0/40 chặn nhầm (trước khi sửa là 30/50, xem `03-bo-du-lieu-kiem-thu.md`); test trong `selectors.test.ts` | **Không có DNS proxy** (lát 5): đây mới là mô hình trên web, agent chưa lọc tên miền thật. Bộ lọc của DNS proxy sẽ dùng cùng thuật toán |
 | F2.4 | BẮT BUỘC | Hạ tầng phân loại 6 nhóm (giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi, chưa phân loại); chính sách mặc định cho trẻ 6–11 tuổi. Bảng phân loại nộp kèm, tối thiểu 200 mục | Chưa | Ứng dụng có 7 nhóm riêng (Trò chơi, Công cụ, Học tập, Giải trí, Liên lạc, Sáng tạo, Chưa phân loại), và **tên miền không có nhóm** | Cần 6 nhóm cho tên miền, chính sách mặc định 6–11 tuổi, và bảng ≥ 200 mục. **Có nháp bảng 200+ mục** ở `docs/du-lieu-kiem-thu/phan-loai-ten-mien.csv` |
 | F2.5 | BẮT BUỘC | Cưỡng chế SafeSearch bằng bản ghi DNS. Kiểm chứng bằng `nslookup` và trình duyệt | Chưa | Không | Cần DNS proxy trả CNAME `forcesafesearch.google.com` cho các tên miền tìm kiếm |
@@ -193,7 +193,7 @@ Ký hiệu công sức: **S** dưới nửa ngày, **M** từ một đến ba ng
 | # | Việc | Gỡ lỗ hổng |
 |---|---|---|
 | 9 | **Đã làm 21/11:** chu kỳ lấy mẫu 3 giây; chuỗi cảnh báo 10/5/1 phút; ân hạn 60 giây | F1.2, F1.4 |
-| 10 | **Lát 3, chặn thật:** khóa máy, kết thúc tiến trình, SHA-256 tệp thực thi | F1.1, F2.1, F2.2 |
+| 10 | **Lát 3, chặn thật:** khóa máy, kết thúc tiến trình (**đã làm 21/11**), SHA-256 tệp thực thi | F1.1, F2.1, F2.2 |
 | 11 | **Đã làm 21/11:** ký HMAC cho chính sách; agent từ chối chính sách không khớp | F4.3 |
 | 12 | **Đã làm 21/11:** phát hiện nhảy giờ, đối chiếu `serverTime`, ghi sự kiện | F1.5, M6 |
 | 13 | **Đã làm 21/11:** lệnh "khóa ngay" và "mở khóa" | P3, F4.2 |

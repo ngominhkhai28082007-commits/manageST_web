@@ -97,7 +97,7 @@ def app(_tray: TrayApp) -> TrayApp:
         _tray._events.get_nowait()
     _tray.client = FakeAgentClient()
     _tray.status, _tray.requests = None, []
-    _tray._request_status, _tray._last_decision = {}, None
+    _tray._request_status, _tray._last_decision, _tray._blocked_seen = {}, None, None
     _tray.sent_notices.clear()
     return _tray
 
@@ -314,6 +314,22 @@ def test_each_warning_milestone_pops_up_once_even_though_the_minutes_keep_changi
         "Còn 1 phút là hết giờ hôm nay.",
         "Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.",
     ]
+
+
+def test_the_reason_window_opens_once_for_each_new_block_but_not_for_an_old_one(app: TrayApp) -> None:
+    """Đề F2.2: chặn ứng dụng thì có cửa sổ giải thích. Mở Tray sau một lần chặn cũ thì không bật lại chuyện cũ."""
+    def blocked(seq: int) -> dict:
+        return active_status(blockedApp={"seq": seq, "app": "game", "name": "Trò chơi A", "reason": "Bố mẹ đã chặn ứng dụng này."}, enforcing=True)
+
+    app.on_status(blocked(3))
+    assert ui.BlockedAppWindow not in app.windows
+    app.on_status(blocked(4))
+    window = app.windows[ui.BlockedAppWindow]
+    assert window.heading.cget("text") == "Trò chơi A đang bị chặn" and "Bố mẹ đã chặn" in window.reason.cget("text")
+    assert "đóng lại" in window.what.cget("text")
+    window.close()
+    app.on_status(blocked(4))  # vẫn lần chặn đó: không mở lại
+    assert ui.BlockedAppWindow not in app.windows
 
 
 def test_the_childs_answer_from_the_parent_pops_up(app: TrayApp) -> None:

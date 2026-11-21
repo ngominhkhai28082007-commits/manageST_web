@@ -20,7 +20,7 @@ from PIL import ImageTk
 from . import text
 from .client import AgentError, AgentUnavailable, LocalClient
 from .icon import render_icon
-from .ui import BaseWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
+from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
 
 log = logging.getLogger("ogk_agent")
 
@@ -50,6 +50,8 @@ class TrayApp:
         self._ending = False
         self._request_status: dict[str, str] = {}
         self._last_decision: tuple | None = None
+        #: Số thứ tự lần chặn ứng dụng đã hiện cửa sổ. None: chưa nghe agent lần nào (lần đầu chỉ ghi nhớ, không hiện chuyện cũ).
+        self._blocked_seen: int | None = None
         self.icon = self._make_icon() if with_icon else None
 
     # ---- biểu tượng khay ----------------------------------------------------------------------
@@ -150,6 +152,7 @@ class TrayApp:
                 self._notify(decision["reason"])  # đổi sang nhắc hoặc chặn: báo cho trẻ biết ngay, không chờ trẻ mở cửa sổ
             self._last_decision = key
         self._refresh_windows()
+        self._show_blocked_app(status)
         if status is not None and status.get("state") != "active":
             self._stopped_managing()
 
@@ -161,6 +164,14 @@ class TrayApp:
         self._request_status = {r["id"]: r["status"] for r in requests}
         self.requests = requests
         self._refresh_windows()
+
+    def _show_blocked_app(self, status: dict | None) -> None:
+        """Mỗi lần agent chặn một ứng dụng mới, mở cửa sổ lý do đúng một lần (đề F2.2)."""
+        seq = ((status or {}).get("blockedApp") or {}).get("seq", 0)
+        if self._blocked_seen is not None and seq > self._blocked_seen:
+            self._open(BlockedAppWindow)
+        if status is not None:
+            self._blocked_seen = seq
 
     @staticmethod
     def _answer_text(request: dict) -> str:

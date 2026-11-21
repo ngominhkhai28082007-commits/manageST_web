@@ -33,6 +33,7 @@ uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" n�
 
 `--data-dir` đổi nơi lưu dữ liệu (mặc định `%LOCALAPPDATA%\OGK-Agent`), `--timezone` đổi múi giờ (mặc định `Asia/Ho_Chi_Minh`, phải khớp `OGK_TIMEZONE` của máy chủ).
 `run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 3 giây).
+`run --enforce` bật **chặn thật**: ứng dụng bị chặn được yêu cầu đóng êm (như bấm X, kịp lưu bài), quá 5 giây vẫn chạy thì bị đóng hẳn, và biểu tượng khay mở cửa sổ nói rõ lý do. Không có `--enforce` thì agent chỉ ghi nhật ký. Không bao giờ đóng Explorer, Task Manager, màn hình khóa, terminal hay chính Giờ Xanh (`enforce_windows.PROTECTED`).
 
 ## Biểu tượng khay hệ thống (Tray UI, lát 2)
 
@@ -137,7 +138,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 |---|---|---|
 | 1 | Lõi: ghép nối, heartbeat, chính sách, đếm giờ, sổ tay, chuông, lệnh, ngừng khi thu hồi | **Xong** (chưa chặn thật) |
 | 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`, chưa tự khởi động cùng Windows) |
-| 3 | Chặn thật: khóa máy, đóng ứng dụng | Chưa |
+| 3 | Chặn thật: khóa máy, đóng ứng dụng | Một phần: đóng ứng dụng bị chặn (`--enforce`); khóa máy chưa |
 | 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | Chưa |
 | 5 | DNS Proxy `127.0.0.1:53` | Chưa |
 

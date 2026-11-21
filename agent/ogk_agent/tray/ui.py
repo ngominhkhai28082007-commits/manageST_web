@@ -1,4 +1,4 @@
-"""Các cửa sổ cho trẻ (tkinter): Đồng hồ, Xin thêm giờ, Màn hình minh bạch, Cài đặt và đồng thuận.
+"""Các cửa sổ cho trẻ (tkinter): Đồng hồ, Xin thêm giờ, Màn hình minh bạch, Cài đặt và đồng thuận, Ứng dụng bị chặn.
 
 Mỗi cửa sổ chỉ vẽ và gửi lệnh; dữ liệu và việc gọi agent do `TrayApp` (app.py) lo. Cửa sổ nào cũng là cửa sổ bình thường, hiện rõ,
 có thể đóng bằng nút X: đóng cửa sổ không làm biểu tượng ở khay biến mất (Quy định 4)."""
@@ -450,3 +450,35 @@ class SettingsWindow(BaseWindow):
     def _uninstall_failed(self, error: Exception) -> None:
         self.uninstall_button.config(state="normal")
         self._say(explain(error), error=True)
+
+
+# ---- Ứng dụng bị chặn (đề F2.2: chặn thì nói rõ lý do, không đóng ứng dụng trong im lặng) --------------------------
+
+
+class BlockedAppWindow(BaseWindow):
+    title = "Ứng dụng bị chặn"
+    width = 380
+
+    def build(self) -> None:
+        f, b = self.fonts, self.body
+        self.heading = label(b, "", font=f.title, wrap=360)
+        label(b, "Bố mẹ đã đặt quy tắc cho ứng dụng này.", font=f.body, colour=MUTED, wrap=360, pady=(4, 8))
+        box = tk.Frame(b, bg=GRAY_SOFT, padx=12, pady=10)
+        box.pack(fill="x")
+        self.reason = label(box, "", font=f.body, wrap=330, bg=GRAY_SOFT)
+        self.what = label(b, "", font=f.small, colour=MUTED, wrap=360, pady=(8, 10))
+        row = tk.Frame(b, bg=WHITE)
+        row.pack(fill="x")
+        button(row, "Màn hình minh bạch", self.app.open_transparency, f).pack(side="left")
+        button(row, "Đã hiểu", self.close, f, primary=True).pack(side="right")
+
+    def refresh(self) -> None:
+        blocked = (self.app.status or {}).get("blockedApp") or {}
+        self.heading.config(text=f"{blocked.get('name') or blocked.get('app') or 'Ứng dụng'} đang bị chặn")
+        self.reason.config(text=blocked.get("reason", ""))
+        enforcing = (self.app.status or {}).get("enforcing")
+        self.what.config(
+            text="Giờ Xanh đã yêu cầu ứng dụng đóng lại. Nếu bạn đang làm dở, ứng dụng có thể hỏi bạn lưu bài trước."
+            if enforcing
+            else "Bản thử nghiệm: Giờ Xanh chưa đóng ứng dụng thật, chỉ ghi lại."
+        )
