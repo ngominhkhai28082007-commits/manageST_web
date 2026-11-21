@@ -15,6 +15,7 @@ from .actions import Actions, LogOnlyActions
 from .aio import sleep_unless, wait_any
 from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
+from . import integrity
 from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
@@ -29,8 +30,8 @@ log = logging.getLogger("ogk_agent")
 MAX_GAP_TICKS = 3
 UPLOAD_BATCH = 500
 MAX_BATCHES_PER_SYNC = 20
-#: Các khóa máy chủ thêm vào bản chính sách để xem; không phải chính sách.
-SERVER_VIEW_KEYS = {"version", "bonusToday", "quotaToday"}
+#: Lý do hiện cho trẻ khi bản chính sách trong sổ tay không khớp chữ ký (có người sửa tay tệp agent.db).
+TAMPERED_REASON = "Chính sách trên máy đã bị sửa nên không dùng được. Giờ Xanh đang tải lại bản đúng từ máy chủ."
 #: Giữa hai lần lấy mẫu, giờ máy đi khác đồng hồ đơn điệu quá ngần này giây nghĩa là giờ máy vừa bị đổi.
 #: Nhiễu đo được trên máy thử chỉ 1,32 ms (p95), nên 5 giây không bắt nhầm. (Trên Windows đồng hồ đơn điệu
 #: là GetTickCount64, vẫn chạy khi máy ngủ, nên ngủ dậy không bị tưởng là đổi giờ.)
@@ -73,8 +74,23 @@ class Agent:
         self.actions.apply(decision, sample.app)
         return decision
 
-    def decide(self, app: str | None) -> Decision:
+    def _policy(self) -> tuple[dict | None, bool]:
+        """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).
+        Chưa có khóa (máy cũ, chưa tải khóa lần nào) thì chưa kiểm được: tin tạm, và lần đồng bộ sau sẽ tải khóa."""
         policy = self.store.policy()
+        key = self.store.policy_key()
+        if policy is None or key is None or integrity.verify(key, policy, self.store.policy_signature()):
+            return policy, True
+        if self.store.policy_version() != 0:
+            log.warning("Chính sách trong sổ tay không khớp chữ ký: không dùng, sẽ tải lại bản đúng từ máy chủ.")
+            self.store.forget_policy_version()
+        return policy, False
+
+    def decide(self, app: str | None) -> Decision:
+        policy, intact = self._policy()
+        if not intact:
+            # Không lùi về "chưa có chính sách" (sẽ là cho dùng thoải mái): sửa tay sổ tay không được là cách mở máy.
+            return Decision("block", "device", TAMPERED_REASON, 0)
         if policy is None:  # chưa tải được chính sách thì chưa chặn gì, trừ khi phụ huynh đã bấm "Khóa ngay"
             return evaluate(EMPTY_POLICY, now=self.clock.local(), used_minutes=0, used_by_app={}, bonus_minutes=0, app=None,
                             parent_locked=self.store.parent_locked())
@@ -138,7 +154,8 @@ class Agent:
         Tính bằng đúng `decide()` và `quota_for()` mà agent dùng để quyết định, nên màn hình của trẻ không bao giờ nói khác agent."""
         state = self.store.state
         view: dict = {"state": state, "version": __version__}
-        policy = self.store.policy()
+        policy, intact = self._policy()
+        policy = policy if intact else None  # bản bị sửa thì không đem số trong đó ra hiện
         if state != "active":
             return view
         now = self.clock.now()
@@ -219,7 +236,7 @@ class Agent:
             reply = await self.client.heartbeat(self.store.policy_version(), __version__, [change for _, change in pending])
             self.store.delete_clock_changes([seq for seq, _ in pending])
             self.align_with_server(reply.get("serverTime", ""), sent_steady)
-            refresh = reply["policyStale"] or self.store.policy() is None
+            refresh = reply["policyStale"] or self.store.policy() is None or self.store.policy_key() is None
             for command in reply["commands"]:
                 refresh |= await self._run_command(command)
             if refresh:
@@ -274,10 +291,20 @@ class Agent:
         return refresh
 
     async def _refresh_policy(self) -> None:
+        if self.store.policy_key() is None:
+            self.store.save_policy_key(await self.client.fetch_policy_key())
+            self.store.forget_policy_version()  # tải lại cả bản đang giữ, để có bản kèm chữ ký mà kiểm
         data = await self.client.fetch_policy(self.store.policy_version())
         if data is None:
             return  # 304: chưa đổi
-        self.store.save_policy(data["version"], {k: v for k, v in data.items() if k not in SERVER_VIEW_KEYS})
+        signature = data.pop("signature", None)
+        if not integrity.verify(self.store.policy_key(), data, signature):
+            # Có thể máy chủ vừa đổi khóa bí mật: lấy lại khóa một lần rồi kiểm lại. Vẫn sai thì từ chối, giữ bản cũ.
+            self.store.save_policy_key(await self.client.fetch_policy_key())
+            if not integrity.verify(self.store.policy_key(), data, signature):
+                log.warning("Bản chính sách %s tải về không khớp chữ ký: từ chối, giữ bản đang có.", data.get("version"))
+                return
+        self.store.save_policy(data["version"], data, signature)
         self.store.raise_bonus(self.clock.today().isoformat(), int(data.get("bonusToday", 0)))
         log.info("Đã tải chính sách bản %s.", data["version"])
 

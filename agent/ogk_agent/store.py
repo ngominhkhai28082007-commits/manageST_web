@@ -5,6 +5,7 @@ và hàng đợi sự kiện chờ gửi. Chỉ có tên ứng dụng và số g
 
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 from dataclasses import dataclass
@@ -79,10 +80,25 @@ class LocalStore:
 
     # ---- chính sách ----------------------------------------------------------------------
 
-    def save_policy(self, version: int, data: dict) -> None:
+    def save_policy(self, version: int, data: dict, signature: str | None = None) -> None:
+        """Lưu đúng bản máy chủ đã ký (cả chữ ký), để mỗi lần đọc lại còn kiểm được là chưa ai sửa (đề F4.3)."""
         with self._db:
-            for key, value in (("policy", json.dumps(data)), ("policy_version", str(version))):
+            for key, value in (("policy", json.dumps(data)), ("policy_version", str(version)), ("policy_sig", signature or "")):
                 self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    def policy_signature(self) -> str | None:
+        return self._get("policy_sig") or None
+
+    def forget_policy_version(self) -> None:
+        """Bản đang giữ không đáng tin: coi như chưa có bản nào, để lần đồng bộ sau tải lại bản đúng từ máy chủ."""
+        self._set("policy_version", "0")
+
+    def policy_key(self) -> bytes | None:
+        raw = self._get("policy_key")
+        return base64.b64decode(raw) if raw else None
+
+    def save_policy_key(self, key: bytes) -> None:
+        self._set("policy_key", base64.b64encode(key).decode("ascii"))
 
     def policy(self) -> dict | None:
         raw = self._get("policy")

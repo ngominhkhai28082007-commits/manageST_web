@@ -32,7 +32,7 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 | Nhóm | Số mục | Đạt | Một phần | Chưa |
 |---|---|---|---|---|
 | Mục 4.3 giao thức (bắt buộc đặc tả) | 5 | 3 | 1 | 1 |
-| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 8 | 15 | 5 |
+| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 9 | 14 | 5 |
 | Mục 6, báo cáo kỹ thuật mạng M1 đến M6 | 6 | 2 (M2, M5) | 4 | 0 |
 | NÊN CÓ | 5 | 0 | 2 | 3 |
 | CÓ THÌ TỐT (cộng cả TOTP của F5) | 5 | 0 | 0 | 5 |
@@ -118,7 +118,7 @@ Quy định về dữ liệu kiểm thử: **đã tuân thủ**. Dữ liệu m�
 |---|---|---|---|---|---|
 | F4.1 | BẮT BUỘC | Mô hình dữ liệu 1 phụ huynh : n trẻ : m thiết bị | Đạt | `models.py` (`Account` có nhiều `Child` có nhiều `Device`, xóa theo tầng); test `test_pairing_for_an_existing_child_adds_a_second_device`, `test_another_account_cannot_see_or_touch_my_children_and_devices` | Lưu ý: lệnh và "cộng giờ" chỉ gửi tới **máy đầu tiên** của trẻ (`services/devices.primary_device`); máy thứ hai vẫn nhận chính sách qua heartbeat |
 | F4.2 | BẮT BUỘC | Thay đổi chính sách có hiệu lực trong 60 giây; lệnh khẩn (khóa ngay, cộng giờ) trong 5 giây | Đạt | Heartbeat 60 giây cộng chuông WebSocket (chính sách và cộng giờ tới máy trong khoảng 1 giây); e2e `test_parent_edits_reach_the_agent_through_the_bell`. **Khóa ngay và mở khóa đã có từ 21/11/2026** (xem P3): e2e `test_lock_now_from_the_parent_locks_the_running_agent_within_5_seconds` đo 0,375 đến 0,422 giây | Đo trên loopback (báo cáo mạng, M4.3: có chuông p50 0,375 s, p95 0,392 s). Agent mới **quyết định** khóa, khóa màn hình thật chờ lát 3 (B2) |
-| F4.3 | BẮT BUỘC | Chính sách đánh số phiên bản và có ký hiệu toàn vẹn (HMAC hoặc chữ ký) để agent từ chối chính sách bị sửa | Một phần | Có số phiên bản (`Policy.version`, ETag, `policy_stale`); test `test_agent_policy_supports_etag_so_unchanged_policy_is_not_downloaded_again` | **Không có HMAC hay chữ ký.** Bản chính sách trong `agent.db` sửa tay được |
+| F4.3 | BẮT BUỘC | Chính sách đánh số phiên bản và có ký hiệu toàn vẹn (HMAC hoặc chữ ký) để agent từ chối chính sách bị sửa | Đạt | Có số phiên bản (`Policy.version`, ETag, `policy_stale`). **Ký HMAC-SHA256 từ 21/11/2026:** khóa riêng từng máy = HMAC(`OGK_SECRET_KEY`, mã máy) (`integrity.device_key`), `GET /policy/agent` kèm `signature` trên JSON chuẩn hóa, agent lấy khóa qua `GET /policy/agent/key`. Agent kiểm hai lần: lúc tải về (sai thì từ chối, giữ bản cũ) và mỗi lần ra quyết định (bản trong sổ tay bị sửa thì khóa máy, báo lý do, tải lại bản đúng). Test `test_the_shared_sample_vector` (cùng vectơ mẫu ở hai bên), `test_a_policy_with_a_bad_signature_is_refused_and_the_old_one_kept`, `test_editing_the_policy_in_the_local_notebook_locks_until_the_real_one_is_back`, e2e `test_a_hand_edited_policy_in_the_notebook_is_caught_and_replaced_by_the_signed_one` | Khóa nằm cùng tệp `agent.db` mà trẻ còn ghi được: trẻ thay được cả khóa lẫn chữ ký thì vẫn qua mặt được, cho tới khi có ACL (C2) và DPAPI (C6). Máy chưa có khóa (ghép nối trước 21/11) tin tạm bản đang giữ cho tới lần đồng bộ đầu |
 | F4.4 | BẮT BUỘC | Nhật ký kiểm toán mọi thay đổi: ai, lúc nào, **từ IP nào**, giá trị cũ và mới. Trẻ xem được (NT5) | Đạt | `audit.py` (`record`), `services/policy.audit_changes`, `routers/audit_log.py`, web `AuditLog.tsx`; **ghi cả việc phụ huynh xem báo cáo trước khi trả dữ liệu**; trẻ xem ở Màn hình minh bạch; test `test_parent_viewing_the_report_is_logged_and_the_child_can_see_it`, `test_saving_policy_bumps_version_writes_audit_and_queues_a_command` | IP của phụ huynh đã lưu từ 17/11/2026 (`audit.current_ip`, cột `audit.ip`; chỉ phụ huynh thấy, không lưu IP máy trẻ; hiện ở cột IP của màn Nhật ký truy cập trên web qua `/sync/parent`, gói `/sync/device` của máy trẻ không có; test `test_audit_ip.py`). **Giá trị cũ → mới** có cho mọi thay đổi chính sách từ 17/11/2026 (`policy.audit_changes`): chế độ và từng ngày quota, lịch và nhắc trước, quy tắc/nhóm/khung giờ của từng ứng dụng, chế độ và từng tên miền thêm/bỏ, báo ứng dụng mới; trẻ thấy cùng chi tiết trong Màn hình minh bạch; test `test_policy_audit.py`; **chú thích:** khi sửa thông tin trẻ, năm sinh chỉ ghi giá trị mới (tên ghi cũ → mới) |
 | F4.5 | NÊN CÓ | Gỡ cài đặt hợp pháp: nhập mật khẩu phụ huynh trên máy trẻ, có ghi sự kiện gỡ | Một phần (lệch có chủ ý) | Trẻ **tự gỡ** (`POST /devices/self/uninstall`, `agent.uninstall`, nút "Gỡ Giờ Xanh" ở Tray) hoặc gửi yêu cầu thu hồi; việc gỡ được ghi nhật ký ("Gỡ app") | Không đòi mật khẩu phụ huynh, vì theo Quy định 4 trẻ phải tự rút được. Cần bảo vệ lựa chọn này (mục 7) |
 | F4.6 | CÓ THÌ TỐT | Tạm nghỉ của phụ huynh 2 giờ, có ghi log | Chưa | Không | Xem mục 2 |
@@ -194,7 +194,7 @@ Ký hiệu công sức: **S** dưới nửa ngày, **M** từ một đến ba ng
 |---|---|---|
 | 9 | **Đã làm 21/11:** chu kỳ lấy mẫu 3 giây; chuỗi cảnh báo 10/5/1 phút; ân hạn 60 giây | F1.2, F1.4 |
 | 10 | **Lát 3, chặn thật:** khóa máy, kết thúc tiến trình, SHA-256 tệp thực thi | F1.1, F2.1, F2.2 |
-| 11 | Ký HMAC cho chính sách; agent từ chối chính sách không khớp | F4.3 |
+| 11 | **Đã làm 21/11:** ký HMAC cho chính sách; agent từ chối chính sách không khớp | F4.3 |
 | 12 | **Đã làm 21/11:** phát hiện nhảy giờ, đối chiếu `serverTime`, ghi sự kiện | F1.5, M6 |
 | 13 | **Đã làm 21/11:** lệnh "khóa ngay" và "mở khóa" | P3, F4.2 |
 | 14 | Agent tự dừng khi Tray không chạy | F5.9 |

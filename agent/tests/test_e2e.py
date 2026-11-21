@@ -119,6 +119,16 @@ async def test_pairing_then_first_sync_downloads_the_parents_policy(world: World
     assert devices[0]["status"] == "online"
 
 
+async def test_a_hand_edited_policy_in_the_notebook_is_caught_and_replaced_by_the_signed_one(world: World) -> None:
+    """Đề F4.3 với máy chủ thật: chính sách tới máy kèm chữ ký; sửa tay sổ tay thì agent không dùng, đồng bộ là có lại bản đúng."""
+    await world.agent.sync_once()
+    signed = world.store.policy()
+    world.store.save_policy(world.store.policy_version(), signed | {"dailyQuota": dict.fromkeys(signed["dailyQuota"], 1440)}, world.store.policy_signature())
+    assert world.agent.decide("chrome").state == "block"
+    assert await world.agent.sync_once() is True
+    assert world.store.policy() == signed and world.agent.decide("chrome").state != "block"
+
+
 async def test_minutes_reach_the_parents_dashboard_and_are_never_counted_twice(world: World) -> None:
     world.agent.meter.record("chrome", 190)  # 3 phút 10 giây
     await world.agent.sync_once()

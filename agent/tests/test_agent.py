@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from ogk_agent.agent import Agent
+from ogk_agent import integrity
+from ogk_agent.agent import TAMPERED_REASON, Agent
 from ogk_agent.api import Revoked, Unauthorized, Unreachable
 from ogk_agent.clock import Clock, iso
 from ogk_agent.config import AgentConfig
@@ -52,6 +53,9 @@ class FakeClient:
         self.clock_changes: list[dict] = []
         #: Giờ máy chủ trả ở heartbeat. Rỗng: agent không đối chiếu.
         self.server_time = ""
+        #: Khóa ký chính sách của máy này (đề F4.3); `signs = False` giả một bản chính sách bị sửa trên đường truyền.
+        self.key = b"khoa-thu-32-byte-khoa-thu-32-byt"
+        self.signs = True
 
     async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None) -> dict:
         self.calls.append(("heartbeat", policy_version))
@@ -62,9 +66,16 @@ class FakeClient:
         latest = self.policy["version"]
         return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
 
+    async def fetch_policy_key(self) -> bytes:
+        self.calls.append(("key",))
+        return self.key
+
     async def fetch_policy(self, have_version: int) -> dict | None:
         self.calls.append(("policy", have_version))
-        return None if have_version == self.policy["version"] else dict(self.policy)
+        if have_version == self.policy["version"]:
+            return None
+        signature = integrity.sign(self.key, self.policy) if self.signs else "chu-ky-sai"
+        return dict(self.policy) | {"signature": signature}
 
     async def send_events(self, events: list[dict]) -> dict:
         self.calls.append(("events", [e["name"] + ":" + str(e["minutes"]) for e in events]))
@@ -173,10 +184,10 @@ def test_without_a_policy_everything_is_allowed(agent: Agent, actions: Recording
 
 async def test_first_sync_downloads_the_policy(agent: Agent, client: FakeClient, store: LocalStore) -> None:
     assert await agent.sync_once() is True
-    assert client.kinds() == ["heartbeat", "policy"]
+    assert client.kinds() == ["heartbeat", "key", "policy"]  # lần đầu: lấy khóa kiểm chữ ký rồi mới tải chính sách
     assert store.policy_version() == 1
     assert store.policy()["dailyQuota"]["T5"] == 120
-    assert "version" not in store.policy() and "bonusToday" not in store.policy()
+    assert "signature" not in store.policy() and store.policy_signature()  # giữ đúng bản đã ký, chữ ký để riêng
 
 
 async def test_unchanged_policy_is_not_downloaded_again(agent: Agent, client: FakeClient) -> None:
@@ -198,6 +209,45 @@ async def test_bonus_reported_by_the_server_is_adopted(agent: Agent, client: Fak
     client.policy = server_policy(bonusToday=25)
     await agent.sync_once()
     assert store.bonus_for(TODAY) == 25
+
+
+# ---- chữ ký chính sách (F4.3) ------------------------------------------------------------------------
+
+
+async def test_a_policy_with_a_bad_signature_is_refused_and_the_old_one_kept(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    await agent.sync_once()
+    client.policy = server_policy(2, dailyQuota={d: 600 for d in DAYS})
+    client.signs = False  # bị sửa trên đường truyền
+    await agent.sync_once()
+    assert store.policy_version() == 1 and store.policy()["dailyQuota"]["T5"] == 120
+
+
+async def test_editing_the_policy_in_the_local_notebook_locks_until_the_real_one_is_back(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    """Trẻ sửa tay agent.db để tăng quota: agent không dùng bản đó, cũng không coi như "chưa có chính sách" (cho dùng thoải mái)."""
+    await agent.sync_once()
+    forged = store.policy() | {"dailyQuota": {d: 1440 for d in DAYS}}
+    store.save_policy(1, forged, store.policy_signature())  # giữ nguyên chữ ký cũ
+    decision = agent.record_sample(Sample("chrome", 0), 3)
+    assert (decision.state, decision.reason) == ("block", TAMPERED_REASON)
+    assert agent.view()["today"]["quotaMinutes"] is None  # không đem số đã bị sửa ra hiện cho trẻ
+
+    await agent.sync_once()  # tải lại bản đúng từ máy chủ
+    assert store.policy()["dailyQuota"]["T5"] == 120
+    assert agent.record_sample(Sample("chrome", 0), 3).state == "allow"
+
+
+async def test_a_device_paired_before_signing_existed_gets_its_key_and_a_signed_copy(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    store.save_policy(1, {k: v for k, v in server_policy().items() if k not in {"version", "bonusToday", "quotaToday"}})  # bản cũ, không chữ ký
+    await agent.sync_once()
+    assert store.policy_key() == client.key and integrity.verify(client.key, store.policy(), store.policy_signature())
+
+
+async def test_a_new_server_secret_is_picked_up_instead_of_refusing_every_policy(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    await agent.sync_once()
+    client.key = b"khoa-moi-sau-khi-doi-bi-mat-0000"
+    client.policy = server_policy(2, dailyQuota={d: 90 for d in DAYS})
+    await agent.sync_once()
+    assert store.policy_version() == 2 and store.policy_key() == client.key
 
 
 # ---- đồng bộ: lệnh ---------------------------------------------------------------------------------

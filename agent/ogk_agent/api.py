@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import httpx
 
 
@@ -96,6 +98,10 @@ class ServerClient:
         headers = {"If-None-Match": f'"{have_version}"'} if have_version else {}
         response = await self._request("GET", "/policy/agent", headers=headers)
         return None if response.status_code == 304 else response.json()
+
+    async def fetch_policy_key(self) -> bytes:
+        """Khóa riêng của máy này để kiểm chữ ký chính sách (đề F4.3)."""
+        return base64.b64decode((await self._request("GET", "/policy/agent/key")).json()["policyKey"])
 
     async def send_events(self, events: list[dict]) -> dict:
         return (await self._request("POST", "/events", json={"events": events})).json()
