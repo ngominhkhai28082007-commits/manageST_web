@@ -13,7 +13,9 @@ log = logging.getLogger("ogk_agent")
 
 
 class Actions(Protocol):
-    def apply(self, decision: Decision, app: str | None) -> None: ...
+    def apply(self, decision: Decision, app: str | None, *, disguised: bool = False) -> None:
+        """`app`: tên tệp chương trình đang mở. `disguised`: mã băm cho thấy đó là một ứng dụng khác đã đổi tên (F2.1)."""
+        ...
 
     def release(self) -> None:
         """Gỡ mọi chặn đang có. Gọi khi máy ngừng được quản lý (thu hồi, gỡ): chặn nhầm một máy đã thu hồi là sai nặng."""
@@ -24,7 +26,7 @@ class LogOnlyActions:
     def __init__(self) -> None:
         self._last: tuple | None = None
 
-    def apply(self, decision: Decision, app: str | None) -> None:
+    def apply(self, decision: Decision, app: str | None, *, disguised: bool = False) -> None:
         key = (decision.state, decision.scope, decision.reason)
         if key == self._last:
             return  # chỉ ghi khi quyết định đổi, không ghi lại ở mỗi lần lấy mẫu

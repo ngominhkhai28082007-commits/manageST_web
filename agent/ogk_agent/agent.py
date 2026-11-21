@@ -16,6 +16,7 @@ from .aio import sleep_unless, wait_any
 from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
 from . import integrity
+from .apphash import FileHasher
 from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
@@ -42,6 +43,8 @@ CLOCK_JUMP_SECONDS = 5.0
 #: Dưới ngưỡng là đồng hồ trôi bình thường (máy thử chậm hơn NTP khoảng 1 giây): chỉnh lặng lẽ.
 CLOCK_SKEW_SECONDS = 60.0
 MAX_CLOCK_CHANGES = 20
+#: Số mã băm tệp chương trình mới gửi kèm mỗi heartbeat (máy chủ nhận tối đa 20).
+MAX_APP_HASHES_PER_SYNC = 20
 #: Tray hỏi agent 5 giây một lần. Quá ngần này giây không nghe thấy Tray thì coi như biểu tượng không hiện: agent tự dừng (F5.9).
 TRAY_GRACE_SECONDS = 60.0
 
@@ -55,6 +58,7 @@ class Agent:
         self.actions = actions
         self.clock = clock
         self.meter = UsageMeter(store, clock)
+        self.hasher = FileHasher()
         self.clock.offset = timedelta(seconds=store.clock_offset())
         #: Đồng hồ đơn điệu (chỉ đi tới, đổi giờ máy không ảnh hưởng). Test thay bằng đồng hồ giả.
         self.steady = time.monotonic
@@ -79,13 +83,29 @@ class Agent:
         rồi đối chiếu chính sách."""
         if self.store.state != "active":
             return None
-        self.last_app = None if sample.locked else sample.app
+        app = self.identify(sample)
+        self.last_app = None if sample.locked else app
         if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
-            self.meter.record(sample.app or UNKNOWN_APP, min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS))
-        decision = self.decide(sample.app)
-        self._note_blocked_app(decision, None if sample.locked else sample.app)
-        self.actions.apply(decision, sample.app)
+            self.meter.record(app or UNKNOWN_APP, min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS))
+        decision = self.decide(app)
+        self._note_blocked_app(decision, None if sample.locked else app)
+        # Việc đóng ứng dụng tìm tiến trình theo tên tệp thật, nên truyền tên tệp, kèm cờ "ngụy trang" nếu mã băm nói khác.
+        self.actions.apply(decision, sample.app, disguised=app != sample.app)
         return decision
+
+    def identify(self, sample: Sample) -> str | None:
+        """Ứng dụng này thật ra là ứng dụng nào (đề F2.1): trùng mã băm của một ứng dụng trong chính sách thì là ứng dụng đó, dù tệp tên gì.
+        Mã băm chưa ai biết thì ghi lại để máy chủ học, và tạm nhận theo tên tệp."""
+        if sample.locked or not sample.app or not sample.path:
+            return sample.app
+        digest = self.hasher.digest(sample.path)
+        if digest is None:
+            return sample.app
+        policy, intact = self._policy()
+        owner = next((a["id"] for a in (policy or {}).get("apps", []) if digest in a.get("sha256", ())), None) if intact else None
+        if owner is None:
+            self.store.add_app_hash(sample.app, digest)
+        return owner or sample.app
 
     def _note_blocked_app(self, decision: Decision, app: str | None) -> None:
         blocking = app if decision.state == "block" and decision.scope == "app" else None
@@ -294,9 +314,11 @@ class Agent:
             return False
         try:
             pending = self.store.clock_changes(MAX_CLOCK_CHANGES)
+            hashes = self.store.unreported_app_hashes(MAX_APP_HASHES_PER_SYNC)
             sent_steady = self.steady()
-            reply = await self.client.heartbeat(self.store.policy_version(), __version__, [change for _, change in pending])
+            reply = await self.client.heartbeat(self.store.policy_version(), __version__, [change for _, change in pending], hashes)
             self.store.delete_clock_changes([seq for seq, _ in pending])
+            self.store.mark_app_hashes_reported([h["sha256"] for h in hashes])
             self.align_with_server(reply.get("serverTime", ""), sent_steady)
             refresh = reply["policyStale"] or self.store.policy() is None or self.store.policy_key() is None
             for command in reply["commands"]:

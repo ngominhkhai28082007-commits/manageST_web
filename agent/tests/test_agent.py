@@ -52,17 +52,19 @@ class FakeClient:
         self.ack_errors: dict[tuple[str, str], Exception] = {}
         self.received: list[dict] = []
         self.clock_changes: list[dict] = []
+        self.app_hashes: list[dict] = []
         #: Giờ máy chủ trả ở heartbeat. Rỗng: agent không đối chiếu.
         self.server_time = ""
         #: Khóa ký chính sách của máy này (đề F4.3); `signs = False` giả một bản chính sách bị sửa trên đường truyền.
         self.key = b"khoa-thu-32-byte-khoa-thu-32-byt"
         self.signs = True
 
-    async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None) -> dict:
+    async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None, app_hashes: list[dict] | None = None) -> dict:
         self.calls.append(("heartbeat", policy_version))
         if self.heartbeat_error:
             raise self.heartbeat_error
         self.clock_changes.extend(clock_changes or [])
+        self.app_hashes.extend(app_hashes or [])
         commands, self.commands = self.commands, []
         latest = self.policy["version"]
         return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
@@ -103,10 +105,12 @@ class FakeSensor:
 class RecordingActions:
     def __init__(self) -> None:
         self.decisions: list[tuple[Decision, str | None]] = []
+        self.disguised: list[bool] = []
         self.released = False
 
-    def apply(self, decision: Decision, app: str | None) -> None:
+    def apply(self, decision: Decision, app: str | None, *, disguised: bool = False) -> None:
         self.decisions.append((decision, app))
+        self.disguised.append(disguised)
 
     def release(self) -> None:
         self.released = True
@@ -675,3 +679,47 @@ async def test_while_paused_the_run_loop_neither_samples_nor_talks_to_the_server
     finally:
         stop.set()
         await asyncio.wait_for(runner, timeout=5)
+
+
+# ---- nhận ứng dụng bằng SHA-256 của tệp chương trình (F2.1) -------------------------------------------------
+
+
+def _exe(tmp_path: Path, name: str, content: bytes) -> str:
+    path = tmp_path / name
+    path.write_bytes(content)
+    return str(path)
+
+
+async def test_renaming_a_blocked_game_to_notepad_does_not_get_past_the_block(agent: Agent, client: FakeClient, store: LocalStore, actions: RecordingActions, tmp_path: Path) -> None:
+    """Tiêu chí F2.1: đổi tên tệp vẫn nhận đúng ứng dụng."""
+    game = _exe(tmp_path, "game.exe", b"MZ tro choi A")
+    game_hash = agent.hasher.digest(game)
+    client.policy = server_policy(apps=[
+        {"id": "game", "name": "Trò chơi A", "group": "Trò chơi", "rule": "block", "sha256": [game_hash]},
+        {"id": "notepad", "name": "Notepad", "group": "Công cụ", "rule": "allow"},
+    ])
+    await agent.sync_once()
+    disguised = _exe(tmp_path, "notepad.exe", b"MZ tro choi A")  # chép trò chơi, đổi tên thành notepad.exe
+    decision = agent.record_sample(Sample("notepad", 0, path=disguised), 3)
+    assert (decision.state, decision.scope) == ("block", "app")
+    assert agent.meter.used_by_app_minutes() == {"game": 3 / 60}  # giờ dùng tính cho trò chơi, không phải notepad
+    assert actions.decisions[-1][1] == "notepad" and actions.disguised[-1] is True  # đóng tiến trình theo tên tệp thật
+    assert agent.view()["blockedApp"]["name"] == "Trò chơi A"
+
+
+async def test_the_real_notepad_stays_allowed(agent: Agent, client: FakeClient, store: LocalStore, tmp_path: Path) -> None:
+    client.policy = server_policy(apps=[{"id": "game", "name": "Trò chơi A", "group": "Trò chơi", "rule": "block", "sha256": ["0" * 64]}])
+    await agent.sync_once()
+    notepad = _exe(tmp_path, "notepad.exe", b"MZ notepad that")
+    assert agent.record_sample(Sample("notepad", 0, path=notepad), 3).state == "allow"
+
+
+async def test_a_new_fingerprint_is_sent_once_with_the_heartbeat(agent: Agent, client: FakeClient, store: LocalStore, tmp_path: Path) -> None:
+    await agent.sync_once()
+    exe = _exe(tmp_path, "minecraft.exe", b"MZ minecraft")
+    agent.record_sample(Sample("minecraft", 0, path=exe), 3)
+    agent.record_sample(Sample("minecraft", 0, path=exe), 3)
+    await agent.sync_once()
+    assert client.app_hashes == [{"app": "minecraft", "sha256": agent.hasher.digest(exe)}]
+    await agent.sync_once()
+    assert len(client.app_hashes) == 1  # đã gửi thì không gửi lại

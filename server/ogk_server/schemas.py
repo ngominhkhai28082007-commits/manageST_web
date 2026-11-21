@@ -216,6 +216,12 @@ class ScheduleIn(ApiModel):
         return self
 
 
+#: SHA-256 của tệp chương trình, viết thường (đề F2.1).
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+#: Ứng dụng tự cập nhật thì mã băm đổi: giữ chừng này mã gần nhất cho mỗi ứng dụng.
+MAX_APP_HASHES = 10
+
+
 class AppEntryIn(ApiModel):
     id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     name: Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -224,6 +230,8 @@ class AppEntryIn(ApiModel):
     limit_minutes: Annotated[int, Field(ge=1, le=1440)] | None = None
     blocked_by: str | None = None
     is_new: bool | None = None
+    #: Dấu vân tay các bản tệp chương trình đã gặp. Máy chủ tự học từ agent; phụ huynh gửi gì lên cũng bị bỏ qua (xem put_policy).
+    sha256: Annotated[list[Sha256], Field(max_length=MAX_APP_HASHES)] | None = None
 
     @model_validator(mode="after")
     def _limit(self) -> AppEntryIn:
@@ -313,11 +321,19 @@ class ClockChangeIn(ApiModel):
     source: Literal["jump", "server"]
 
 
+class AppHashIn(ApiModel):
+    """Agent gặp một tệp chương trình có mã băm chưa có trong chính sách (đề F2.1)."""
+
+    app: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    sha256: Sha256
+
+
 class HeartbeatIn(ApiModel):
     #: Bản chính sách agent đang giữ. Khác bản mới nhất thì phản hồi nhắc agent tải lại.
     policy_version: int = 0
     app_version: str | None = Field(default=None, max_length=32)
     clock_changes: Annotated[list[ClockChangeIn], Field(max_length=20)] = []
+    app_hashes: Annotated[list[AppHashIn], Field(max_length=20)] = []
 
 
 class CommandOut(ApiModel):

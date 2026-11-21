@@ -70,6 +70,8 @@ export type AppEntry = {
   blockedBy?: string
   /** Ứng dụng vừa được phát hiện, chưa phân loại. */
   isNew?: boolean
+  /** SHA-256 các bản tệp chương trình đã gặp (đề F2.1). Máy chủ tự học từ máy trẻ; phụ huynh không sửa. */
+  sha256?: string[]
 }
 
 export type Policy = {

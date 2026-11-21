@@ -24,6 +24,8 @@ class Sample:
     idle_seconds: float
     #: Máy đang khóa (Win+L, màn hình đăng nhập): đề F1.3 bắt không tính giờ lúc này.
     locked: bool = False
+    #: Đường dẫn tệp chương trình, chỉ để băm SHA-256 (đề F2.1). Ở lại trong bộ nhớ, không lưu và không gửi đi.
+    path: str | None = None
 
 
 class Sensor(Protocol):

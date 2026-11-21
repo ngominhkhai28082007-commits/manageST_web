@@ -177,3 +177,13 @@ def test_release_stops_relocking() -> None:
     steady.now = 500
     actions.apply(ALLOW, "chrome")
     assert session.locks == 1
+
+
+def test_a_disguised_game_cannot_hide_behind_the_protected_list() -> None:
+    """Trò chơi đổi tên thành explorer.exe: mã băm cho biết đó là trò chơi, nên danh sách bảo vệ (so theo tên) không che được."""
+    processes, steady = FakeProcesses({"explorer": [7]}), Steady()
+    actions = WindowsActions(processes, steady, FakeSession())
+    actions.apply(BLOCK_APP, "explorer")
+    assert processes.closed == []  # Explorer thật: không bao giờ đóng
+    actions.apply(BLOCK_APP, "explorer", disguised=True)
+    assert processes.closed == [[7]]

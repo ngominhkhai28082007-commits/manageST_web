@@ -152,6 +152,28 @@ async def test_a_new_app_shows_up_for_the_parent_to_sort_out(world: World) -> No
     assert any(a["id"] == "minecraft" and a.get("isNew") for a in apps)
 
 
+async def test_the_server_learns_a_games_fingerprint_and_a_renamed_copy_is_still_blocked(world: World, tmp_path: Path) -> None:
+    """Đề F2.1 từ đầu đến cuối: agent gửi mã băm, máy chủ học; phụ huynh chặn trò chơi; trẻ đổi tên thành notepad.exe vẫn bị chặn."""
+    game = tmp_path / "game.exe"
+    game.write_bytes(b"MZ tro choi that" * 500)
+    await world.agent.sync_once()
+    world.agent.record_sample(Sample("game", 0, path=str(game)), 3)
+    await world.agent.sync_once()
+    policy = world.parent.get(f"/policy/{world.child_id}").json()
+    entry = next(a for a in policy["apps"] if a["id"] == "game")
+    assert entry["sha256"] == [world.agent.hasher.digest(str(game))]
+
+    body = {k: v for k, v in policy.items() if k not in ("version", "bonusToday", "quotaToday")}
+    body["apps"] = [a | {"rule": "block", "isNew": False} if a["id"] == "game" else a for a in body["apps"]]
+    assert world.parent.put(f"/policy/{world.child_id}", json=body).status_code == 200
+    await world.agent.sync_once()
+
+    disguised = tmp_path / "notepad.exe"
+    disguised.write_bytes(game.read_bytes())
+    decision = world.agent.record_sample(Sample("notepad", 0, path=str(disguised)), 3)
+    assert (decision.state, decision.scope) == ("block", "app")
+
+
 async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> None:
     await world.agent.sync_once()
     wake, stop = asyncio.Event(), asyncio.Event()

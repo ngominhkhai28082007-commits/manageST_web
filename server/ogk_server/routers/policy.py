@@ -74,7 +74,7 @@ def put_policy(
     """Lưu chính sách. Có thay đổi thì: tăng số bản, ghi nhật ký từng thay đổi, và gửi lệnh "policy" xuống máy trẻ."""
     child = owned_child(db, account, child_id)
     policy = policy_service.ensure(db, child)
-    new = body.model_dump(by_alias=True, exclude_none=True)
+    new = policy_service.keep_learned_hashes(policy.data, body.model_dump(by_alias=True, exclude_none=True))
     if new == policy.data:
         return _view(ctx, policy)
     old = policy.data

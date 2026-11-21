@@ -16,7 +16,7 @@ from ..clock import Clock, to_iso
 from ..context import AppContext
 from ..deps import active_device, get_ctx, get_db
 from ..models import Device, UsageEvent
-from ..schemas import ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
+from ..schemas import MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
 from ..services import commands as command_service
 from ..services import policy as policy_service
 
@@ -86,7 +86,7 @@ def ingest(
                 rejected += 1
                 continue
         elif name not in known_apps and name not in {a["id"] for a in new_apps}:
-            new_apps.append({"id": name, "name": name, "group": "Chưa phân loại", "rule": "allow", "isNew": True})
+            new_apps.append(policy_service.new_app(name))
         seen.add(event.client_event_id)
         db.add(
             UsageEvent(
@@ -126,6 +126,13 @@ def heartbeat(
     for change in body.clock_changes:
         audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action=audit.CLOCK_CHANGED, detail=describe_clock_change(change, ctx.clock))
     policy = policy_service.ensure(db, device.child)
+    if body.app_hashes:
+        data, added = policy_service.learn_app_hashes(policy.data, [(h.app, h.sha256) for h in body.app_hashes], MAX_APP_HASHES)
+        if data != policy.data:
+            policy_service.replace_data(policy, data)  # tăng số bản: agent tải lại và nhận ra tệp đổi tên ở lần sau
+            if data["notifyNewApps"]:
+                for app_id in added:
+                    audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Phát hiện ứng dụng mới", detail=app_id)
     return HeartbeatOut(
         server_time=to_iso(ctx.clock.db_now()) or "",
         latest_policy_version=policy.version,

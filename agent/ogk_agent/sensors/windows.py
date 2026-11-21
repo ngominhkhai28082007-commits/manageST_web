@@ -42,8 +42,9 @@ class WindowsSensor:
         u.CloseDesktop.argtypes = (wintypes.HANDLE,)
 
     def sample(self) -> Sample:
-        app = self._foreground_app()
-        return Sample(app, self._idle_seconds(), self.input_desktop_is_locked() or app in LOCK_SCREEN_APPS)
+        path = self._foreground_path()
+        app = (app_name(path) or None) if path else None
+        return Sample(app, self._idle_seconds(), self.input_desktop_is_locked() or app in LOCK_SCREEN_APPS, path)
 
     def input_desktop_is_locked(self) -> bool:
         """Khi máy khóa, bàn phím và chuột chuyển sang bàn làm việc an toàn "Winlogon": tiến trình của trẻ không mở được nó,
@@ -60,7 +61,7 @@ class WindowsSensor:
         finally:
             self._user32.CloseDesktop(desktop)
 
-    def _foreground_app(self) -> str | None:
+    def _foreground_path(self) -> str | None:
         window = self._user32.GetForegroundWindow()
         if not window:
             return None
@@ -74,7 +75,7 @@ class WindowsSensor:
             size = wintypes.DWORD(len(buffer))
             if not self._kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
                 return None
-            return app_name(buffer.value) or None
+            return buffer.value or None
         finally:
             self._kernel32.CloseHandle(handle)
 

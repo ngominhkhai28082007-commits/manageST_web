@@ -53,6 +53,45 @@ def add_bonus(policy: Policy, minutes: int, today: date) -> None:
     policy.bonus_date = today
 
 
+def new_app(app_id: str) -> dict:
+    """Ứng dụng lạ lần đầu xuất hiện: thêm vào như "Ứng dụng mới cài" để phụ huynh phân loại."""
+    return {"id": app_id, "name": app_id, "group": "Chưa phân loại", "rule": "allow", "isNew": True}
+
+
+def learn_app_hashes(data: dict, pairs: list[tuple[str, str]], keep: int) -> tuple[dict, list[str]]:
+    """Gộp các mã băm agent vừa gặp vào chính sách (đề F2.1). Trả về chính sách mới và các ứng dụng vừa được thêm.
+
+    Mã đã thuộc một ứng dụng thì bỏ qua (một tệp chỉ thuộc một ứng dụng). Mỗi ứng dụng giữ `keep` mã gần nhất."""
+    apps = [dict(a) for a in data["apps"]]
+    by_id = {a["id"]: a for a in apps}
+    known = {h for a in apps for h in a.get("sha256", [])}
+    added: list[str] = []
+    for app_id, digest in pairs:
+        if digest in known:
+            continue
+        entry = by_id.get(app_id)
+        if entry is None:
+            entry = by_id[app_id] = new_app(app_id)
+            apps.append(entry)
+            added.append(app_id)
+        entry["sha256"] = [*entry.get("sha256", []), digest][-keep:]
+        known.add(digest)
+    return {**data, "apps": apps}, added
+
+
+def keep_learned_hashes(old: dict, new: dict) -> dict:
+    """Mã băm do máy chủ tự học, phụ huynh không sửa: giữ nguyên mã đang có cho từng ứng dụng, bỏ qua thứ web gửi lên
+    (web có thể đang giữ bản cũ, lưu đè sẽ làm mất mã agent vừa gửi)."""
+    learned = {a["id"]: a["sha256"] for a in old["apps"] if a.get("sha256")}
+    apps = []
+    for app in new["apps"]:
+        app = {k: v for k, v in app.items() if k != "sha256"}
+        if app["id"] in learned:
+            app["sha256"] = learned[app["id"]]
+        apps.append(app)
+    return {**new, "apps": apps}
+
+
 def replace_data(policy: Policy, data: dict) -> None:
     """Gán lại cả dict (không sửa tại chỗ) để SQLAlchemy nhận ra cột JSON đã đổi, và tăng số bản."""
     policy.data = copy.deepcopy(data)

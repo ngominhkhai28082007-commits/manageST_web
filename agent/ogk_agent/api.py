@@ -87,10 +87,14 @@ class ServerClient:
 
     # ---- hằng ngày --------------------------------------------------------------------------
 
-    async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None) -> dict:
+    async def heartbeat(
+        self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None, app_hashes: list[dict] | None = None
+    ) -> dict:
         body: dict = {"policyVersion": policy_version, "appVersion": app_version}
         if clock_changes:
             body["clockChanges"] = clock_changes
+        if app_hashes:
+            body["appHashes"] = app_hashes
         return (await self._request("POST", "/events/heartbeat", json=body)).json()
 
     async def fetch_policy(self, have_version: int) -> dict | None:

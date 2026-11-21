@@ -138,7 +138,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 |---|---|---|
 | 1 | Lõi: ghép nối, heartbeat, chính sách, đếm giờ, sổ tay, chuông, lệnh, ngừng khi thu hồi | **Xong** (chưa chặn thật) |
 | 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`, chưa tự khởi động cùng Windows) |
-| 3 | Chặn thật: khóa máy, đóng ứng dụng | Có, bật bằng `run --enforce` (chưa có SHA-256 tệp thực thi) |
+| 3 | Chặn thật: khóa máy, đóng ứng dụng, nhận ứng dụng bằng SHA-256 | Có, bật bằng `run --enforce` |
 | 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | Chưa |
 | 5 | DNS Proxy `127.0.0.1:53` | Chưa |
 

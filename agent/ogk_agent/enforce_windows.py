@@ -65,10 +65,10 @@ class WindowsActions(LogOnlyActions):
         self._locked_once = False
         self._unlocked_at: float | None = None
 
-    def apply(self, decision: Decision, app: str | None) -> None:
+    def apply(self, decision: Decision, app: str | None, *, disguised: bool = False) -> None:
         super().apply(decision, app)
         self._apply_device(decision)
-        self._apply_app(decision, app)
+        self._apply_app(decision, app, disguised)
 
     def _apply_device(self, decision: Decision) -> None:
         if decision.state != "block" or decision.scope != "device":
@@ -89,8 +89,9 @@ class WindowsActions(LogOnlyActions):
             self._session.lock()
             self._unlocked_at = None
 
-    def _apply_app(self, decision: Decision, app: str | None) -> None:
-        if decision.state != "block" or decision.scope != "app" or not app or app in PROTECTED:
+    def _apply_app(self, decision: Decision, app: str | None, disguised: bool) -> None:
+        # Tệp ngụy trang (vd trò chơi đổi tên thành explorer.exe) không được núp sau danh sách bảo vệ, vốn so theo tên tệp.
+        if decision.state != "block" or decision.scope != "app" or not app or (app in PROTECTED and not disguised):
             self._closing.clear()  # không còn ứng dụng nào đang bị chặn ở trước mặt trẻ
             return
         pids = self._processes.find(app)

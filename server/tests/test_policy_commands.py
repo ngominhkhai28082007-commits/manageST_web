@@ -216,3 +216,53 @@ def test_a_parent_cannot_lock_someone_elses_device(client):
     other = register(client, username="nguoi.khac", phone="0987654321")
     assert client.post(f"/devices/{fam.device_id}/lock", headers=other).status_code == 404
     assert fam.dget("/commands/pending").json() == []
+
+
+# ---- mã băm tệp chương trình (đề F2.1) ------------------------------------------------------------------------
+
+H1, H2, H3 = "a" * 64, "b" * 64, "c" * 64
+
+
+def _apps(fam) -> dict:  # noqa: ANN001
+    return {a["id"]: a for a in fam.dget("/policy/agent").json()["apps"]}
+
+
+def test_the_server_learns_each_programs_fingerprint_from_the_heartbeat(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    before = fam.dget("/policy/agent").json()["version"]
+    reply = fam.dpost("/events/heartbeat", {"policyVersion": before, "appHashes": [{"app": "game", "sha256": H1}, {"app": "lahoac", "sha256": H2}]}).json()
+    assert reply["policyStale"] is True  # chính sách vừa đổi: agent tải lại ngay trong lần đồng bộ này
+    apps = _apps(fam)
+    assert apps["game"]["sha256"] == [H1]
+    assert apps["lahoac"]["isNew"] is True and apps["lahoac"]["sha256"] == [H2]  # chưa có thì thêm như ứng dụng mới
+
+
+def test_a_fingerprint_belongs_to_one_app_and_each_app_keeps_the_latest_ten(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": H1}]})
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "khac", "sha256": H1}]})  # cùng tệp, tên khác: vẫn thuộc "game"
+    assert "khac" not in _apps(fam)
+    hashes = [f"{i:064x}" for i in range(12)]
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": h} for h in hashes]})
+    assert _apps(fam)["game"]["sha256"] == hashes[-10:]
+
+
+def test_saving_from_a_stale_dashboard_never_drops_learned_fingerprints(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    stale = fam.get(f"/policy/{fam.child_id}").json()  # phụ huynh mở trang khi chưa có mã băm nào
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "app-game-a", "sha256": H3}]})
+    body = {k: v for k, v in stale.items() if k not in ("version", "bonusToday", "quotaToday")}
+    body["apps"] = [a | {"sha256": [H1]} if a["id"] == "app-game-a" else a for a in body["apps"]]  # web gửi mã sai cũng bị bỏ qua
+    assert fam.put(f"/policy/{fam.child_id}", body).status_code == 200
+    assert _apps(fam)["app-game-a"]["sha256"] == [H3]
+    actions = [e["action"] for e in fam.get("/audit", params={"childId": fam.child_id, "pageSize": 50}).json()["items"]]
+    assert actions.count("Đổi quy tắc ứng dụng") == 1  # chỉ lần lưu đầu; mã băm không làm thành "thay đổi" của phụ huynh
+
+
+def test_fingerprints_must_be_real_sha256(client):
+    fam = family(client)
+    assert fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": "xyz"}]}).status_code == 422
+    assert fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": "A" * 64}]}).status_code == 422

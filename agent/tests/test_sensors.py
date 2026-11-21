@@ -67,6 +67,6 @@ def test_the_lock_screen_app_in_front_also_means_locked(monkeypatch: pytest.Monk
     from ogk_agent.sensors.windows import WindowsSensor
 
     sensor = WindowsSensor()
-    monkeypatch.setattr(sensor, "_foreground_app", lambda: "lockapp")
+    monkeypatch.setattr(sensor, "_foreground_path", lambda: r"C:\Windows\SystemApps\Microsoft.LockApp_cw5n1h2txyewy\LockApp.exe")
     monkeypatch.setattr(sensor, "input_desktop_is_locked", lambda: False)
     assert sensor.sample().locked is True
