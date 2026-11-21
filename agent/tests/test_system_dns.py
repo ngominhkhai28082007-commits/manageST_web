@@ -78,7 +78,7 @@ async def test_the_service_starts_the_proxy_before_pointing_dns_and_gives_dns_ba
     events: list[str] = []
 
     class FakeProxy:
-        def __init__(self, upstreams, *, host, decide) -> None:  # noqa: ANN001
+        def __init__(self, upstreams, *, host, decide, rewrite) -> None:  # noqa: ANN001
             self.host, self.upstreams = host, upstreams
 
         async def start(self) -> None:
@@ -89,6 +89,9 @@ async def test_the_service_starts_the_proxy_before_pointing_dns_and_gives_dns_ba
 
     class FakeAgent:
         def dns_filter(self):  # noqa: ANN202
+            return None
+
+        def dns_rewrite(self):  # noqa: ANN202
             return None
 
     monkeypatch.setattr(dns_proxy, "DnsProxy", FakeProxy)

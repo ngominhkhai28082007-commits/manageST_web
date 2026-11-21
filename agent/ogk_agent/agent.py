@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 
@@ -19,6 +20,8 @@ from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
 from . import integrity
 from .apphash import FileHasher
+from . import safesearch
+from .dns_proxy import Query
 from .domain_filter import DomainFilter
 from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
@@ -162,12 +165,21 @@ class Agent:
             host = urlsplit(credentials.server_url).hostname if credentials else None
             return (host,) if host else ()
 
-        return DomainFilter(
-            policy,
-            always_allow=server_host,
-            enforcing=lambda: bool(getattr(self.actions, "enforcing", False)) and not self.paused and not self.policy_expired(),
-            on_block=self._note_blocked_domain,
+        return DomainFilter(policy, always_allow=server_host, enforcing=self._dns_enforcing, on_block=self._note_blocked_domain)
+
+    def _dns_enforcing(self) -> bool:
+        """DNS chỉ chặn (D2) và ép SafeSearch (D4) khi chặn thật (--enforce), agent không tự dừng, chính sách chưa hết hạn."""
+        return (
+            self.store.state == "active" and bool(getattr(self.actions, "enforcing", False)) and not self.paused and not self.policy_expired()
         )
+
+    def dns_rewrite(self) -> Callable[[Query], str | None]:
+        """SafeSearch (D4, đề F2.5): tên của công cụ tìm kiếm được trả lời bằng CNAME sang tên an toàn của chính nhà cung cấp."""
+
+        def rewrite(query: Query) -> str | None:
+            return safesearch.safe_name(query.name) if query.qclass == 1 and self._dns_enforcing() else None
+
+        return rewrite
 
     def _note_blocked_domain(self, name: str) -> None:
         """Sự kiện blocked_domain (đề F3.1, F3.2). Trình duyệt hỏi A, AAAA, HTTPS liền nhau: mỗi tên chỉ ghi một lần trong 60 giây.

@@ -131,7 +131,7 @@ async def test_queries_are_forwarded_over_udp_and_tcp_and_keep_their_id(upstream
         writer.close()
         assert answer[:2] == b"\xca\xfe" and answer.endswith(ANSWER_IP)
         assert fake.seen == ["udp", "tcp"]  # hỏi bằng TCP thì cũng hỏi lên bằng TCP
-        assert proxy.stats == {"queries": 2, "answered_locally": 0, "forwarded": 2, "failed": 0}
+        assert proxy.stats == {"queries": 2, "answered_locally": 0, "rewritten": 0, "forwarded": 2, "failed": 0}
     finally:
         await proxy.stop()
 

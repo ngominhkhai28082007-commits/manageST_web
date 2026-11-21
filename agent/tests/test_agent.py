@@ -820,3 +820,17 @@ async def test_each_blocked_name_is_reported_once_a_minute(store: LocalStore, cl
     _ask(rule, "www.game.example")
     await agent.sync_once()
     assert [(e["type"], e["subject"]) for e in client.received] == [("blocked_domain", "www.game.example")] * 2
+
+
+async def test_safesearch_is_forced_only_while_blocking_for_real(store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, tmp_path: Path) -> None:
+    from ogk_agent.actions import TrayActions
+    from ogk_agent.dns_proxy import parse_query
+
+    from .test_dns_proxy import build_query
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    query = parse_query(build_query(1, "www.google.com"))
+    enforcing = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), TrayActions(), clock)
+    assert enforcing.dns_rewrite()(query) == "forcesafesearch.google.com"
+    log_only = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), RecordingActions(), clock)
+    assert log_only.dns_rewrite()(query) is None

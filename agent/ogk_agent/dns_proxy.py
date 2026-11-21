@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -80,19 +81,22 @@ def error_reply(data: bytes, rcode: int) -> bytes | None:
 
 
 Decide = Callable[[Query, bytes], bytes | None]
+#: Trả về tên an toàn để trả lời bằng CNAME (SafeSearch, D4), hoặc None.
+Rewrite = Callable[[Query], str | None]
 
 
 class DnsProxy:
     def __init__(self, upstreams: list[tuple[str, int]], *, host: str = "127.0.0.1", port: int = 53, decide: Decide | None = None,
-                 timeout: float = UPSTREAM_TIMEOUT) -> None:
+                 rewrite: Rewrite | None = None, timeout: float = UPSTREAM_TIMEOUT) -> None:
         if not upstreams:
             raise ValueError("Cần ít nhất một máy DNS thượng nguồn.")
         self.upstreams = upstreams
         self.host, self.port = host, port
         self.decide = decide
+        self.rewrite = rewrite
         self.timeout = timeout
         #: Chỉ đếm, không ghi tên miền: đủ cho số đo M4 mà không giữ dữ liệu về trẻ.
-        self.stats = {"queries": 0, "answered_locally": 0, "forwarded": 0, "failed": 0}
+        self.stats = {"queries": 0, "answered_locally": 0, "rewritten": 0, "forwarded": 0, "failed": 0}
         self._udp: asyncio.DatagramTransport | None = None
         self._tcp: asyncio.AbstractServer | None = None
 
@@ -125,6 +129,10 @@ class DnsProxy:
             if local is not None:
                 self.stats["answered_locally"] += 1
                 return local
+        target = self.rewrite(query) if self.rewrite is not None else None
+        if target is not None:
+            self.stats["rewritten"] += 1
+            return await self._rewritten(data, query, target)
         for upstream in self.upstreams:
             try:
                 response = await (self._ask_tcp(upstream, data) if tcp else self._ask_udp(upstream, data))
@@ -133,6 +141,23 @@ class DnsProxy:
             if len(response) >= 2 and response[:2] == data[:2]:  # đúng ID: không nhận câu trả lời lạc của truy vấn khác
                 self.stats["forwarded"] += 1
                 return response
+        self.stats["failed"] += 1
+        return reply(data, query, SERVFAIL)
+
+    async def _rewritten(self, data: bytes, query: Query, target: str) -> bytes:
+        """CNAME sang `target`; câu hỏi A/AAAA thì kèm địa chỉ của `target` hỏi từ thượng nguồn; loại khác thì "không có dữ liệu"."""
+        from . import safesearch
+
+        if query.qtype not in (safesearch.TYPE_A, safesearch.TYPE_AAAA):
+            return safesearch.nodata(data, query)
+        lookup = HEADER.pack(secrets.randbelow(0x10000), RD, 1, 0, 0, 0) + safesearch.encode_name(target) + struct.pack("!HH", query.qtype, 1)
+        for upstream in self.upstreams:
+            try:
+                answer = await self._ask_udp(upstream, lookup)
+            except (OSError, asyncio.TimeoutError):
+                continue
+            if answer[:2] == lookup[:2]:
+                return safesearch.build_answer(data, query, target, answer)
         self.stats["failed"] += 1
         return reply(data, query, SERVFAIL)
 

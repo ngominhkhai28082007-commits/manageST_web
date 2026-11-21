@@ -282,7 +282,7 @@ async def _start_dns(config: AgentConfig, agent: Agent, *, enforce: bool, own_dn
             log.warning("Không đọc được DNS của card mạng (%s), dùng %s.", error, ", ".join(upstreams))
     proxies = []
     for host in ("127.0.0.1", "::1"):
-        proxy = DnsProxy([(u, 53) for u in upstreams], host=host, decide=agent.dns_filter())
+        proxy = DnsProxy([(u, 53) for u in upstreams], host=host, decide=agent.dns_filter(), rewrite=agent.dns_rewrite())
         try:
             await proxy.start()
             proxies.append(proxy)
@@ -292,7 +292,7 @@ async def _start_dns(config: AgentConfig, agent: Agent, *, enforce: bool, own_dn
         print("Agent vẫn chạy, chưa lọc tên miền.")
         return []
     print(f"DNS proxy đang nghe {', '.join(p.host for p in proxies)} cổng 53, thượng nguồn {', '.join(upstreams)}"
-          + (", chặn tên miền theo chính sách." if enforce else " (chưa chặn: thiếu --enforce)."))
+          + (", chặn tên miền theo chính sách, ép SafeSearch." if enforce else " (chưa chặn: thiếu --enforce)."))
     if own_dns and proxies[0].host == "127.0.0.1":
         try:
             system_dns.point_to_proxy(config.data_dir, ipv6=len(proxies) == 2)
