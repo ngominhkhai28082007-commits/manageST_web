@@ -145,7 +145,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 **Rủi ro đã biết cho các lát sau:**
 
 - **Session 0 (lát 4) — đã xử lý phần cảm biến (21/11/2026).** Windows Service chạy ở "session 0" và không nhìn thấy cửa sổ của người dùng, nên từ nay **Tray lấy mẫu** (`WindowsSensor`, 3 giây một lần) và gửi `POST /sample` cho agent; agent dùng `PushedSensor` và kiểm mã tiến trình được báo khớp tệp chương trình đang chạy. Vì vậy **phải mở biểu tượng khay thì agent mới tính giờ**. Giới hạn: trẻ rành máy có thể gửi mẫu giả (THREATMODEL T20).
-- **Token và sổ tay (lát 4).** Hiện nằm trong `%LOCALAPPDATA%`, trẻ đọc được. Bản Service cần đặt trong `ProgramData` với quyền chỉ SYSTEM/Administrators ghi (`Architecture.md` mục 5).
+- **Token và sổ tay (lát 4) — có cách cài cho cả máy (21/11/2026).** Chạy `python -m ogk_agent setup-folder` **trong cửa sổ quản trị** để tạo `%ProgramData%\OGK-Agent`: SYSTEM và Administrators toàn quyền, tài khoản thường chỉ xem được danh sách tệp, **không đọc, không ghi** `agent.db`; riêng `local_api.json` thì đọc được để Tray dùng. Có thư mục này rồi thì agent và Tray tự dùng nó. Lưu ý: từ lúc đó agent phải chạy bằng quyền quản trị (hoặc thành dịch vụ ở C3) mới ghi được sổ tay. Chưa cài cho cả máy thì vẫn ở `%LOCALAPPDATA%`, trẻ đọc và ghi được.
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
 - **Tray chưa tự khởi động cùng Windows (lát 4).** Hiện bạn chạy `run` và `tray` bằng tay; đóng cửa sổ dòng lệnh là agent dừng.
 - **Chỉ có xin thêm giờ và thu hồi.** Xin mở ứng dụng và xin mở trang web đi cùng việc chặn thật (lát 3 và 5).

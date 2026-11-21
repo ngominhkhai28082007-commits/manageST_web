@@ -7,9 +7,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def default_data_dir() -> Path:
+#: Thư mục dữ liệu khi cài cho cả máy (lát 4): tạo bằng `setup-folder` trong cửa sổ quản trị, ACL chỉ SYSTEM và Administrators ghi.
+SYSTEM_DATA_DIR = Path(os.environ.get("ProgramData") or r"C:\ProgramData") / "OGK-Agent"
+
+
+def user_data_dir() -> Path:
+    """Thư mục của từng người dùng: chỉ dùng khi chưa cài cho cả máy (chạy thử, phát triển). Trẻ đọc và ghi được."""
     base = os.environ.get("LOCALAPPDATA")
     return (Path(base) if base else Path.home() / ".local" / "share") / "OGK-Agent"
+
+
+def system_install_exists() -> bool:
+    """Đã cài cho cả máy chưa. Chỉ xem thư mục có tồn tại không (Users được phép), không đọc tệp nào bên trong."""
+    try:
+        return SYSTEM_DATA_DIR.is_dir()
+    except OSError:
+        return False
+
+
+def default_data_dir() -> Path:
+    """Đã cài cho cả máy thì dùng ProgramData, không thì thư mục của người dùng."""
+    return SYSTEM_DATA_DIR if system_install_exists() else user_data_dir()
 
 
 @dataclass(frozen=True)

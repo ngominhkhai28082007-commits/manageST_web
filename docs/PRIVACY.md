@@ -110,7 +110,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
-| Token máy, địa chỉ máy chủ, mã máy, khóa kiểm chữ ký chính sách | `%LOCALAPPDATA%\OGK-Agent\agent.db` | Nói chuyện với máy chủ; biết chính sách trên máy có bị sửa không (đề F4.3) | Đến khi thu hồi hoặc gỡ (gỡ thì xóa sạch) | Không ai cố ý xem; **tệp này trẻ đọc được** vì chưa có ACL (mục 6) |
+| Token máy, địa chỉ máy chủ, mã máy, khóa kiểm chữ ký chính sách | `%ProgramData%\OGK-Agent\agent.db` khi cài cho cả máy (`setup-folder`); `%LOCALAPPDATA%\OGK-Agent\agent.db` khi chạy thử | Nói chuyện với máy chủ; biết chính sách trên máy có bị sửa không (đề F4.3) | Đến khi thu hồi hoặc gỡ (gỡ thì xóa sạch) | Không ai cố ý xem. Cài cho cả máy: chỉ SYSTEM và Administrators đọc được (ACL, đề F5.7). Chạy thử trong `%LOCALAPPDATA%`: trẻ đọc được |
 | Chính sách gần nhất, số giây dùng theo ngày và ứng dụng, hàng đợi sự kiện chờ gửi, giờ thưởng, lệnh đã áp dụng | Cùng tệp | Vẫn áp dụng chính sách và đếm giờ khi mất mạng; gửi bù không trùng | Số giây dùng giữ 7 ngày; xóa ngay khi thu hồi hoặc gỡ; lệnh "Xóa toàn bộ dữ liệu" xóa số giây, hàng đợi và giờ thưởng | Trẻ thấy qua Tray |
 | Cổng nội bộ và mã bí mật cục bộ (`local_api.json`) | Cùng thư mục | Để biểu tượng khay hỏi agent (không giữ token máy chủ) | Xóa khi agent dừng | Chỉ tiến trình cục bộ của cùng người dùng |
 

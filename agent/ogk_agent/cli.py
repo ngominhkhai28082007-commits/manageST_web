@@ -22,7 +22,8 @@ from .actions import LogOnlyActions
 from .agent import Agent
 from .api import ApiError, ServerClient, Unreachable
 from .clock import Clock
-from .config import AgentConfig, default_data_dir
+from . import acl
+from .config import SYSTEM_DATA_DIR, AgentConfig, default_data_dir
 from .enroll import consent_text, is_agreement, pair
 from .local_api import LocalApi
 from .store import LocalStore
@@ -48,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
     t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
+    sub.add_parser("setup-folder", help="(Cửa sổ quản trị) Tạo thư mục dữ liệu cho cả máy trong ProgramData, chỉ SYSTEM và Administrators ghi được.")
     sub.add_parser("uninstall", help="Gỡ agent khỏi máy này.")
     return parser
 
@@ -121,7 +123,8 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
     else:
         print("(Chưa chặn thật: chỉ đếm giờ và ghi nhật ký. Chạy với --enforce để chặn thật.)")
     stop = asyncio.Event()
-    api = LocalApi(agent, config.data_dir)
+    # Cài cho cả máy: Tray chạy dưới tài khoản của trẻ phải đọc được tệp cổng nội bộ (mọi tệp khác trong thư mục thì không).
+    api = LocalApi(agent, config.data_dir, share_with_users=config.data_dir == SYSTEM_DATA_DIR)
     await api.start()
     print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
     print("Không thấy biểu tượng quá 60 giây thì agent tự dừng (không ghi gì) cho tới khi biểu tượng chạy lại.")
@@ -139,6 +142,18 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
         _remove_data(config)  # trẻ gỡ từ biểu tượng khay, hoặc token hỏng: dọn nốt file sổ tay (lúc đang chạy thì Windows chưa cho xóa)
     if reason != "active":
         print("Máy này đã ngừng được quản lý (thu hồi đồng thuận, gỡ, hoặc mất ghép nối). Agent đã ngừng ghi và xóa dữ liệu đã thu thập.")
+    return 0
+
+
+def _setup_folder(folder: Path) -> int:
+    """Lát 4 (đề F5.7): thư mục dữ liệu cho cả máy, tài khoản thường (của trẻ) không ghi được, không đọc được token."""
+    if not acl.is_admin():
+        print("Cần chạy trong cửa sổ quản trị (chuột phải Terminal, chọn Run as administrator).")
+        return 1
+    folder.mkdir(parents=True, exist_ok=True)
+    acl.lock_down(folder)
+    print(f"Đã tạo {folder}: SYSTEM và Administrators toàn quyền; tài khoản thường chỉ xem được danh sách tệp, không đọc được agent.db.")
+    print("Từ giờ agent và biểu tượng khay tự dùng thư mục này.")
     return 0
 
 
@@ -218,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
             return _tray(config, args)
         if args.command == "status":
             return _status(config)
+        if args.command == "setup-folder":
+            return _setup_folder(SYSTEM_DATA_DIR)
         return asyncio.run(_uninstall(config))
     except KeyboardInterrupt:
         print("\nĐã dừng agent.")

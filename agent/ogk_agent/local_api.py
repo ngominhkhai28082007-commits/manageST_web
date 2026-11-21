@@ -18,6 +18,7 @@ import re
 import secrets
 from pathlib import Path
 
+from . import acl
 from .agent import Agent
 from .api import ApiError, Revoked, Unauthorized, Unreachable
 from .sensors import Sample
@@ -55,9 +56,11 @@ def info_path(data_dir: Path) -> Path:
 
 
 class LocalApi:
-    def __init__(self, agent: Agent, data_dir: Path, *, port: int = 0) -> None:
+    def __init__(self, agent: Agent, data_dir: Path, *, port: int = 0, share_with_users: bool = False) -> None:
         self.agent = agent
         self.data_dir = data_dir
+        #: Thư mục cài cho cả máy chỉ SYSTEM và Administrators đọc được: mở riêng tệp cổng nội bộ cho Tray (tài khoản của trẻ) đọc.
+        self.share_with_users = share_with_users
         self.port = port
         self.token = secrets.token_urlsafe(32)
         self._server: asyncio.AbstractServer | None = None
@@ -71,6 +74,8 @@ class LocalApi:
         tmp = info_path(self.data_dir).with_suffix(".tmp")
         tmp.write_text(json.dumps({"host": HOST, "port": self.port, "token": self.token}), encoding="utf-8")
         os.replace(tmp, info_path(self.data_dir))  # ghi xong mới đổi tên: Tray không bao giờ đọc phải file nửa chừng
+        if self.share_with_users:
+            acl.let_users_read(info_path(self.data_dir))
 
     async def stop(self) -> None:
         if self._server is not None:
