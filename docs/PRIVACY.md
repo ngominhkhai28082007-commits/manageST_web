@@ -71,6 +71,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 | Tên chương trình đang ở cửa sổ trước nhất (ví dụ `chrome`, viết thường) và số phút dùng | Máy trẻ (sổ tay SQLite, giữ 7 ngày); Server, `usage_events` | Tính quota còn lại; giới hạn theo ứng dụng; báo cáo | **Server: 90 ngày rồi tự xóa** (kiểm mỗi giờ) hoặc xóa ngay khi bấm "Xóa toàn bộ dữ liệu". Máy trẻ: 7 ngày, hoặc xóa ngay khi bị thu hồi hoặc gỡ | Phụ huynh; trẻ |
 | Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
 | Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
+| Máy đang khóa hay không (chỉ hỏi **tên** bàn làm việc đang nhận bàn phím, không đọc gì trên màn hình) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Đề F1.3: không tính giờ khi máy khóa (Win+L) | Không lưu | Không ai |
 | Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". **Hiện agent chưa thu tên miền** (cần DNS proxy, mục 6) | Phụ huynh; trẻ |
 
 ### E. Yêu cầu của trẻ và lệnh xuống máy
@@ -86,6 +87,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 |---|---|---|---|---|
 | Thời điểm, ai làm (phụ huynh, trẻ, hệ thống), hành động, chi tiết. **Gồm cả việc phụ huynh xem báo cáo hay nhật ký** | Server, `audit` | Minh bạch: để trẻ thấy bố mẹ đã xem và đổi gì | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh xem toàn bộ; **trẻ xem những dòng của phụ huynh** |
 | Địa chỉ IP của phụ huynh lúc làm việc đó (chỉ ở dòng nhật ký của phụ huynh; **không ghi IP của máy trẻ**) | Server, `audit.ip` | Đề F4.4: biết việc nào làm từ đâu; phát hiện người lạ dùng tài khoản | Như dòng trên | **Chỉ phụ huynh**; Màn hình minh bạch của trẻ không có trường này |
+| Các lần giờ trên máy bị chỉnh: lúc nào, tới hay lùi bao nhiêu, phát hiện ra sao (không có gì khác về máy) | Máy trẻ (hàng đợi `clock_changes` cho tới khi gửi được); Server, `audit` ("Giờ máy bị đổi") | Đề F1.5: chỉnh đồng hồ không làm tăng quota, và cả hai bên đều biết | Như dòng đầu | Phụ huynh; **trẻ thấy cùng dòng** ở Màn hình minh bạch và thẻ "Giờ máy" của Tray |
 | Bản ghi mỗi lần "Xóa toàn bộ dữ liệu" (thời điểm, lệnh) | Server, `deletions` | Chứng minh việc xóa đã thực hiện | Như trên | Phụ huynh |
 
 ### G. Trên máy trẻ (OGK-Agent)
@@ -100,7 +102,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 
 Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (chỉ ghi **tên miền**); tin nhắn; phím gõ; ảnh chụp màn hình; camera và micro; mật khẩu; vị trí con trỏ và thao tác chuột (chỉ biết "rảnh tay bao lâu"); vị trí địa lý; danh bạ; tệp của trẻ.
 
-Điều này được bảo đảm trong mã, không chỉ trong lời hứa: cảm biến chỉ đọc **tên chương trình** của cửa sổ trước nhất và thời gian rảnh tay (`agent/ogk_agent/sensors/windows.py`); lược đồ sự kiện của máy chủ từ chối trường lạ (`extra="forbid"` trong `schemas.UsageEventIn`).
+Điều này được bảo đảm trong mã, không chỉ trong lời hứa: cảm biến chỉ đọc **tên chương trình** của cửa sổ trước nhất, thời gian rảnh tay và máy có đang khóa không (`agent/ogk_agent/sensors/windows.py`); lược đồ sự kiện của máy chủ từ chối trường lạ (`extra="forbid"` trong `schemas.UsageEventIn`).
 
 ## 4. Ai xem được (tóm tắt)
 
@@ -145,7 +147,8 @@ Giờ Xanh giúp bạn và bố mẹ cùng giữ thói quen dùng máy tính. Gi
 - bạn dùng máy bao lâu mỗi ngày;
 - tên các ứng dụng bạn mở (ví dụ "Trình duyệt", "Trò chơi A");
 - tên các trang web bạn vào, **không có nội dung trang**;
-- những lần bạn xin thêm giờ.
+- những lần bạn xin thêm giờ;
+- những lần giờ trên máy bị chỉnh (bạn cũng thấy y hệt ở thẻ "Giờ máy").
 
 **Bố mẹ KHÔNG thấy:**
 
