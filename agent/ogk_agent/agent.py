@@ -62,11 +62,12 @@ class Agent:
     # ---- đếm giờ và quyết định ----------------------------------------------------------------
 
     def record_sample(self, sample: Sample, elapsed: float) -> Decision | None:
-        """Một lần lấy mẫu: tính giờ nếu trẻ đang thật sự dùng máy, rồi đối chiếu chính sách."""
+        """Một lần lấy mẫu: tính giờ nếu trẻ đang thật sự dùng máy (không rảnh tay quá 5 phút, máy không khóa),
+        rồi đối chiếu chính sách."""
         if self.store.state != "active":
             return None
-        self.last_app = sample.app
-        if sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
+        self.last_app = None if sample.locked else sample.app
+        if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
             self.meter.record(sample.app or UNKNOWN_APP, min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS))
         decision = self.decide(sample.app)
         self.actions.apply(decision, sample.app)

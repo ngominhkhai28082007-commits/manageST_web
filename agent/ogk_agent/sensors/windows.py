@@ -8,9 +8,11 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 
-from . import Sample, app_name
+from . import LOCK_SCREEN_APPS, Sample, app_name
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+DESKTOP_READOBJECTS = 0x0001
+UOI_NAME = 2
 
 
 class _LastInputInfo(ctypes.Structure):
@@ -33,9 +35,30 @@ class WindowsSensor:
         k.QueryFullProcessImageNameW.restype = wintypes.BOOL
         k.CloseHandle.argtypes = (wintypes.HANDLE,)
         k.GetTickCount.restype = wintypes.DWORD
+        u.OpenInputDesktop.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        u.OpenInputDesktop.restype = wintypes.HANDLE
+        u.GetUserObjectInformationW.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
+        u.GetUserObjectInformationW.restype = wintypes.BOOL
+        u.CloseDesktop.argtypes = (wintypes.HANDLE,)
 
     def sample(self) -> Sample:
-        return Sample(self._foreground_app(), self._idle_seconds())
+        app = self._foreground_app()
+        return Sample(app, self._idle_seconds(), self._input_desktop_is_locked() or app in LOCK_SCREEN_APPS)
+
+    def _input_desktop_is_locked(self) -> bool:
+        """Khi máy khóa, bàn phím và chuột chuyển sang bàn làm việc an toàn "Winlogon": tiến trình của trẻ không mở được nó,
+        hoặc mở được nhưng tên không phải "Default". Không đọc gì trên màn hình, chỉ hỏi tên bàn làm việc."""
+        desktop = self._user32.OpenInputDesktop(0, False, DESKTOP_READOBJECTS)
+        if not desktop:
+            return True
+        try:
+            name = ctypes.create_unicode_buffer(64)
+            needed = wintypes.DWORD()
+            if not self._user32.GetUserObjectInformationW(desktop, UOI_NAME, name, ctypes.sizeof(name), ctypes.byref(needed)):
+                return False  # không đọc được tên: đừng đoán là khóa, kẻo bỏ sót giờ dùng thật
+            return name.value.lower() != "default"
+        finally:
+            self._user32.CloseDesktop(desktop)
 
     def _foreground_app(self) -> str | None:
         window = self._user32.GetForegroundWindow()

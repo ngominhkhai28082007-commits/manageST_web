@@ -145,6 +145,5 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 - **Session 0 (lát 4).** Windows Service chạy ở "session 0" và **không nhìn thấy cửa sổ của người dùng**, nên `WindowsSensor` không chạy được trong dịch vụ. Cảm biến phải nằm trong tiến trình Tray UI (phiên của trẻ) rồi báo về dịch vụ, đúng như `Architecture.md` mục 2.3. Cổng nội bộ của lát 2 đã có sẵn mã bí mật và cách gọi; lát 4 chỉ cần thêm một đường dẫn nhận mẫu cảm biến.
 - **Token và sổ tay (lát 4).** Hiện nằm trong `%LOCALAPPDATA%`, trẻ đọc được. Bản Service cần đặt trong `ProgramData` với quyền chỉ SYSTEM/Administrators ghi (`Architecture.md` mục 5).
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
-- **Màn hình khóa.** Trẻ khóa máy rồi bỏ đi thì tối đa 5 phút (ngưỡng rảnh tay) vẫn bị tính là đang dùng.
 - **Tray chưa tự khởi động cùng Windows (lát 4).** Hiện bạn chạy `run` và `tray` bằng tay; đóng cửa sổ dòng lệnh là agent dừng.
 - **Chỉ có xin thêm giờ và thu hồi.** Xin mở ứng dụng và xin mở trang web đi cùng việc chặn thật (lát 3 và 5).

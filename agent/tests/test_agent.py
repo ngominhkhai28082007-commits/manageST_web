@@ -136,6 +136,15 @@ def test_idle_time_is_not_counted(agent: Agent) -> None:
     assert agent.meter.used_minutes() == 0
 
 
+def test_a_locked_screen_is_not_counted_even_right_after_locking(agent: Agent) -> None:
+    """Đề F1.3: bấm Win+L là ngừng tính ngay, không chờ đủ 5 phút rảnh tay."""
+    agent.record_sample(Sample("chrome", 0), 3)
+    agent.record_sample(Sample("lockapp", 1, locked=True), 3)
+    agent.record_sample(Sample(None, 2, locked=True), 3)
+    assert agent.meter.used_by_app_minutes() == {"chrome": 3 / 60}
+    assert agent.last_app is None  # Tray không hiện "đang mở lockapp"
+
+
 def test_unknown_foreground_still_counts_as_screen_time(agent: Agent) -> None:
     agent.record_sample(Sample(None, 0), 10)
     assert UNKNOWN_APP in agent.meter.used_by_app_minutes()
