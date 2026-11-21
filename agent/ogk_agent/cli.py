@@ -106,7 +106,9 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
         store.close()
 
 
-async def _run(config: AgentConfig, *, enforce: bool = False, dns: bool = False, external_stop: threading.Event | None = None) -> int:
+async def _run(
+    config: AgentConfig, *, enforce: bool = False, dns: bool = False, own_dns: bool = False, external_stop: threading.Event | None = None,
+) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if store.state != "active" or credentials is None:
@@ -141,23 +143,15 @@ async def _run(config: AgentConfig, *, enforce: bool = False, dns: bool = False,
     await api.start()
     print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
     print("Không thấy biểu tượng quá 60 giây thì agent tự dừng (không ghi gì) cho tới khi biểu tượng chạy lại.")
-    proxy = None
-    if dns:
-        from .dns_proxy import DnsProxy
-
-        proxy = DnsProxy([(host, 53) for host in config.dns_upstreams], decide=agent.dns_filter())
-        try:
-            await proxy.start()
-            print("DNS proxy đang nghe 127.0.0.1:53" + (" và chặn tên miền theo chính sách." if enforce else " (chưa chặn: thiếu --enforce)."))
-        except OSError as error:
-            print(f"Không mở được DNS proxy ở 127.0.0.1:53 ({error}). Agent vẫn chạy, chưa lọc tên miền.")
-            proxy = None
+    proxies = await _start_dns(config, agent, enforce=enforce, own_dns=own_dns) if dns else []
     try:
         await agent.run(stop)
         if store.state != "active":
             await asyncio.sleep(LINGER_SECONDS)
     finally:
-        if proxy is not None:
+        if own_dns:
+            _restore_dns(config.data_dir)  # trả DNS cũ TRƯỚC khi tắt proxy: không có lúc nào máy mất DNS
+        for proxy in proxies:
             await proxy.stop()
         await api.stop()
         agent.meter.flush()  # phần lẻ chưa gửi vẫn nằm trong sổ tay, lần chạy sau sẽ gửi tiếp
@@ -249,6 +243,7 @@ def _uninstall_service() -> int:
         return 1
     for note in service.uninstall():
         log.info("Bỏ qua: %s", note)
+    _restore_dns(SYSTEM_DATA_DIR)  # dịch vụ thường đã trả DNS lúc dừng; còn sót (bị tắt ngang) thì trả ở đây
     code = asyncio.run(_uninstall(AgentConfig(data_dir=SYSTEM_DATA_DIR)))
     if SYSTEM_DATA_DIR.exists():
         acl.reset(SYSTEM_DATA_DIR)
@@ -265,7 +260,7 @@ def _service(config: AgentConfig, *, enforce: bool) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=stream, force=True)
 
     def body(stop_requested: threading.Event) -> int:
-        if asyncio.run(_run(config, enforce=enforce, dns=True, external_stop=stop_requested)) == UNINSTALLED:
+        if asyncio.run(_run(config, enforce=enforce, dns=True, own_dns=True, external_stop=stop_requested)) == UNINSTALLED:
             _remove_installation(config.data_dir, stream)
         return 0  # dừng bình thường (được bảo dừng, bị thu hồi, đã gỡ): Service Recovery không chạy lại
 
@@ -273,11 +268,54 @@ def _service(config: AgentConfig, *, enforce: bool) -> int:
     return 0
 
 
+async def _start_dns(config: AgentConfig, agent: Agent, *, enforce: bool, own_dns: bool) -> list:
+    """Lát 5: DNS proxy ở 127.0.0.1:53 (và [::1]:53 nếu máy có IPv6). `own_dns` (dịch vụ): lấy máy DNS card mạng đang dùng làm thượng
+    nguồn, bật proxy, rồi mới trỏ card mạng về proxy (D3)."""
+    from . import system_dns
+    from .dns_proxy import DnsProxy
+
+    upstreams = list(config.dns_upstreams)
+    if own_dns:
+        try:
+            upstreams = system_dns.current_upstreams(config.data_dir)
+        except (OSError, ValueError) as error:
+            log.warning("Không đọc được DNS của card mạng (%s), dùng %s.", error, ", ".join(upstreams))
+    proxies = []
+    for host in ("127.0.0.1", "::1"):
+        proxy = DnsProxy([(u, 53) for u in upstreams], host=host, decide=agent.dns_filter())
+        try:
+            await proxy.start()
+            proxies.append(proxy)
+        except OSError as error:
+            print(f"Không mở được DNS proxy ở {host}:53 ({error}).")
+    if not proxies:
+        print("Agent vẫn chạy, chưa lọc tên miền.")
+        return []
+    print(f"DNS proxy đang nghe {', '.join(p.host for p in proxies)} cổng 53, thượng nguồn {', '.join(upstreams)}"
+          + (", chặn tên miền theo chính sách." if enforce else " (chưa chặn: thiếu --enforce)."))
+    if own_dns and proxies[0].host == "127.0.0.1":
+        try:
+            system_dns.point_to_proxy(config.data_dir, ipv6=len(proxies) == 2)
+        except OSError as error:
+            log.warning("Không trỏ được DNS của card mạng về proxy (%s).", error)
+    return proxies
+
+
+def _restore_dns(data_dir: Path) -> None:
+    from . import system_dns
+
+    try:
+        system_dns.restore(data_dir)
+    except (OSError, ValueError) as error:
+        log.warning("Không trả lại được DNS cũ (%s). Bản sao lưu vẫn ở %s.", error, data_dir / system_dns.BACKUP_FILE)
+
+
 def _remove_installation(data_dir: Path, log_stream: object | None = None) -> None:
     """Trẻ tự gỡ (Quy định 4) mà không cần quyền quản trị: dịch vụ chạy dưới SYSTEM tự làm phần cần quyền quản trị.
     Xóa đăng ký dịch vụ (Windows xóa hẳn khi dịch vụ dừng ngay sau đó), mục tự chạy của Tray, rồi cả thư mục dữ liệu."""
     for note in service.remove_self():
         log.info("Bỏ qua: %s", note)
+    _restore_dns(data_dir)  # thường đã trả lúc vòng chạy kết thúc; còn sót bản sao lưu (bị tắt ngang) thì trả nốt
     if log_stream is not None:  # service.log nằm trong thư mục sắp xóa: đóng trước
         log_stream.close()
         sys.stdout = sys.stderr = None
