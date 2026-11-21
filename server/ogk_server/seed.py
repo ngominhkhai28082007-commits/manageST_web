@@ -42,12 +42,12 @@ SAMPLE_POLICY = {
 
 #: (loại, tên, số phút mỗi ngày: cộng thêm theo thứ tự ngày để số liệu không đều nhau)
 SAMPLE_USAGE = [
-    ("app", "app-game-a", 30),
-    ("app", "app-learn", 45),
-    ("app", "app-video", 25),
-    ("domain", "hoctructuyen.example", 40),
-    ("domain", "tintuc.example", 15),
-    ("domain", "video.example", 20),
+    ("app_stop", "app-game-a", 30),
+    ("app_stop", "app-learn", 45),
+    ("app_stop", "app-video", 25),
+    ("domain_query", "hoctructuyen.example", 40),
+    ("domain_query", "tintuc.example", 15),
+    ("domain_query", "video.example", 20),
 ]
 
 
@@ -87,11 +87,11 @@ def seed_database(engine: Engine, clock: Clock) -> bool:
                         device_id=None,
                         child_id=child.id,
                         client_event_id=f"seed-{day.isoformat()}-{name}",
-                        at=at,
+                        ts=at,
                         local_date=day,
-                        kind=kind,
-                        name=name,
-                        minutes=base + (i * 3) % 11,
+                        type=kind,
+                        subject=name,
+                        duration_sec=(base + (i * 3) % 11) * 60,
                     )
                 )
         db.commit()

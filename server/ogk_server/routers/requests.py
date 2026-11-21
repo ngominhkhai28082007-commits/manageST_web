@@ -16,6 +16,7 @@ from ..models import Account, Child, Device, Request
 from ..schemas import ApproveIn, Page, RejectIn, RequestIn, RequestOut
 from ..services import commands as command_service
 from ..services import devices as device_service
+from ..services import event_log
 from ..services import policy as policy_service
 
 router = APIRouter(prefix="/requests", tags=["requests"])
@@ -94,6 +95,11 @@ def create(
     )
     db.add(request)
     db.flush()
+    if body.kind != "revoke":  # thu hồi đồng thuận là quyền của trẻ, không phải xin vượt quy tắc
+        event_log.record(
+            db, ctx, device, type="unlock_request", subject=event_log.subject_of(body.kind, body.app_id, body.domain),
+            duration_sec=(body.minutes or 0) * 60, key=request.id,
+        )
     titles = {
         "time": "Gửi yêu cầu xin thêm giờ",
         "app": "Gửi yêu cầu xin mở ứng dụng",

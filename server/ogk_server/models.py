@@ -112,7 +112,8 @@ class Policy(Base):
 
 
 class UsageEvent(Base):
-    """Một khoảng thời gian dùng một ứng dụng hoặc vào một tên miền, do agent gửi lên."""
+    """Một sự kiện theo lược đồ của đề F3.1: ts, device_id, child_id, type, subject, duration_sec, policy_id.
+    Thêm đúng hai cột kỹ thuật: client_event_id (chống đếm trùng khi gửi lại) và local_date (gom theo ngày của gia đình)."""
 
     __tablename__ = "usage_events"
     __table_args__ = (
@@ -126,12 +127,15 @@ class UsageEvent(Base):
     child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"))
     #: Agent tự đặt id cho mỗi sự kiện; gửi lại (mất mạng, thử lại) thì server nhận ra và bỏ qua, không đếm trùng.
     client_event_id: Mapped[str] = mapped_column(String(64))
-    at: Mapped[datetime] = mapped_column(DateTime)
+    ts: Mapped[datetime] = mapped_column(DateTime)
     local_date: Mapped[date] = mapped_column(Date)
-    #: app | domain. Chỉ lưu tên (id ứng dụng, tên miền), không lưu nội dung gì khác (dữ liệu tối thiểu).
-    kind: Mapped[str] = mapped_column(String(8))
-    name: Mapped[str] = mapped_column(String(255))
-    minutes: Mapped[int] = mapped_column(Integer)
+    #: Một trong 9 loại của đề (`event_types.EVENT_TYPES`).
+    type: Mapped[str] = mapped_column(String(20))
+    #: Mã ứng dụng hoặc tên miền cấp hai. Không lưu nội dung gì khác (dữ liệu tối thiểu).
+    subject: Mapped[str] = mapped_column(String(255))
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    #: Bản chính sách đang áp dụng trên máy lúc xảy ra sự kiện (sự kiện cũ, trước khi có trường này, thì để trống).
+    policy_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Request(Base):

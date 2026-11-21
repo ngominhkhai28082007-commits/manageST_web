@@ -26,6 +26,7 @@ from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Pair
 from ..services import devices as device_service
 from ..services import policy as policy_service
 from ..services import reports as report_service
+from ..event_types import APP_USAGE, DOMAIN_USAGE
 
 router = APIRouter(tags=["sync"])
 
@@ -109,18 +110,15 @@ def _command(ctx: AppContext, c: Command) -> dict:
 def _usage(db: Session, ctx: AppContext, child_ids: list[str], days: int) -> dict[str, list[dict]]:
     since = ctx.clock.today() - timedelta(days=days - 1)
     rows = db.execute(
-        select(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.kind, UsageEvent.name, func.sum(UsageEvent.minutes))
-        .where(UsageEvent.child_id.in_(child_ids), UsageEvent.local_date >= since)
-        .group_by(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.kind, UsageEvent.name)
+        select(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.type, UsageEvent.subject, func.sum(UsageEvent.duration_sec))
+        .where(UsageEvent.child_id.in_(child_ids), UsageEvent.local_date >= since, UsageEvent.type.in_((APP_USAGE, DOMAIN_USAGE)))
+        .group_by(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.type, UsageEvent.subject)
         .order_by(UsageEvent.local_date)
     ).all()
     by_day: dict[str, dict[str, dict]] = defaultdict(dict)
-    for child_id, day, kind, name, minutes in rows:
+    for child_id, day, kind, name, seconds in rows:
         entry = by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})
-        if kind == "app":
-            entry["byApp"][name] = int(minutes)
-        elif kind == "domain":
-            entry["byDomain"][name] = int(minutes)
+        entry["byApp" if kind == APP_USAGE else "byDomain"][name] = int(seconds) // 60
     for child_id in child_ids:
         for day, count in report_service.blocked_by_day(db, child_id, since).items():
             by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})["blocked"] = count

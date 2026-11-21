@@ -13,7 +13,7 @@ from .. import audit
 from ..clock import DAY_KEYS, days_back, to_iso
 from ..context import AppContext
 from ..models import AuditEntry, Child, Policy, Request, UsageEvent
-from ..schemas import BLOCK_KINDS
+from ..event_types import APP_USAGE, BLOCK_TYPES, DOMAIN_USAGE
 from . import devices as device_service
 from . import policy as policy_service
 
@@ -44,7 +44,7 @@ def blocked_by_day(db: Session, child_id: str, since: date) -> dict[date, int]:
     """Số lần bị chặn mỗi ngày: mỗi sự kiện blocked_app hay locked là một lần."""
     rows = db.execute(
         select(UsageEvent.local_date, func.count())
-        .where(UsageEvent.child_id == child_id, UsageEvent.kind.in_(BLOCK_KINDS), UsageEvent.local_date >= since)
+        .where(UsageEvent.child_id == child_id, UsageEvent.type.in_(BLOCK_TYPES), UsageEvent.local_date >= since)
         .group_by(UsageEvent.local_date)
     ).all()
     return {day: int(count) for day, count in rows}
@@ -59,18 +59,15 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
 
     window = days_back(today, 30)
     rows = db.execute(
-        select(UsageEvent.local_date, UsageEvent.kind, UsageEvent.name, func.sum(UsageEvent.minutes))
-        .where(UsageEvent.child_id == child.id, UsageEvent.local_date >= window[0])
-        .group_by(UsageEvent.local_date, UsageEvent.kind, UsageEvent.name)
+        select(UsageEvent.local_date, UsageEvent.type, UsageEvent.subject, func.sum(UsageEvent.duration_sec))
+        .where(UsageEvent.child_id == child.id, UsageEvent.local_date >= window[0], UsageEvent.type.in_((APP_USAGE, DOMAIN_USAGE)))
+        .group_by(UsageEvent.local_date, UsageEvent.type, UsageEvent.subject)
     ).all()
 
     by_app: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     by_domain: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for local_date, kind, name, minutes in rows:
-        if kind == "app":
-            by_app[local_date][name] += int(minutes)
-        elif kind == "domain":
-            by_domain[local_date][name] += int(minutes)
+    for local_date, kind, name, seconds in rows:
+        (by_app if kind == APP_USAGE else by_domain)[local_date][name] += int(seconds) // 60
     blocked = blocked_by_day(db, child.id, window[0])
 
     def day_usage(day: date, label: str) -> dict:
@@ -188,8 +185,8 @@ def period_comparison(db: Session, ctx: AppContext, child: Child, days: int) -> 
 
     def total(since: date, until: date) -> int:
         value = db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.minutes), 0)).where(
-                UsageEvent.child_id == child.id, UsageEvent.kind == "app", UsageEvent.local_date >= since, UsageEvent.local_date <= until
+            select(func.coalesce(func.sum(UsageEvent.duration_sec), 0) / 60).where(
+                UsageEvent.child_id == child.id, UsageEvent.type == APP_USAGE, UsageEvent.local_date >= since, UsageEvent.local_date <= until
             )
         )
         return int(value or 0)

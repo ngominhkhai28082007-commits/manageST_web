@@ -11,9 +11,12 @@ from ..clock import to_iso
 from ..context import AppContext
 from ..models import Command, Device, Policy
 from ..schemas import CommandOut
+from . import event_log
 from . import policy as policy_service
 
 OPEN = ("sent", "received")
+#: Lệnh cho phép vượt quy tắc: áp dụng xong thì ghi sự kiện override_granted.
+OVERRIDES = ("grant-time", "open-app", "open-site", "unlock")
 
 # Nấc nào được chuyển sang nấc nào. Máy trẻ xác nhận từng nấc; không cho nhảy lùi hay làm lại lệnh đã xong.
 _TRANSITIONS = {
@@ -92,6 +95,13 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
     """Việc máy trẻ làm khi một lệnh được áp dụng xong, phản chiếu vào dữ liệu trên máy chủ."""
     policy = db.get(Policy, device.child_id)
     today = ctx.clock.today()
+    if command.kind in OVERRIDES:
+        # Đề F3.1: phụ huynh cho vượt quy tắc và máy đã áp dụng (cộng giờ, cho mở ứng dụng hay trang web, mở khóa).
+        payload = command.payload or {}
+        event_log.record(
+            db, ctx, device, type="override_granted", subject=event_log.subject_of(command.kind, payload.get("appId"), payload.get("domain")),
+            duration_sec=int(payload.get("minutes") or 0) * 60, key=command.id,
+        )
     if command.kind == "grant-time" and policy is not None:
         policy_service.add_bonus(policy, int(command.payload.get("minutes", 0)), today)
     elif command.kind == "open-site" and policy is not None:

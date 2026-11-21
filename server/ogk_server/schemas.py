@@ -291,11 +291,31 @@ class BonusIn(ApiModel):
 # ---- sự kiện từ agent ---------------------------------------------------------------
 
 
-#: Sự kiện "một lần bị chặn" (đếm số lần, không có số phút).
-BLOCK_KINDS = ("blocked_app", "locked")
-
-
 class UsageEventIn(ApiModel):
+    """Sự kiện theo lược đồ của đề F3.1. Agent gửi `ts, type, subject, durationSec, policyId`; device_id và child_id lấy từ token."""
+
+    client_event_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    #: Thời điểm xảy ra (ISO 8601). Quá cũ so với hạn lưu thì bị bỏ.
+    ts: str
+    type: Literal["app_start", "app_stop", "domain_query", "blocked_app", "blocked_domain", "quota_warning", "locked"]
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    duration_sec: Annotated[int, Field(ge=0, le=86400)] = 0
+    policy_id: Annotated[int, Field(ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def _duration_fits_the_type(self) -> UsageEventIn:
+        if self.type == "app_stop" and self.duration_sec < 1:
+            raise ValueError("Sự kiện app_stop phải có thời lượng.")
+        if self.type not in ("app_stop", "domain_query") and self.duration_sec != 0:
+            raise ValueError(f"Sự kiện {self.type} không mang thời lượng.")
+        return self
+
+
+#: Dạng cũ (agent trước bản 21/11/2026): kind app|domain|blocked_app|locked, name, minutes. Máy chủ đổi sang dạng mới khi nhận.
+LEGACY_TYPE = {"app": "app_stop", "domain": "domain_query", "blocked_app": "blocked_app", "locked": "locked"}
+
+
+class LegacyUsageEventIn(ApiModel):
     client_event_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     #: Thời điểm xảy ra (ISO 8601). Quá cũ so với hạn lưu thì bị bỏ.
     at: str
@@ -305,17 +325,25 @@ class UsageEventIn(ApiModel):
     minutes: Annotated[int, Field(ge=0, le=1440)]
 
     @model_validator(mode="after")
-    def _minutes_fit_the_kind(self) -> UsageEventIn:
-        counts = self.kind in BLOCK_KINDS
+    def _minutes_fit_the_kind(self) -> LegacyUsageEventIn:
+        counts = self.kind in ("blocked_app", "locked")
         if counts and self.minutes != 0:
             raise ValueError("Sự kiện bị chặn không mang số phút.")
         if not counts and self.minutes < 1:
             raise ValueError("Sự kiện dùng máy phải có ít nhất 1 phút.")
         return self
 
+    def upgrade(self) -> UsageEventIn:
+        return UsageEventIn(
+            client_event_id=self.client_event_id, ts=self.at, type=LEGACY_TYPE[self.kind], subject=self.name, duration_sec=self.minutes * 60
+        )
+
 
 class EventsIn(ApiModel):
-    events: Annotated[list[UsageEventIn], Field(max_length=500)]
+    events: Annotated[list[UsageEventIn | LegacyUsageEventIn], Field(max_length=500)]
+
+    def upgraded(self) -> list[UsageEventIn]:
+        return [e.upgrade() if isinstance(e, LegacyUsageEventIn) else e for e in self.events]
 
 
 class EventsOut(ApiModel):

@@ -66,6 +66,19 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 
 ### D. Dữ liệu sử dụng
 
+Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột và lý do có mặt (cột nào không giải thích được thì đã bị loại):
+
+| Cột | Mục đích |
+|---|---|
+| `ts` | Lúc xảy ra sự kiện: xếp vào đúng ngày, bỏ sự kiện quá hạn 90 ngày |
+| `device_id`, `child_id` | Sự kiện của máy nào, trẻ nào (1 phụ huynh : n trẻ : m máy); lấy từ token máy, agent không tự khai |
+| `type` | Một trong 9 loại của đề: `app_start`, `app_stop` (hết một quãng dùng ứng dụng), `domain_query`, `blocked_app`, `blocked_domain`, `quota_warning`, `locked`, `unlock_request` (trẻ xin vượt quy tắc), `override_granted` (bố mẹ cho vượt, máy đã áp dụng) |
+| `subject` | Mã ứng dụng, hoặc **tên miền cấp hai** (`www.lop5.hoc.edu.vn` lưu thành `hoc.edu.vn`); không bao giờ là địa chỉ đầy đủ |
+| `duration_sec` | Độ dài quãng dùng (`app_stop`, `domain_query`) hoặc số giờ xin/được cho; 0 với các loại còn lại |
+| `policy_id` | Bản chính sách đang áp dụng lúc đó, để biết sự kiện xảy ra theo quy tắc nào |
+| `client_event_id` (kỹ thuật) | Mã agent tự đặt cho mỗi sự kiện: gửi lại khi mất mạng thì không bị đếm hai lần |
+| `local_date` (kỹ thuật) | Ngày theo múi giờ của gia đình, để gom báo cáo theo ngày mà không phải đổi múi giờ mỗi lần |
+
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
 | Tên chương trình đang ở cửa sổ trước nhất (ví dụ `chrome`, viết thường) và số phút dùng | Máy trẻ (sổ tay SQLite, giữ 7 ngày); Server, `usage_events` | Tính quota còn lại; giới hạn theo ứng dụng; báo cáo | **Server: 90 ngày rồi tự xóa** (kiểm mỗi giờ) hoặc xóa ngay khi bấm "Xóa toàn bộ dữ liệu". Máy trẻ: 7 ngày, hoặc xóa ngay khi bị thu hồi hoặc gỡ | Phụ huynh; trẻ |

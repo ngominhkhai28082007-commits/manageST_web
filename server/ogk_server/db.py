@@ -42,12 +42,30 @@ def init_db(engine: Engine) -> None:
     """
     from . import models  # noqa: F401 - nạp các bảng để create_all biết
 
+    _migrate_usage_events(engine)
     Base.metadata.create_all(engine)
     existing = {name: {c["name"] for c in inspect(engine).get_columns(name)} for name in inspect(engine).get_table_names()}
     with engine.begin() as conn:
         for table, column, ddl_type in ADDED_COLUMNS:
             if column not in existing.get(table, {column}):
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+
+
+def _migrate_usage_events(engine: Engine) -> None:
+    """Bảng sự kiện bản cũ (at, kind app|domain, name, minutes) đổi sang lược đồ của đề F3.1 (ts, type, subject, duration_sec,
+    policy_id), giữ nguyên dữ liệu: app -> app_stop, domain -> domain_query, số phút -> số giây."""
+    if "usage_events" not in inspect(engine).get_table_names():
+        return
+    columns = {c["name"] for c in inspect(engine).get_columns("usage_events")}
+    if "kind" not in columns:
+        return
+    with engine.begin() as conn:
+        for old, new in (("at", "ts"), ("kind", "type"), ("name", "subject"), ("minutes", "duration_sec")):
+            conn.execute(text(f"ALTER TABLE usage_events RENAME COLUMN {old} TO {new}"))
+        conn.execute(text("ALTER TABLE usage_events ADD COLUMN policy_id INTEGER"))
+        conn.execute(text("UPDATE usage_events SET duration_sec = duration_sec * 60"))
+        conn.execute(text("UPDATE usage_events SET type = 'app_stop' WHERE type = 'app'"))
+        conn.execute(text("UPDATE usage_events SET type = 'domain_query' WHERE type = 'domain'"))
 
 
 #: (bảng, cột, kiểu SQL) của các cột thêm sau lần phát hành đầu.

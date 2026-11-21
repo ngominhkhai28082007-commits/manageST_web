@@ -16,7 +16,8 @@ from ..clock import Clock, to_iso
 from ..context import AppContext
 from ..deps import active_device, get_ctx, get_db
 from ..models import Device, UsageEvent
-from ..schemas import BLOCK_KINDS, MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
+from ..event_types import DOMAIN_TYPES, second_level
+from ..schemas import MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
 from ..services import commands as command_service
 from ..services import policy as policy_service
 
@@ -55,13 +56,15 @@ def _parse(at: str) -> datetime | None:
 def ingest(
     body: EventsIn, device: Device = Depends(active_device), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
 ) -> EventsOut:
-    """Nhận một lô sự kiện. Gửi lại cùng lô (mất mạng, thử lại) không bị đếm trùng nhờ client_event_id."""
+    """Nhận một lô sự kiện (lược đồ của đề F3.1; dạng cũ của agent được đổi sang dạng mới). Gửi lại cùng lô (mất mạng, thử lại)
+    không bị đếm trùng nhờ client_event_id."""
+    events = body.upgraded()
     now = ctx.clock.now()
     oldest = now - timedelta(days=ctx.settings.retention_days)
     existing = set(
         db.scalars(
             select(UsageEvent.client_event_id).where(
-                UsageEvent.device_id == device.id, UsageEvent.client_event_id.in_([e.client_event_id for e in body.events])
+                UsageEvent.device_id == device.id, UsageEvent.client_event_id.in_([e.client_event_id for e in events])
             )
         )
     )
@@ -71,35 +74,35 @@ def ingest(
 
     accepted = duplicates = rejected = 0
     seen: set[str] = set()
-    for event in body.events:
+    for event in events:
         if event.client_event_id in existing or event.client_event_id in seen:
             duplicates += 1
             continue
-        moment = _parse(event.at)
+        moment = _parse(event.ts)
         if moment is None or moment < oldest or moment > now + MAX_FUTURE:
             rejected += 1
             continue
-        name = event.name
-        if event.kind in BLOCK_KINDS:
-            pass  # ứng dụng bị chặn thì đã có trong chính sách; lý do khóa máy là chữ, giữ nguyên
-        elif event.kind == "domain":
-            name = normalize_domain(name)
-            if not name:
+        subject = event.subject
+        if event.type in DOMAIN_TYPES:
+            # Đề F3.1: chỉ tên miền cấp hai, không bao giờ địa chỉ đầy đủ hay tên miền con.
+            subject = second_level(normalize_domain(subject))
+            if not subject:
                 rejected += 1
                 continue
-        elif name not in known_apps and name not in {a["id"] for a in new_apps}:
-            new_apps.append(policy_service.new_app(name))
+        elif event.type in ("app_start", "app_stop") and subject not in known_apps and subject not in {a["id"] for a in new_apps}:
+            new_apps.append(policy_service.new_app(subject))
         seen.add(event.client_event_id)
         db.add(
             UsageEvent(
                 device_id=device.id,
                 child_id=device.child_id,
                 client_event_id=event.client_event_id,
-                at=moment.astimezone(timezone.utc).replace(tzinfo=None),
+                ts=moment.astimezone(timezone.utc).replace(tzinfo=None),
                 local_date=ctx.clock.local_date(moment),
-                kind=event.kind,
-                name=name,
-                minutes=event.minutes,
+                type=event.type,
+                subject=subject,
+                duration_sec=event.duration_sec,
+                policy_id=event.policy_id,
             )
         )
         accepted += 1
