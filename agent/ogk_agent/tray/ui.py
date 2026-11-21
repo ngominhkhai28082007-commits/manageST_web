@@ -186,6 +186,8 @@ class ClockWindow(BaseWindow):
             message, tone = decision["reason"], decision["state"]
             if decision["state"] == "block" and not view.get("enforcing"):
                 note = "Bản này chưa khóa máy thật: nó chỉ báo cho bạn biết."
+            elif decision["state"] == "block" and decision.get("scope") == "device":
+                note = "Máy sẽ tự khóa lại sau ít giây. Bạn vẫn xin thêm giờ được ở nút bên dưới."
         self._set_notice(message, note, tone)
 
         lock = (view or {}).get("upcomingLock")

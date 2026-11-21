@@ -138,6 +138,7 @@ def test_the_clock_shows_time_left_groups_and_what_is_coming(app: TrayApp) -> No
 def test_the_clock_says_why_the_child_is_blocked_and_that_it_is_only_a_warning_for_now(app: TrayApp) -> None:
     app.on_status(active_status(decision={"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}))
     app.open_clock()
+    app.root.update_idletasks()  # cửa sổ đã tự mở và vừa vẽ lại: chạy lượt vẽ của tkinter trước khi đọc chữ đang hiện
     shown = " | ".join(texts(app.windows[ui.ClockWindow].top))
     assert "Bạn đã dùng hết giờ hôm nay." in shown
     assert "chưa khóa máy thật" in shown  # lát 2 chưa chặn thật: không được để trẻ hiểu nhầm là đã bị khóa
@@ -314,6 +315,19 @@ def test_each_warning_milestone_pops_up_once_even_though_the_minutes_keep_changi
         "Còn 1 phút là hết giờ hôm nay.",
         "Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.",
     ]
+
+
+def test_a_device_lock_opens_the_clock_with_the_reason_and_a_way_to_ask_for_time(app: TrayApp) -> None:
+    """B2: máy bị khóa thật thì trẻ mở khóa xong phải thấy ngay vì sao, không bị khóa trong im lặng."""
+    app.on_status(active_status())
+    locked = active_status(decision={"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}, enforcing=True)
+    app.on_status(locked)
+    window = app.windows[ui.ClockWindow]
+    assert window.notice_text.cget("text") == "Bạn đã dùng hết giờ hôm nay."
+    assert "khóa lại" in window.notice_note.cget("text")
+    window.close()
+    app.on_status(locked)  # vẫn đợt khóa đó: không bật lại cửa sổ trẻ vừa đóng
+    assert ui.ClockWindow not in app.windows
 
 
 def test_the_reason_window_opens_once_for_each_new_block_but_not_for_an_old_one(app: TrayApp) -> None:

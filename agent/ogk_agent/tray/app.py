@@ -150,6 +150,9 @@ class TrayApp:
         if key != self._last_decision:
             if self._last_decision is not None and decision.get("state") in ("remind", "block"):
                 self._notify(decision["reason"])  # đổi sang nhắc hoặc chặn: báo cho trẻ biết ngay, không chờ trẻ mở cửa sổ
+            if state == "block" and decision.get("scope") == "device":
+                # Khóa cả máy: mở sẵn cửa sổ Đồng hồ (luôn trên cùng) để trẻ mở khóa xong là thấy ngay vì sao và xin thêm giờ được.
+                self._open(ClockWindow)
             self._last_decision = key
         self._refresh_windows()
         self._show_blocked_app(status)

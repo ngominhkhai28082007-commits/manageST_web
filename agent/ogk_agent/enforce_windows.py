@@ -2,7 +2,10 @@
 
 Ứng dụng bị chặn (đề F2.2): gửi WM_CLOSE để ứng dụng tự đóng êm (trẻ kịp lưu bài), quá `CLOSE_GRACE_SECONDS` vẫn chạy thì
 TerminateProcess. Lý do bị chặn hiện ở cửa sổ của biểu tượng khay, không bao giờ đóng ứng dụng trong im lặng.
-Khóa cả máy (hết giờ, giờ ngủ, "Khóa ngay") là việc của lát 3 phần sau (B2): ở đây vẫn chỉ ghi nhật ký."""
+
+Khóa cả máy (đề F1.1, F1.2: hết giờ, giờ ngủ, "Khóa ngay"): LockWorkStation ngay khi có quyết định khóa. Trẻ mở khóa trong lúc vẫn
+bị chặn thì có `RELOCK_SECONDS` để đọc lý do và xin thêm giờ ở cửa sổ Đồng hồ (Tray tự mở), rồi máy khóa lại. Khóa lại tức thì
+nghe chặt hơn nhưng trẻ sẽ không bao giờ biết vì sao máy cứ tự khóa (Quy định 4: không chặn trong im lặng)."""
 
 from __future__ import annotations
 
@@ -22,6 +25,8 @@ log = logging.getLogger("ogk_agent")
 
 #: Gửi yêu cầu đóng êm rồi chờ chừng này giây mới đóng hẳn.
 CLOSE_GRACE_SECONDS = 5.0
+#: Trẻ mở khóa máy trong lúc vẫn bị chặn: chừng này giây để đọc lý do và xin thêm giờ, rồi khóa lại.
+RELOCK_SECONDS = 20.0
 #: Không bao giờ đóng, dù chính sách ghi gì: vỏ Windows, màn hình khóa, chính Giờ Xanh (chạy bằng Python), và những thứ trẻ cần để
 #: tự gỡ app hay xem chuyện gì đang chạy (Quy định 4: chặn ứng dụng không được thành cách khóa trẻ khỏi quyền của mình).
 PROTECTED = frozenset({
@@ -40,18 +45,51 @@ class Processes(Protocol):
     def terminate(self, pids: Iterable[int]) -> None: ...
 
 
-class WindowsActions(LogOnlyActions):
-    """Vẫn ghi nhật ký như `LogOnlyActions`, thêm việc đóng thật ứng dụng bị chặn."""
+class Session(Protocol):
+    def is_locked(self) -> bool: ...
 
-    def __init__(self, processes: Processes | None = None, steady: Callable[[], float] = time.monotonic) -> None:
+    def lock(self) -> None: ...
+
+
+class WindowsActions(LogOnlyActions):
+    """Vẫn ghi nhật ký như `LogOnlyActions`, thêm việc đóng thật ứng dụng bị chặn và khóa thật cả máy."""
+
+    def __init__(self, processes: Processes | None = None, steady: Callable[[], float] = time.monotonic, session: Session | None = None) -> None:
         super().__init__()
         self._processes = processes or Win32Processes()
+        self._session = session or Win32Session()
         self._steady = steady
         #: Ứng dụng đang bị đóng -> lúc bắt đầu đóng êm.
         self._closing: dict[str, float] = {}
+        #: Đã khóa máy ít nhất một lần cho đợt chặn này; lúc thấy trẻ vừa mở khóa (để đếm `RELOCK_SECONDS`).
+        self._locked_once = False
+        self._unlocked_at: float | None = None
 
     def apply(self, decision: Decision, app: str | None) -> None:
         super().apply(decision, app)
+        self._apply_device(decision)
+        self._apply_app(decision, app)
+
+    def _apply_device(self, decision: Decision) -> None:
+        if decision.state != "block" or decision.scope != "device":
+            self._locked_once, self._unlocked_at = False, None  # hết bị chặn: lần sau lại khóa ngay
+            return
+        if self._session.is_locked():
+            self._locked_once, self._unlocked_at = True, None
+            return
+        now = self._steady()
+        if not self._locked_once:
+            log.warning("Khóa máy. Lý do: %s", decision.reason)
+            self._session.lock()
+            self._locked_once = True
+        elif self._unlocked_at is None:
+            self._unlocked_at = now  # trẻ vừa mở khóa: cho thời gian đọc lý do ở cửa sổ Đồng hồ
+        elif now - self._unlocked_at >= RELOCK_SECONDS:
+            log.warning("Khóa lại máy sau %.0f giây vì vẫn đang bị chặn. Lý do: %s", RELOCK_SECONDS, decision.reason)
+            self._session.lock()
+            self._unlocked_at = None
+
+    def _apply_app(self, decision: Decision, app: str | None) -> None:
         if decision.state != "block" or decision.scope != "app" or not app or app in PROTECTED:
             self._closing.clear()  # không còn ứng dụng nào đang bị chặn ở trước mặt trẻ
             return
@@ -68,8 +106,11 @@ class WindowsActions(LogOnlyActions):
             self._closing.pop(app, None)
 
     def release(self) -> None:
+        """Máy ngừng được quản lý hoặc agent tự dừng: thôi đóng và thôi khóa lại. Không mở khóa hộ trẻ được (Windows chỉ mở bằng mật khẩu),
+        nhưng lần trẻ mở khóa sau sẽ không bị khóa lại nữa."""
         super().release()
         self._closing.clear()
+        self._locked_once, self._unlocked_at = False, None
 
 
 # ---- Win32 -------------------------------------------------------------------------------------------------------
@@ -160,3 +201,21 @@ class Win32Processes:
                 self._k.TerminateProcess(handle, 1)
             finally:
                 self._k.CloseHandle(handle)
+
+
+class Win32Session:
+    """Khóa phiên đăng nhập (như bấm Win+L) và hỏi phiên có đang khóa không. Phải chạy trong phiên của trẻ, không chạy được ở dịch vụ session 0."""
+
+    def __init__(self) -> None:
+        from .sensors.windows import WindowsSensor
+
+        self._sensor = WindowsSensor()
+        self._u = ctypes.WinDLL("user32", use_last_error=True)
+        self._u.LockWorkStation.restype = wintypes.BOOL
+
+    def is_locked(self) -> bool:
+        return self._sensor.input_desktop_is_locked()
+
+    def lock(self) -> None:
+        if not self._u.LockWorkStation():
+            log.warning("Không khóa được máy (lỗi Windows %d).", ctypes.get_last_error())

@@ -58,7 +58,7 @@ def test_the_machine_counts_as_locked_when_input_is_not_on_the_default_desktop(d
     sensor = WindowsSensor()
     fake = FakeUser32(desktop)
     sensor._user32 = fake
-    assert sensor._input_desktop_is_locked() is locked
+    assert sensor.input_desktop_is_locked() is locked
     assert fake.closed is (desktop is not None)  # mở được thì phải đóng lại
 
 
@@ -68,5 +68,5 @@ def test_the_lock_screen_app_in_front_also_means_locked(monkeypatch: pytest.Monk
 
     sensor = WindowsSensor()
     monkeypatch.setattr(sensor, "_foreground_app", lambda: "lockapp")
-    monkeypatch.setattr(sensor, "_input_desktop_is_locked", lambda: False)
+    monkeypatch.setattr(sensor, "input_desktop_is_locked", lambda: False)
     assert sensor.sample().locked is True

@@ -43,9 +43,9 @@ class WindowsSensor:
 
     def sample(self) -> Sample:
         app = self._foreground_app()
-        return Sample(app, self._idle_seconds(), self._input_desktop_is_locked() or app in LOCK_SCREEN_APPS)
+        return Sample(app, self._idle_seconds(), self.input_desktop_is_locked() or app in LOCK_SCREEN_APPS)
 
-    def _input_desktop_is_locked(self) -> bool:
+    def input_desktop_is_locked(self) -> bool:
         """Khi máy khóa, bàn phím và chuột chuyển sang bàn làm việc an toàn "Winlogon": tiến trình của trẻ không mở được nó,
         hoặc mở được nhưng tên không phải "Default". Không đọc gì trên màn hình, chỉ hỏi tên bàn làm việc."""
         desktop = self._user32.OpenInputDesktop(0, False, DESKTOP_READOBJECTS)
