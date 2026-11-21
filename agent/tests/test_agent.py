@@ -351,7 +351,7 @@ async def test_turning_the_clock_back_3_hours_gives_no_extra_time_and_is_recorde
     """Tiêu chí F1.5: lùi đồng hồ 3 giờ thì quota không tăng, và có sự kiện được ghi nhận."""
     await agent.sync_once()  # tải chính sách: 120 phút mỗi ngày
     now.advance(hours=1)  # 21:30
-    store.add_usage(TODAY, "chrome", 120 * 60)  # đã dùng hết
+    store.add_usage(TODAY, "chrome", 121 * 60)  # đã dùng hết, cả 60 giây ân hạn
     agent.watch_clock()
     before = agent.view()["today"]
     assert before["remainingMinutes"] == 0

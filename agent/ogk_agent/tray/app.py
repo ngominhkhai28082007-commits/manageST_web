@@ -142,7 +142,9 @@ class TrayApp:
         self.status = status
         self._show_state()
         decision = (status or {}).get("decision") or {}
-        key = (decision.get("state"), decision.get("reason"))
+        # Đang nhắc thì chỉ báo khi sang mốc mới (10, 5, 1 phút, rồi ân hạn), không báo lại mỗi khi số phút trong câu đổi.
+        state = decision.get("state")
+        key = (state, decision.get("warning")) if state == "remind" else (state, decision.get("reason"))
         if key != self._last_decision:
             if self._last_decision is not None and decision.get("state") in ("remind", "block"):
                 self._notify(decision["reason"])  # đổi sang nhắc hoặc chặn: báo cho trẻ biết ngay, không chờ trẻ mở cửa sổ

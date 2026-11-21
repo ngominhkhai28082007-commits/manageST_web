@@ -161,7 +161,7 @@ class Agent:
                 "remainingMinutes": decision.remaining_minutes if policy else None,
                 "byGroup": {name: round(minutes) for name, minutes in groups.items()},
             },
-            "decision": {"state": decision.state, "scope": decision.scope, "reason": decision.reason},
+            "decision": {"state": decision.state, "scope": decision.scope, "reason": decision.reason, "warning": decision.warning},
             "currentApp": self.last_app,
             "upcomingLock": {"name": lock["name"], "from": lock["from"]} if lock else None,
             # Lát 1 và 2 chỉ ghi nhật ký. Báo cho trẻ biết để không ai hiểu nhầm rằng máy đang bị khóa thật.

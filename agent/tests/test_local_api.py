@@ -170,7 +170,7 @@ async def test_status_shows_remaining_time_by_group_and_the_current_app(api: Loc
         "usedMinutes": 35, "quotaMinutes": 120, "bonusMinutes": 0, "remainingMinutes": 85,
         "byGroup": {"Trò chơi": 10, "Học tập": 20, "Giải trí": 0, "Khác": 5},
     }
-    assert view["decision"] == {"state": "allow", "scope": None, "reason": ""}
+    assert view["decision"] == {"state": "allow", "scope": None, "reason": "", "warning": None}
     assert view["currentApp"] == "chrome"
     assert view["enforcing"] is False
 
@@ -178,10 +178,14 @@ async def test_status_shows_remaining_time_by_group_and_the_current_app(api: Loc
 async def test_status_says_why_the_child_is_reminded_or_blocked(api: LocalApi, agent: Agent) -> None:
     agent.meter.record("chrome", 115 * 60)
     async with http(api) as client:
-        assert (await client.get("/status")).json()["decision"]["reason"] == "Còn 5 phút là hết giờ hôm nay."
-        agent.meter.record("chrome", 10 * 60)
+        reminded = (await client.get("/status")).json()["decision"]
+        assert (reminded["reason"], reminded["warning"]) == ("Còn 5 phút là hết giờ hôm nay.", 5)
+        agent.meter.record("chrome", 5 * 60)
+        grace = (await client.get("/status")).json()["decision"]
+        assert (grace["state"], grace["warning"]) == ("remind", 0)  # 60 giây ân hạn để lưu bài
+        agent.meter.record("chrome", 60)
         blocked = (await client.get("/status")).json()
-    assert blocked["decision"] == {"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}
+    assert blocked["decision"] == {"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay.", "warning": None}
     assert blocked["today"]["remainingMinutes"] == 0
 
 

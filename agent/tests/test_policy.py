@@ -54,7 +54,7 @@ def test_remaining_rounds_up_so_child_is_never_told_zero_early() -> None:
 
 
 def test_blocks_device_when_quota_used_up() -> None:
-    d = decide(make_policy(), used=120)
+    d = decide(make_policy(), used=121)
     assert (d.state, d.scope) == ("block", "device")
     assert d.remaining_minutes == 0
     assert "hết giờ" in d.reason.lower()
@@ -62,8 +62,8 @@ def test_blocks_device_when_quota_used_up() -> None:
 
 def test_bonus_minutes_extend_quota() -> None:
     policy = make_policy()
-    assert decide(policy, used=120).state == "block"
-    assert decide(policy, used=120, bonus=30).remaining_minutes == 30
+    assert decide(policy, used=121).state == "block"
+    assert decide(policy, used=121, bonus=30).remaining_minutes == 29
 
 
 def test_zero_quota_day_blocks_everything() -> None:
@@ -89,7 +89,8 @@ def test_lock_schedule_blocks_device_inside_window() -> None:
 def test_lock_window_start_is_inclusive_and_end_is_exclusive() -> None:
     policy = make_policy(schedules=[schedule("lock", "21:00", "23:00")])
     assert decide(policy, now="20:59").state != "block"
-    assert decide(policy, now="21:00").state == "block"
+    assert decide(policy, now="21:00").warning == 0  # 60 giây ân hạn để lưu bài
+    assert decide(policy, now="21:01").state == "block"
     assert decide(policy, now="22:59").state == "block"
     assert decide(policy, now="23:00").state != "block"
 
@@ -151,7 +152,7 @@ def test_app_limit_blocks_when_reached() -> None:
 
 def test_device_lock_wins_over_app_rules() -> None:
     policy = make_policy(apps=[app_entry("game", "block")])
-    assert decide(policy, used=120, app="game").scope == "device"
+    assert decide(policy, used=121, app="game").scope == "device"
 
 
 # ---- nhắc giờ -------------------------------------------------------------------------------------------
@@ -163,8 +164,43 @@ def test_reminds_when_quota_is_about_to_run_out() -> None:
     assert d.remaining_minutes == 8
 
 
-def test_no_reminder_when_reminder_is_off() -> None:
-    assert decide(make_policy(reminderMinutes=0), used=118).state == "allow"
+def test_the_10_5_1_minute_warnings_stay_on_even_when_the_parents_reminder_is_off() -> None:
+    """Đề F1.4 bắt buộc ba mốc 10, 5, 1 phút; mốc nhắc của phụ huynh chỉ thêm một mốc sớm hơn."""
+    off = make_policy(reminderMinutes=0)
+    assert decide(off, used=105).state == "allow"  # còn 15 phút
+    assert decide(off, used=118).warning == 5
+    assert decide(make_policy(reminderMinutes=30), used=100).warning == 30
+
+
+def test_quota_warnings_step_through_10_5_and_1_minutes() -> None:
+    marks = [decide(make_policy(), used=used).warning for used in (109, 110, 114, 115, 116, 118.9, 119, 119.5)]
+    assert marks == [None, 10, 10, 5, 5, 5, 1, 1]
+
+
+def test_lock_warnings_step_through_10_5_and_1_minutes() -> None:
+    policy = make_policy(reminderMinutes=0, schedules=[schedule("lock", "21:00", "23:00")])
+    marks = [decide(policy, now=t).warning for t in ("20:49", "20:50", "20:55", "20:59")]
+    assert marks == [None, 10, 5, 1]
+
+
+def test_the_more_urgent_warning_wins() -> None:
+    policy = make_policy(schedules=[schedule("lock", "21:00", "23:00")])
+    d = decide(policy, now="20:52", used=117)  # giờ khóa còn 8 phút, quota còn 3 phút
+    assert (d.warning, d.reason) == (5, "Còn 3 phút là hết giờ hôm nay.")
+
+
+def test_running_out_of_quota_gives_60_seconds_to_save_work_then_locks() -> None:
+    d = decide(make_policy(), used=120)
+    assert (d.state, d.warning, d.remaining_minutes) == ("remind", 0, 0)
+    assert "60 giây" in d.reason
+    assert "20 giây" in decide(make_policy(), used=120 + 40 / 60).reason
+    assert decide(make_policy(), used=121).state == "block"
+
+
+def test_the_early_morning_part_of_an_overnight_lock_has_no_grace() -> None:
+    policy = make_policy(schedules=[schedule("lock", "21:00", "07:00")])
+    assert decide(policy, now="00:00").state == "block"  # đoạn sau nửa đêm không phải lúc bắt đầu khung
+    assert decide(policy, now="06:30").state == "block"
 
 
 def test_reminds_before_upcoming_lock() -> None:
@@ -176,4 +212,4 @@ def test_reminds_before_upcoming_lock() -> None:
 
 
 def test_no_reminder_while_already_blocked() -> None:
-    assert decide(make_policy(), used=120).state == "block"
+    assert decide(make_policy(), used=121).state == "block"

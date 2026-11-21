@@ -297,6 +297,25 @@ def test_the_child_is_told_the_moment_a_reminder_or_block_starts_but_not_again_a
     assert app.sent_notices == ["Còn 5 phút là hết giờ hôm nay."]
 
 
+def test_each_warning_milestone_pops_up_once_even_though_the_minutes_keep_changing(app: TrayApp) -> None:
+    """Đề F1.4: báo ở mốc 10, 5, 1 phút và lúc bắt đầu 60 giây ân hạn; không báo lại mỗi phút."""
+    app.on_status(active_status())
+
+    def remind(reason: str, warning: int) -> dict:
+        return active_status(decision={"state": "remind", "scope": None, "reason": reason, "warning": warning})
+
+    for minutes, mark in ((10, 10), (9, 10), (6, 10), (5, 5), (2, 5), (1, 1)):
+        app.on_status(remind(f"Còn {minutes} phút là hết giờ hôm nay.", mark))
+    app.on_status(remind("Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.", 0))
+    app.on_status(remind("Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 57 giây.", 0))
+    assert app.sent_notices == [
+        "Còn 10 phút là hết giờ hôm nay.",
+        "Còn 5 phút là hết giờ hôm nay.",
+        "Còn 1 phút là hết giờ hôm nay.",
+        "Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.",
+    ]
+
+
 def test_the_childs_answer_from_the_parent_pops_up(app: TrayApp) -> None:
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "pending"}])
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "approved", "grantedMinutes": 20}])
