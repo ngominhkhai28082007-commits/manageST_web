@@ -40,13 +40,17 @@ TZ = "Asia/Ho_Chi_Minh"
 class LiveServer:
     """OGK-Server thật, chạy trong một luồng riêng, trên một cổng trống, với cơ sở dữ liệu tạm."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, tls: str | None = None) -> None:
+        """`tls`: tên chứng chỉ trong tests/tls (ví dụ "may-chu") để chạy HTTPS như khi chạy thật."""
+        self._scheme = "https" if tls else "http"
+        certs = Path(__file__).parent / "tls"
+        ssl_files = {"ssl_certfile": str(certs / f"{tls}.pem"), "ssl_keyfile": str(certs / f"{tls}.key")} if tls else {}
         settings = Settings(
             database_url=f"sqlite:///{db_path}", secret_key="e2e-secret-key-e2e-secret-key-0123456789", dev_mode=True,
             run_background_jobs=False, rate_limit_per_minute=0,
         )
         app = create_app(settings, ServerClock(settings.timezone), make_engine(settings.database_url))
-        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", **ssl_files))
         self._thread = threading.Thread(target=self._server.run, daemon=True)
 
     def start(self) -> str:
@@ -55,7 +59,7 @@ class LiveServer:
         while not self._server.started:
             assert time.monotonic() < deadline, "máy chủ không khởi động được"
             time.sleep(0.02)
-        return f"http://127.0.0.1:{self._server.servers[0].sockets[0].getsockname()[1]}"
+        return f"{self._scheme}://127.0.0.1:{self._server.servers[0].sockets[0].getsockname()[1]}"
 
     def stop(self) -> None:
         self._server.should_exit = True
@@ -127,6 +131,64 @@ async def test_a_hand_edited_policy_in_the_notebook_is_caught_and_replaced_by_th
     assert world.agent.decide("chrome").state == "block"
     assert await world.agent.sync_once() is True
     assert world.store.policy() == signed and world.agent.decide("chrome").state != "block"
+
+
+@pytest.mark.filterwarnings("ignore:ssl.TLSVersion.TLSv1_1 is deprecated:DeprecationWarning")  # cố ý dùng bản cũ để thử bị từ chối
+async def test_over_https_the_agent_pairs_with_a_pinned_certificate_and_keeps_using_it(tmp_path: Path) -> None:
+    """E1, đề F5.3: máy chủ thật chạy TLS. Ghép nối ghim chứng chỉ, đồng bộ và kênh chuông dùng đúng chứng chỉ đó;
+    máy chủ chỉ nói TLS 1.2 trở lên."""
+    import ssl
+
+    from ogk_agent.tls import pinned_context
+
+    server = LiveServer(tmp_path / "server.db", tls="may-chu")
+    base = server.start()
+    pem = (Path(__file__).parent / "tls" / "may-chu.pem").read_text(encoding="ascii")
+    try:
+        parent = httpx.Client(base_url=base, timeout=10, verify=pinned_context(pem))
+        token = parent.post("/auth/register", json={"phone": "0912345678", "username": "an.me", "password": "matkhau123"}).json()["token"]
+        parent.headers["Authorization"] = f"Bearer {token}"
+        pairing = parent.post(
+            "/enroll/start",
+            json={"childName": "Bé An", "birthYear": 2015, "deviceName": "Máy của An", "os": "Windows 11", "parentAgrees": True},
+        ).json()
+        store = LocalStore(tmp_path / "agent.db")
+        enroll_client = ServerClient(base, server_cert=pem)
+        assert await pair(enroll_client, store, pairing["code"], ask=lambda claim: True)
+        await enroll_client.aclose()
+        credentials = store.credentials()
+        assert credentials.server_cert == pem
+
+        client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert)
+        agent = Agent(AgentConfig(data_dir=tmp_path, timezone=TZ), store, client, IdleSensor(), LogOnlyActions(), Clock(TZ))
+        agent.meter.record("chrome", 120)
+        assert await agent.sync_once()
+        days = parent.get("/sync/parent", params={"usageDays": 1}).json()["usage"][pairing["childId"]]
+        assert days[-1]["byApp"] == {"chrome": 2}
+
+        wake, stop = asyncio.Event(), asyncio.Event()
+        bell = asyncio.create_task(listen(credentials.server_url, credentials.token, wake, stop, ssl_context=pinned_context(pem), retry_first=0.1))
+        await asyncio.sleep(0.5)  # chờ kênh chuông nối xong qua wss
+        devices = parent.get("/devices", params={"childId": pairing["childId"]}).json()
+        parent.post(f"/devices/{devices[0]['id']}/lock")
+        await asyncio.wait_for(wake.wait(), 5)  # chuông reo qua kênh TLS đã ghim
+        stop.set()
+        await asyncio.wait_for(bell, 5)
+        await client.aclose()
+        store.close()
+        parent.close()
+
+        old = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        old.load_verify_locations(cadata=pem)
+        old.set_ciphers("DEFAULT:@SECLEVEL=0")  # để chính bên hỏi chịu nói TLS 1.1: máy chủ phải là bên từ chối
+        old.minimum_version = old.maximum_version = ssl.TLSVersion.TLSv1_1
+        with pytest.raises((ssl.SSLError, ConnectionResetError)):  # máy chủ từ chối bắt tay, hoặc cắt kết nối
+            await asyncio.open_connection("127.0.0.1", int(base.rsplit(":", 1)[1]), ssl=old, server_hostname="127.0.0.1")
+        reader, writer = await asyncio.open_connection("127.0.0.1", int(base.rsplit(":", 1)[1]), ssl=pinned_context(pem), server_hostname="127.0.0.1")
+        assert writer.get_extra_info("ssl_object").version() in ("TLSv1.2", "TLSv1.3")
+        writer.close()
+    finally:
+        server.stop()
 
 
 async def test_minutes_reach_the_parents_dashboard_and_are_never_counted_twice(world: World) -> None:

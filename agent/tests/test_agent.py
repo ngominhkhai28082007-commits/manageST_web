@@ -657,7 +657,7 @@ async def test_while_paused_the_run_loop_neither_samples_nor_talks_to_the_server
     agent.steady = lambda: now.steady
     stop = asyncio.Event()
 
-    async def no_chime(*_args) -> None:  # noqa: ANN002 - không có máy chủ WebSocket trong test này
+    async def no_chime(*_args, **_kwargs) -> None:  # noqa: ANN002, ANN003 - không có máy chủ WebSocket trong test này
         await stop.wait()
 
     monkeypatch.setattr("ogk_agent.agent.listen", no_chime)

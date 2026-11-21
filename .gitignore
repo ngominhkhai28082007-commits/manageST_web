@@ -13,6 +13,12 @@ server/*.db
 server/*.db-wal
 server/*.db-shm
 server/*.egg-info/
+# Chứng chỉ và khóa TLS thật (tạo theo server/README.md): không bao giờ commit
+server/tls/
+server/*.pem
+server/*.key
+server/*.csr
+server/*.srl
 
 # Agent (Python)
 agent/.venv/

@@ -25,6 +25,9 @@ uv venv .venv --python 3.12
 uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" nếu chỉ cần biểu tượng khay, không cần chạy test
 
 .venv/Scripts/python.exe -m ogk_agent pair --server http://127.0.0.1:8000   # nhập mã, đọc nội dung, gõ "đồng ý"
+# máy chủ ở máy khác thì bắt buộc HTTPS và agent ghim chứng chỉ (xem "Bật TLS" trong server/README.md):
+#   ... pair --server https://192.168.1.5:8443 --ca ca.pem        (CA của gia đình)
+#   ... pair --server https://192.168.1.5:8443 --fingerprint "..." (dấu vân tay SHA-256 in ở máy chủ)
 .venv/Scripts/python.exe -m ogk_agent run                                    # chạy; Ctrl+C để dừng
 .venv/Scripts/python.exe -m ogk_agent tray                                   # (cửa sổ khác) biểu tượng ở khay hệ thống cho trẻ
 .venv/Scripts/python.exe -m ogk_agent status                                 # xem trạng thái

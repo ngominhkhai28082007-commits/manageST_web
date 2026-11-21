@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 from .api import ServerClient
 from .store import LocalStore
+from .tls import require_https
 
 
 def consent_text(claim: dict) -> str:
@@ -27,11 +28,13 @@ def is_agreement(answer: str) -> bool:
 
 
 async def pair(client: ServerClient, store: LocalStore, code: str, ask: Callable[[dict], bool]) -> bool:
-    """True nếu trẻ đồng ý và máy đã được ghép nối. `ask` nhận nội dung đồng thuận, trả về lựa chọn của trẻ."""
+    """True nếu trẻ đồng ý và máy đã được ghép nối. `ask` nhận nội dung đồng thuận, trả về lựa chọn của trẻ.
+    Máy chủ phải dùng HTTPS (trừ khi chạy ngay trên máy này); chứng chỉ `client` đang ghim được lưu lại cho mọi lần sau (đề F5.3)."""
+    require_https(client.base_url)
     claim = await client.claim(code)
     agreed = ask(claim)
     reply = await client.consent(claim["claimToken"], agreed)  # không đồng ý cũng báo lên, để phụ huynh thấy
     if not agreed or not reply["agreed"]:
         return False
-    store.save_credentials(client.base_url, reply["deviceId"], reply["deviceToken"])
+    store.save_credentials(client.base_url, reply["deviceId"], reply["deviceToken"], client.server_cert)
     return True

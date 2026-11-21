@@ -40,13 +40,14 @@ Ba nguyên tắc xuyên suốt:
 ### 3.1 Ghép nối có đồng ý của trẻ
 
 1. Phụ huynh đọc chính sách, tạo mã 6 số (hết hạn sau 10 phút): `server/ogk_server/routers/enroll.py` → `start`. Máy ở trạng thái `pending`.
+   Trước khi nói gì với máy chủ, agent chọn chứng chỉ để **ghim** (E1, `agent/ogk_agent/tls.py`, `cli._certificate_to_pin`): CA của gia đình (`--ca`), hoặc chứng chỉ máy chủ đang trình mà dấu vân tay SHA-256 khớp `--fingerprint` hay được bố mẹ xác nhận bằng mắt. `http://` tới máy khác bị từ chối.
 2. Trẻ nhập mã: `enroll.py` → `claim`. Giới hạn 10 lần mỗi phút mỗi IP. Server trả nội dung đồng thuận (`content.py`) và một `claim_token`.
 3. Trẻ **tự gõ "đồng ý"**: `agent/ogk_agent/enroll.py` → `is_agreement`, `pair`. Gõ gì khác hoặc để trống đều là không đồng ý.
 4. Server nhận `consent`: `enroll.py` → `consent`. Đồng ý thì cấp token thiết bị **một lần** (chỉ lưu bản băm SHA-256), máy thành `online`. Không đồng ý vẫn được báo lên và ghi nhật ký.
-5. Agent lưu token vào sổ tay, `state = active`: `agent/ogk_agent/store.py` → `save_credentials`.
+5. Agent lưu token (mã hóa DPAPI) và chứng chỉ đã ghim vào sổ tay, `state = active`: `agent/ogk_agent/store.py` → `save_credentials`.
 6. Lệnh: `agent/ogk_agent/cli.py` → `_pair`. Tab trẻ giả lập trên web: `web/src/child/RemotePairingFlow.tsx`.
 
-**Mạng:** mọi bước là HTTP chạy trên TCP (cổng 8000 khi thử; 443 hoặc 8443 khi bật TLS). Agent là bên **chủ động gọi ra** (kết nối *outbound*): máy trẻ thường nằm sau NAT của router nhà nên máy chủ không gọi vào được, và nhờ vậy máy trẻ không phải mở cổng nào. Mã 6 số chỉ an toàn nhờ **giới hạn tần suất ở tầng ứng dụng** (10 lần mỗi phút mỗi IP, `ratelimit.py`), vì ai gọi được `/enroll/claim` cũng thử mã được. `claim_token` và token thiết bị là *bearer token* (ai cầm cũng dùng được) nên ngoài môi trường thử bắt buộc đi qua TLS: TLS chống nghe lén, chống sửa giữa đường và cho agent biết mình đang nói chuyện với đúng máy chủ.
+**Mạng:** mọi bước là HTTP chạy trên TCP (cổng 8000 khi thử; 443 hoặc 8443 khi bật TLS). Agent là bên **chủ động gọi ra** (kết nối *outbound*): máy trẻ thường nằm sau NAT của router nhà nên máy chủ không gọi vào được, và nhờ vậy máy trẻ không phải mở cổng nào. Mã 6 số chỉ an toàn nhờ **giới hạn tần suất ở tầng ứng dụng** (10 lần mỗi phút mỗi IP, `ratelimit.py`), vì ai gọi được `/enroll/claim` cũng thử mã được. `claim_token` và token thiết bị là *bearer token* (ai cầm cũng dùng được) nên ngoài môi trường thử bắt buộc đi qua TLS: TLS chống nghe lén, chống sửa giữa đường và cho agent biết mình đang nói chuyện với đúng máy chủ. Agent không tin kho CA của Windows mà chỉ tin chứng chỉ đã ghim, và việc kiểm nằm trong bắt tay TLS (OpenSSL so chuỗi chứng chỉ với neo trước khi bắt tay xong), nên máy chủ giả mạo bị cắt trước khi agent gửi byte HTTP đầu tiên (dòng `Authorization: Bearer ...`). Cùng neo dùng cho kênh chuông `wss://`.
 
 ### 3.2 Đếm giờ (mỗi 3 giây)
 

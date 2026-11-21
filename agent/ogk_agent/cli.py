@@ -1,6 +1,6 @@
 """Dòng lệnh của agent: ghép nối, chạy, xem trạng thái, gỡ.
 
-    python -m ogk_agent pair --server http://127.0.0.1:8000
+    python -m ogk_agent pair --server https://192.168.1.5:8443
     python -m ogk_agent run
     python -m ogk_agent tray
     python -m ogk_agent status
@@ -28,6 +28,7 @@ from .config import SYSTEM_DATA_DIR, AgentConfig, default_data_dir, user_data_di
 from .enroll import consent_text, is_agreement, pair
 from .local_api import LocalApi
 from .store import LocalStore
+from .tls import InsecureServer, fetch_certificate, fingerprint, require_https
 
 log = logging.getLogger("ogk_agent")
 
@@ -43,8 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timezone", default="Asia/Ho_Chi_Minh", help="Múi giờ của gia đình, khớp với máy chủ.")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("pair", help="Ghép nối máy này với tài khoản của bố mẹ.")
-    p.add_argument("--server", required=True, help="Địa chỉ máy chủ, ví dụ http://192.168.1.5:8000")
+    p.add_argument("--server", required=True, help="Địa chỉ máy chủ, ví dụ https://192.168.1.5:8443 (http:// chỉ khi máy chủ chạy trên chính máy này).")
     p.add_argument("--code", help="Mã 6 số bố mẹ đọc cho bạn (không có thì sẽ hỏi).")
+    p.add_argument("--ca", type=Path, help="Tệp chứng chỉ CA của gia đình (PEM) để ghim; không có thì ghim chứng chỉ máy chủ đang dùng.")
+    p.add_argument("--fingerprint", help="Dấu vân tay SHA-256 của chứng chỉ máy chủ (bố mẹ chép từ máy chủ), để khỏi phải so bằng mắt.")
     r = sub.add_parser("run", help="Chạy agent.")
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
     r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
@@ -82,12 +85,52 @@ def _ask_child(claim: dict) -> bool:
     return is_agreement(input("Nếu bạn đồng ý, gõ “đồng ý” rồi nhấn Enter (nhấn Enter không gõ gì là KHÔNG đồng ý): "))
 
 
+class NotConfirmed(Exception):
+    """Dấu vân tay chứng chỉ không khớp, hoặc bố mẹ chưa xác nhận: không ghép nối."""
+
+
+def _same_fingerprint(a: str, b: str) -> bool:
+    def plain(text: str) -> str:
+        return text.split("=", 1)[-1].replace(":", "").strip().upper()  # nhận cả dạng "sha256 Fingerprint=AB:CD..." của openssl
+
+    return plain(a) == plain(b)
+
+
+def _certificate_to_pin(args: argparse.Namespace) -> str | None:
+    """Chứng chỉ sẽ ghim (đề F5.3). http:// tới chính máy này thì không có gì để ghim. Bố mẹ không xác nhận thì None và không ghép nối."""
+    if not args.server.startswith("https://"):
+        return None
+    if args.ca:
+        return args.ca.read_text(encoding="ascii")
+    pem = fetch_certificate(args.server)
+    seen = fingerprint(pem)
+    if args.fingerprint:
+        if _same_fingerprint(seen, args.fingerprint):
+            return pem
+        raise NotConfirmed(f"Dấu vân tay KHÔNG khớp: máy chủ đang trình {seen}. Có thể có kẻ đứng giữa. Không ghép nối.")
+    print(f"Dấu vân tay chứng chỉ máy chủ (SHA-256): {seen}")
+    print("Bố mẹ so với dấu vân tay in ở máy chủ (xem README của server). Giống hệt thì mới tiếp tục.")
+    if input("Gõ “giống” nếu giống hệt: ").strip().lower() not in ("giống", "giong"):
+        raise NotConfirmed("Chưa xác nhận dấu vân tay nên không ghép nối.")
+    return pem
+
+
 async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
+    try:
+        require_https(args.server)
+        pem = _certificate_to_pin(args)
+    except (InsecureServer, NotConfirmed) as error:
+        print(error)
+        return 1
+    except OSError as error:  # ssl.SSLError cũng là OSError
+        print(f"Không đọc được chứng chỉ của máy chủ ({error}). Kiểm tra địa chỉ và mạng rồi thử lại.")
+        return 1
     store = LocalStore(config.db_path)
     if store.state == "active":
         print("Máy này đã được ghép nối. Muốn ghép lại, hãy chạy “uninstall” trước.")
+        store.close()
         return 1
-    client = ServerClient(args.server)
+    client = ServerClient(args.server, server_cert=pem)
     try:
         code = (args.code or input("Nhập mã 6 số bố mẹ đọc cho bạn: ")).strip()
         if await pair(client, store, code, _ask_child):
@@ -122,7 +165,7 @@ async def _run(
     from .sensors.pushed import PushedSensor
     from .sensors.windows import WindowsSensor
 
-    client = ServerClient(credentials.server_url, credentials.token)
+    client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert)
     # Chặn thật do Tray làm trong phiên của trẻ (agent có thể là dịch vụ ở session 0, không khóa được màn hình): agent chỉ ra lệnh.
     actions = TrayActions() if enforce else LogOnlyActions()
     # Lát 4: agent không tự nhìn cửa sổ nữa mà dùng mẫu Tray gửi tới (chuẩn bị chạy thành dịch vụ ở session 0, không thấy màn hình).
@@ -352,6 +395,10 @@ def _status(config: AgentConfig) -> int:
     if credentials:
         used = sum(store.usage_seconds(clock.today().isoformat()).values()) / 60
         print(f"Máy chủ: {credentials.server_url}")
+        if credentials.server_cert:
+            print(f"Chứng chỉ đã ghim (SHA-256): {fingerprint(credentials.server_cert)}")
+        elif credentials.server_url.startswith("https://"):
+            print("Chứng chỉ: chưa ghim (máy ghép nối từ bản cũ). Gỡ rồi ghép nối lại để ghim.")
         print(f"Chính sách bản: {store.policy_version()}")
         print(f"Hôm nay đã dùng: {used:.0f} phút. Còn {store.outbox_count()} sự kiện chờ gửi.")
     store.close()
@@ -366,7 +413,7 @@ async def _uninstall(config: AgentConfig) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if credentials is not None and store.state == "active":
-        client = ServerClient(credentials.server_url, credentials.token)
+        client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert)
         try:
             await client.uninstall_self()
             print("Đã báo cho máy chủ: máy này ngừng được quản lý.")

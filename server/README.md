@@ -31,14 +31,40 @@ OGK_DEV_MODE=1 .venv/Scripts/python.exe -m ogk_server.seed     # cùng thư mụ
 
 Tạo tài khoản `an.me` / `matkhau123`, trẻ Bé An với chính sách đầy đủ và 7 ngày số liệu. Chạy lại không tạo trùng. **Chỉ chạy khi bật `OGK_DEV_MODE`** (từ chối nếu không), và không bao giờ tự chạy lúc khởi động: tài khoản có mật khẩu công khai không được nằm trên máy chủ thật.
 
-### Bật TLS (khi chạy thật trong LAN hoặc VPS)
+### Bật TLS (bắt buộc khi chạy thật trong LAN hoặc VPS, đề F5.3)
+
+Agent **không ghép nối qua `http://`** tới máy khác (chỉ cho phép `http://127.0.0.1` lúc phát triển), và **ghim chứng chỉ** lúc ghép nối: từ
+đó chỉ tin đúng chứng chỉ đó, cả HTTPS lẫn kênh chuông `wss://`. Máy chủ giả mạo bị từ chối ngay trong bắt tay TLS, trước khi nhận được token.
+Uvicorn dùng thư viện `ssl` của Python 3.12, mặc định **chỉ nói TLS 1.2 trở lên** (e2e `test_over_https_...` thử TLS 1.1 và bị từ chối).
+
+**Cách nên dùng: CA riêng của gia đình.** Agent ghim CA, nên đổi hay gia hạn chứng chỉ máy chủ (do CA đó ký) không phải ghép nối lại.
+Chạy trong Git Bash, ở thư mục `server/` (thư mục `tls/` đã nằm trong `.gitignore`); đổi `192.168.1.5` thành địa chỉ của máy chủ:
 
 ```bash
-uvicorn ogk_server.main:create_app --factory --host 0.0.0.0 --port 8443 \
-  --ssl-keyfile key.pem --ssl-certfile cert.pem
+export MSYS_NO_PATHCONV=1   # Git Bash: để "/CN=..." không bị đổi thành đường dẫn
+mkdir -p tls && cd tls
+# 1. CA của gia đình: làm một lần. Giữ kỹ ca.key (ví dụ trên USB), đừng để trên máy chủ.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj "/CN=Gio Xanh CA gia dinh" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.pem
+# 2. Chứng chỉ máy chủ, đúng địa chỉ agent sẽ gọi (IP hoặc tên).
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=gioxanh" -keyout key.pem -out server.csr
+printf "subjectAltName=IP:192.168.1.5,DNS:gioxanh.lan\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n" > ext.cnf
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 825 -extfile ext.cnf -out cert.pem
+cd ..
+uvicorn ogk_server.main:create_app --factory --host 0.0.0.0 --port 8443 --ssl-keyfile tls/key.pem --ssl-certfile tls/cert.pem
 ```
 
-Kiến trúc yêu cầu TLS 1.2 trở lên. Hoặc đặt sau một reverse proxy (Caddy, nginx) lo chứng chỉ rồi chạy Uvicorn trên 127.0.0.1.
+Trên máy trẻ, chép `ca.pem` (công khai, không phải bí mật) rồi:
+`python -m ogk_agent pair --server https://192.168.1.5:8443 --ca ca.pem`.
+
+**Cách nhanh: chứng chỉ tự ký** (`openssl req -x509 ... -addext "subjectAltName=IP:192.168.1.5"`). Lấy dấu vân tay trên máy chủ bằng
+`openssl x509 -noout -fingerprint -sha256 -in tls/cert.pem`, rồi trên máy trẻ chạy
+`pair --server https://192.168.1.5:8443 --fingerprint "<dòng vừa in>"`. Không có `--fingerprint` thì agent in dấu vân tay nó thấy và hỏi
+bố mẹ có giống không. Agent ghim chính chứng chỉ này, nên đổi chứng chỉ máy chủ thì phải gỡ rồi ghép nối lại.
+
+Có thể đặt sau một reverse proxy (Caddy, nginx) lo chứng chỉ rồi chạy Uvicorn trên 127.0.0.1; khi đó ghép nối không có `--ca` thì agent
+ghim chứng chỉ của reverse proxy (gia hạn chứng chỉ là phải ghép nối lại, nên `--ca` vẫn tốt hơn). Dashboard web gọi máy chủ theo
+`VITE_API_URL`: dùng CA gia đình thì nhập `ca.pem` vào trình duyệt của bố mẹ (hoặc chấp nhận cảnh báo một lần).
 
 ## Cấu hình (biến môi trường)
 

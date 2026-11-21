@@ -30,6 +30,7 @@ from .policy import EMPTY_POLICY, Decision, evaluate, quota_for, upcoming_lock
 from .sensors import UNKNOWN_APP, Sample, Sensor
 from .sensors.pushed import PushedSensor
 from .store import LocalStore
+from .tls import context_for
 from .usage import UsageMeter
 from .web_time import BROWSERS, SiteTracker
 
@@ -503,7 +504,9 @@ class Agent:
         tasks = [
             asyncio.create_task(self._sample_loop(stop)),
             asyncio.create_task(self._sync_loop(stop, wake)),
-            asyncio.create_task(listen(credentials.server_url, credentials.token, wake, stop)),
+            asyncio.create_task(
+                listen(credentials.server_url, credentials.token, wake, stop, ssl_context=context_for(credentials.server_url, credentials.server_cert))
+            ),
         ]
         try:
             await stop.wait()

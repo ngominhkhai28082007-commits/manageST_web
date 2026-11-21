@@ -25,7 +25,7 @@ def paired(tmp_path: Path) -> AgentConfig:
 def use_server(monkeypatch: pytest.MonkeyPatch, handler) -> list[str]:  # noqa: ANN001
     calls: list[str] = []
 
-    def fake(base_url: str, token: str | None = None) -> ServerClient:
+    def fake(base_url: str, token: str | None = None, **_kwargs: object) -> ServerClient:
         def recording(request: httpx.Request) -> httpx.Response:
             calls.append(f"{request.method} {request.url.path}")
             return handler(request)

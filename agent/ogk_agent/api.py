@@ -1,4 +1,4 @@
-"""Cầu nối tới OGK-Server (HTTPS). Chỉ có ba loại lỗi agent cần phân biệt:
+"""Cầu nối tới OGK-Server (HTTPS, chỉ tin chứng chỉ đã ghim: `tls.py`). Chỉ có ba loại lỗi agent cần phân biệt:
 
 - Revoked (403): máy đã thu hồi đồng thuận hoặc đã gỡ. Agent phải ngừng ghi NGAY (Quy định 4).
 - Unauthorized (401): token không còn hợp lệ, coi như máy không còn được ghép nối.
@@ -10,6 +10,8 @@ from __future__ import annotations
 import base64
 
 import httpx
+
+from .tls import context_for
 
 
 class ApiError(Exception):
@@ -45,13 +47,18 @@ def _message(response: httpx.Response) -> str:
 
 
 class ServerClient:
-    def __init__(self, base_url: str, token: str | None = None, *, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 15.0) -> None:
+    def __init__(
+        self, base_url: str, token: str | None = None, *, server_cert: str | None = None, transport: httpx.AsyncBaseTransport | None = None,
+        timeout: float = 15.0,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.server_cert = server_cert
         self._token = token
         # Không giữ kết nối rảnh quá 1 giây: máy chủ thường đóng kết nối rảnh sau 2 đến 5 giây, và dùng lại đúng lúc nó đóng thì
         # gặp ReadError. Một đợt gọi dồn dập (heartbeat, lệnh, gửi sự kiện) vẫn dùng chung một kết nối; giữa hai heartbeat đóng đi cũng không tốn gì.
         self._http = httpx.AsyncClient(
-            base_url=self.base_url, transport=transport, timeout=timeout, limits=httpx.Limits(keepalive_expiry=1.0)
+            base_url=self.base_url, transport=transport, timeout=timeout, limits=httpx.Limits(keepalive_expiry=1.0),
+            verify=context_for(self.base_url, server_cert) or True,
         )
 
     async def aclose(self) -> None:

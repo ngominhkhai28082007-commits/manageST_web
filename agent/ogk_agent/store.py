@@ -53,6 +53,8 @@ class Credentials:
     server_url: str
     device_id: str
     token: str
+    #: Chứng chỉ ghim lúc ghép nối (PEM): của máy chủ, hoặc CA của gia đình (đề F5.3). None: máy ghép nối trước E1, hoặc http tới chính máy này.
+    server_cert: str | None = None
 
 
 class LocalStore:
@@ -118,14 +120,19 @@ class LocalStore:
             return value
         return SECRET_PREFIX + base64.b64encode(dpapi.protect(value.encode("utf-8"))).decode("ascii")
 
-    def save_credentials(self, server_url: str, device_id: str, token: str) -> None:
+    def save_credentials(self, server_url: str, device_id: str, token: str, server_cert: str | None = None) -> None:
+        """Chứng chỉ ghim không phải bí mật (máy chủ trình nó cho mọi người) nên không mã hóa; thứ cần là không ai sửa được,
+        do ACL của thư mục ProgramData lo (F5.7)."""
+        values = (("server_url", server_url), ("device_id", device_id), ("token", self._seal(token)), ("server_cert", server_cert or ""), ("state", "active"))
         with self._db:
-            for key, value in (("server_url", server_url), ("device_id", device_id), ("token", self._seal(token)), ("state", "active")):
+            for key, value in values:
                 self._db.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
     def credentials(self) -> Credentials | None:
         server_url, device_id, token = self._get("server_url"), self._get("device_id"), self._get_secret("token")
-        return Credentials(server_url, device_id, token) if server_url and device_id and token else None
+        if not (server_url and device_id and token):
+            return None
+        return Credentials(server_url, device_id, token, self._get("server_cert") or None)
 
     # ---- chính sách ----------------------------------------------------------------------
 
