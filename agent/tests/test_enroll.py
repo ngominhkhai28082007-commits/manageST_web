@@ -29,7 +29,7 @@ def server(agreed_token: str | None = "ogk_secret") -> httpx.MockTransport:
         body = request.read().decode()
         agree = '"agree":true' in body.replace(" ", "")
         if agree and agreed_token:
-            return httpx.Response(200, json={"agreed": True, "deviceToken": agreed_token, "deviceId": "dev1"})
+            return httpx.Response(200, json={"agreed": True, "deviceId": "dev1", "refreshToken": agreed_token, "accessToken": "ogka_acc", "expiresIn": 900})
         return httpx.Response(200, json={"agreed": False})
 
     transport = httpx.MockTransport(handler)

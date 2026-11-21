@@ -5,13 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .context import AppContext
 from .db import session_scope
 from .models import Account, Child, Device
-from .security import decode_access_token, hash_secret
+from .security import decode_access_token, decode_device_access_token
 
 #: Trạng thái của thiết bị đang chạy và được phép gửi dữ liệu.
 ACTIVE = ("online", "offline")
@@ -37,7 +36,7 @@ def _unauthorized(message: str = "Cần đăng nhập.") -> HTTPException:
 
 def current_account(request: Request, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> Account:
     token = _bearer(request)
-    if not token or token.startswith("ogk_"):
+    if not token or token.startswith("ogk"):  # token thiết bị (truy cập "ogka_" hay làm mới "ogk_") không bao giờ là phụ huynh
         raise _unauthorized()
     payload = decode_access_token(ctx.settings.secret_key, token, ctx.clock.now())
     if payload is None:
@@ -49,14 +48,21 @@ def current_account(request: Request, db: Session = Depends(get_db), ctx: AppCon
     return account
 
 
-def current_device(request: Request, db: Session = Depends(get_db)) -> Device:
-    """Thiết bị gọi bằng token thiết bị. Thiết bị đã thu hồi hoặc đã gỡ thì bị từ chối: app phải ngừng ghi ngay."""
+def device_for_access_token(db: Session, ctx: AppContext, token: str) -> Device | None:
+    """Thiết bị của một token truy cập còn hạn. Mỗi lần gọi đều đọc lại thiết bị, nên thu hồi hay gỡ có hiệu lực ngay,
+    không phải chờ token hết 15 phút (đó là "danh sách thu hồi" của đề F5.4: trạng thái của chính thiết bị)."""
+    device_id = decode_device_access_token(ctx.settings.secret_key, token, ctx.clock.now())
+    return db.get(Device, device_id) if device_id else None
+
+
+def current_device(request: Request, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> Device:
+    """Thiết bị gọi bằng token truy cập 15 phút. Hết hạn thì 401: agent xin token mới bằng token làm mới (POST /enroll/refresh)."""
     token = _bearer(request)
-    if not token or not token.startswith("ogk_"):
+    if not token:
         raise _unauthorized("Thiếu token thiết bị.")
-    device = db.scalars(select(Device).where(Device.token_hash == hash_secret(token))).first()
+    device = device_for_access_token(db, ctx, token)
     if device is None:
-        raise _unauthorized("Token thiết bị không hợp lệ.")
+        raise _unauthorized("Token truy cập không hợp lệ hoặc đã hết hạn. Hãy xin token mới.")
     return device
 
 

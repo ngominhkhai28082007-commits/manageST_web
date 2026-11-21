@@ -27,6 +27,8 @@ def use_server(monkeypatch: pytest.MonkeyPatch, handler) -> list[str]:  # noqa: 
 
     def fake(base_url: str, token: str | None = None, **_kwargs: object) -> ServerClient:
         def recording(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/enroll/refresh":
+                return httpx.Response(200, json={"accessToken": "ogka_acc", "expiresIn": 900})  # xin token truy cập (E2)
             calls.append(f"{request.method} {request.url.path}")
             return handler(request)
 

@@ -43,7 +43,8 @@ Ba nguyên tắc xuyên suốt:
    Trước khi nói gì với máy chủ, agent chọn chứng chỉ để **ghim** (E1, `agent/ogk_agent/tls.py`, `cli._certificate_to_pin`): CA của gia đình (`--ca`), hoặc chứng chỉ máy chủ đang trình mà dấu vân tay SHA-256 khớp `--fingerprint` hay được bố mẹ xác nhận bằng mắt. `http://` tới máy khác bị từ chối.
 2. Trẻ nhập mã: `enroll.py` → `claim`. Giới hạn 10 lần mỗi phút mỗi IP. Server trả nội dung đồng thuận (`content.py`) và một `claim_token`.
 3. Trẻ **tự gõ "đồng ý"**: `agent/ogk_agent/enroll.py` → `is_agreement`, `pair`. Gõ gì khác hoặc để trống đều là không đồng ý.
-4. Server nhận `consent`: `enroll.py` → `consent`. Đồng ý thì cấp token thiết bị **một lần** (chỉ lưu bản băm SHA-256), máy thành `online`. Không đồng ý vẫn được báo lên và ghi nhật ký.
+4. Server nhận `consent`: `enroll.py` → `consent`. Đồng ý thì cấp **cặp token** (E2): token làm mới `ogk_...` trả **một lần** (chỉ lưu bản băm SHA-256) và token truy cập `ogka_...` hạn 15 phút; máy thành `online`. Không đồng ý vẫn được báo lên và ghi nhật ký.
+   Từ đó mọi API và kênh chuông dùng token truy cập; còn dưới 60 giây hay bị 401 thì agent gọi `POST /enroll/refresh` bằng token làm mới để lấy cái mới (`api.ServerClient.access_token`). Máy đã thu hồi thì `refresh` trả 403.
 5. Agent lưu token (mã hóa DPAPI) và chứng chỉ đã ghim vào sổ tay, `state = active`: `agent/ogk_agent/store.py` → `save_credentials`.
 6. Lệnh: `agent/ogk_agent/cli.py` → `_pair`. Tab trẻ giả lập trên web: `web/src/child/RemotePairingFlow.tsx`.
 
@@ -116,7 +117,7 @@ Phía agent: gặp **403** → `agent.py` → `_on_revoked` → `store.py` → `
 2. Trẻ: `routers/reports.py` → `transparency` (token thiết bị), phía agent `agent.py` → `transparency`, cửa sổ `tray/ui.py` → `TransparencyWindow`.
 3. Cả hai gọi `services/reports.py` → `build_dashboard`: một truy vấn gom 30 ngày, rồi tính 1, 7, 30 ngày trong bộ nhớ. Danh sách `parentViews` là những lần phụ huynh đã xem.
 
-**Mạng:** phụ huynh và trẻ gọi **hai endpoint khác nhau** (`/reports/{id}` bằng JWT, `/transparency` bằng token thiết bị) nhưng cùng một hàm dựng. Phân quyền dựa vào **loại token** (JWT hay `ogk_...`), **không** dựa vào địa chỉ IP: máy trẻ và máy phụ huynh có thể ở cùng một mạng LAN nên IP không phân biệt được ai là ai (và IP có thể bị giả mạo hay đổi). Máy chủ chỉ thấy địa chỉ IP nguồn của kết nối TCP, thông tin này dùng cho giới hạn tần suất và (nên bổ sung) nhật ký kiểm toán.
+**Mạng:** phụ huynh và trẻ gọi **hai endpoint khác nhau** (`/reports/{id}` bằng JWT, `/transparency` bằng token thiết bị) nhưng cùng một hàm dựng. Phân quyền dựa vào **loại token** (JWT của phụ huynh hay token truy cập `ogka_...` của máy), **không** dựa vào địa chỉ IP: máy trẻ và máy phụ huynh có thể ở cùng một mạng LAN nên IP không phân biệt được ai là ai (và IP có thể bị giả mạo hay đổi). Máy chủ chỉ thấy địa chỉ IP nguồn của kết nối TCP, thông tin này dùng cho giới hạn tần suất và (nên bổ sung) nhật ký kiểm toán.
 
 ### 3.8 Web hỏi lại trạng thái
 

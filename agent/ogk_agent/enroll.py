@@ -36,5 +36,6 @@ async def pair(client: ServerClient, store: LocalStore, code: str, ask: Callable
     reply = await client.consent(claim["claimToken"], agreed)  # không đồng ý cũng báo lên, để phụ huynh thấy
     if not agreed or not reply["agreed"]:
         return False
-    store.save_credentials(client.base_url, reply["deviceId"], reply["deviceToken"], client.server_cert)
+    # Sổ tay chỉ giữ token làm mới; token truy cập 15 phút chỉ nằm trong bộ nhớ (đề F5.4).
+    store.save_credentials(client.base_url, reply["deviceId"], reply["refreshToken"], client.server_cert)
     return True

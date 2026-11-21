@@ -167,7 +167,7 @@ async def test_over_https_the_agent_pairs_with_a_pinned_certificate_and_keeps_us
         assert days[-1]["byApp"] == {"chrome": 2}
 
         wake, stop = asyncio.Event(), asyncio.Event()
-        bell = asyncio.create_task(listen(credentials.server_url, credentials.token, wake, stop, ssl_context=pinned_context(pem), retry_first=0.1))
+        bell = asyncio.create_task(listen(credentials.server_url, client.access_token, wake, stop, ssl_context=pinned_context(pem), retry_first=0.1))
         await asyncio.sleep(0.5)  # chờ kênh chuông nối xong qua wss
         devices = parent.get("/devices", params={"childId": pairing["childId"]}).json()
         parent.post(f"/devices/{devices[0]['id']}/lock")
@@ -189,6 +189,19 @@ async def test_over_https_the_agent_pairs_with_a_pinned_certificate_and_keeps_us
         writer.close()
     finally:
         server.stop()
+
+
+async def test_a_stale_access_token_is_swapped_for_a_new_one_and_only_the_refresh_token_is_stored(world: World, tmp_path: Path) -> None:
+    """E2, đề F5.4: token truy cập 15 phút chỉ ở trong bộ nhớ; máy chủ từ chối token cũ thì agent tự xin token mới và làm tiếp."""
+    import sqlite3
+
+    await world.agent.sync_once()
+    world.client.use_access("ogka_cu-hoac-gia", 900)  # như token đã hết hạn mà agent tưởng còn
+    world.agent.meter.record("chrome", 60)
+    assert await world.agent.sync_once()
+    assert world.usage_today() == {"chrome": 1}
+    saved = " ".join(str(v) for (v,) in sqlite3.connect(tmp_path / "agent.db").execute("SELECT value FROM kv"))
+    assert "ogka_" not in saved  # sổ tay không bao giờ giữ token truy cập
 
 
 async def test_minutes_reach_the_parents_dashboard_and_are_never_counted_twice(world: World) -> None:
@@ -277,7 +290,7 @@ async def test_web_time_seen_by_the_dns_proxy_makes_the_top_10_sites_for_both_si
 async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> None:
     await world.agent.sync_once()
     wake, stop = asyncio.Event(), asyncio.Event()
-    bell = asyncio.create_task(listen(world.base, world.store.credentials().token, wake, stop))
+    bell = asyncio.create_task(listen(world.base, world.client.access_token, wake, stop))
     try:
         await asyncio.sleep(0.5)  # chờ kênh chuông nối xong
         policy = world.parent.get(f"/policy/{world.child_id}").json()

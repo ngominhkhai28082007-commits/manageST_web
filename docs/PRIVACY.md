@@ -53,7 +53,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 | Tên máy, hệ điều hành (Windows 10 hoặc 11) | Server, `devices` | Để phụ huynh phân biệt các máy | Đến khi gỡ thiết bị | Phụ huynh; trẻ |
 | Trạng thái máy, lần cuối báo về | Server, `devices` | Hiện trực tuyến hay ngoại tuyến | Đến khi gỡ thiết bị | Phụ huynh; trẻ |
 | Thời điểm hai bên đồng ý, phiên bản chính sách đã đồng ý | Server, `devices` | Bằng chứng đồng ý của cả phụ huynh và trẻ | Đến khi gỡ thiết bị | Phụ huynh; trẻ (mục "Lịch sử đồng thuận") |
-| Bản băm token thiết bị | Server, `devices` | Xác thực máy. Token gốc chỉ trả **một lần** cho máy | Đến khi thu hồi hoặc gỡ | Không ai xem được |
+| Bản băm token làm mới của thiết bị | Server, `devices` | Xác thực máy. Token gốc chỉ trả **một lần** cho máy; từ đó máy đổi nó lấy token truy cập 15 phút (không lưu ở đâu cả, máy chủ kiểm bằng chữ ký) | Đến khi thu hồi hoặc gỡ | Không ai xem được |
 | Mã ghép nối 6 số | Server, `pairings` | Ghép nối | Hiệu lực 10 phút; bản ghi mất khi hủy ghép nối hoặc gỡ thiết bị | Phụ huynh |
 
 ### C. Chính sách do phụ huynh đặt

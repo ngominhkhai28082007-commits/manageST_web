@@ -12,7 +12,7 @@ type Claim = {
   notCollected: string[]
 }
 
-type Consent = { agreed: boolean; deviceToken?: string; deviceId?: string }
+type Consent = { agreed: boolean; refreshToken?: string; deviceId?: string }
 
 /**
  * Bản máy chủ thật của màn ghép nối, theo đúng hai bước của /enroll:
@@ -46,8 +46,9 @@ export default function RemotePairingFlow() {
     setError(undefined)
     try {
       const reply = await api<Consent>('POST', '/enroll/consent', { body: { claimToken: claim.claimToken, agree } })
-      if (reply.agreed && reply.deviceToken && reply.deviceId) {
-        await remote.pair({ token: reply.deviceToken, deviceId: reply.deviceId })
+      if (reply.agreed && reply.refreshToken && reply.deviceId) {
+        // Chỉ giữ token làm mới; token truy cập 15 phút do api() tự xin khi cần (đề F5.4).
+        await remote.pair({ token: reply.refreshToken, deviceId: reply.deviceId })
         setPhase('agreed')
       } else {
         setPhase('declined')

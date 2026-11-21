@@ -505,7 +505,8 @@ class Agent:
             asyncio.create_task(self._sample_loop(stop)),
             asyncio.create_task(self._sync_loop(stop, wake)),
             asyncio.create_task(
-                listen(credentials.server_url, credentials.token, wake, stop, ssl_context=context_for(credentials.server_url, credentials.server_cert))
+                listen(credentials.server_url, self.client.access_token, wake, stop,
+                       ssl_context=context_for(credentials.server_url, credentials.server_cert))
             ),
         ]
         try:

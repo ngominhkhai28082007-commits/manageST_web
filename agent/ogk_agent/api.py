@@ -3,11 +3,16 @@
 - Revoked (403): máy đã thu hồi đồng thuận hoặc đã gỡ. Agent phải ngừng ghi NGAY (Quy định 4).
 - Unauthorized (401): token không còn hợp lệ, coi như máy không còn được ghép nối.
 - Unreachable: mất mạng hoặc máy chủ lỗi tạm thời. Giữ dữ liệu, thử lại sau.
+
+Cặp token (đề F5.4): sổ tay chỉ giữ token làm mới. Token truy cập 15 phút chỉ nằm trong bộ nhớ; sắp hết hạn hay bị máy chủ báo
+401 thì tự xin token mới rồi gửi lại đúng một lần. Chỉ khi chính token làm mới bị từ chối mới là Unauthorized (máy không còn ghép nối).
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import time
 
 import httpx
 
@@ -46,14 +51,24 @@ def _message(response: httpx.Response) -> str:
     return detail if isinstance(detail, str) else "Dữ liệu gửi lên không hợp lệ."
 
 
+#: Xin token truy cập mới khi cái đang có còn dưới ngần này giây: không bao giờ gửi một token sắp hết hạn giữa đường.
+REFRESH_MARGIN_SECONDS = 60.0
+
+
 class ServerClient:
     def __init__(
         self, base_url: str, token: str | None = None, *, server_cert: str | None = None, transport: httpx.AsyncBaseTransport | None = None,
         timeout: float = 15.0,
     ) -> None:
+        """`token`: token làm mới của máy (None lúc chưa ghép nối)."""
         self.base_url = base_url.rstrip("/")
         self.server_cert = server_cert
-        self._token = token
+        self._refresh_token = token
+        self._access: str | None = None
+        self._access_until = 0.0  # theo đồng hồ đơn điệu: đổi giờ máy không làm token "trẻ lại" hay hết hạn sớm
+        self._refreshing = asyncio.Lock()
+        #: Đồng hồ đơn điệu, test thay bằng đồng hồ giả.
+        self.steady = time.monotonic
         # Không giữ kết nối rảnh quá 1 giây: máy chủ thường đóng kết nối rảnh sau 2 đến 5 giây, và dùng lại đúng lúc nó đóng thì
         # gặp ReadError. Một đợt gọi dồn dập (heartbeat, lệnh, gửi sự kiện) vẫn dùng chung một kết nối; giữa hai heartbeat đóng đi cũng không tốn gì.
         self._http = httpx.AsyncClient(
@@ -64,12 +79,33 @@ class ServerClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    def use_access(self, token: str, expires_in: float) -> None:
+        """Token truy cập vừa nhận (lúc đồng ý ghép nối, hay từ /enroll/refresh)."""
+        self._access, self._access_until = token, self.steady() + expires_in
+
+    async def access_token(self) -> str:
+        """Token truy cập còn dùng được, xin mới nếu sắp hết hạn. Kênh chuông cũng lấy token ở đây trước mỗi lần nối."""
+        async with self._refreshing:  # nhiều lệnh gọi cùng lúc chỉ xin một lần
+            if self._access is None or self.steady() > self._access_until - REFRESH_MARGIN_SECONDS:
+                reply = (await self._send("POST", "/enroll/refresh", json={"refreshToken": self._refresh_token})).json()
+                self.use_access(reply["accessToken"], reply["expiresIn"])
+            return self._access
+
     async def _request(self, method: str, path: str, *, json: dict | None = None, headers: dict | None = None) -> httpx.Response:
-        headers = dict(headers or {})
-        if self._token:
-            headers["Authorization"] = f"Bearer {self._token}"
+        if not self._refresh_token:  # chưa ghép nối: claim, consent
+            return await self._send(method, path, json=json, headers=headers)
+        token = await self.access_token()
         try:
-            response = await self._http.request(method, path, json=json, headers=headers)
+            return await self._send(method, path, json=json, headers={**(headers or {}), "Authorization": f"Bearer {token}"})
+        except Unauthorized:
+            # Token truy cập bị từ chối (hết hạn sớm hơn mình tính, máy chủ đổi khóa): xin mới rồi thử lại đúng một lần.
+            self._access = None
+            token = await self.access_token()
+            return await self._send(method, path, json=json, headers={**(headers or {}), "Authorization": f"Bearer {token}"})
+
+    async def _send(self, method: str, path: str, *, json: dict | None = None, headers: dict | None = None) -> httpx.Response:
+        try:
+            response = await self._http.request(method, path, json=json, headers=headers or {})
         except httpx.TransportError as error:
             # str(error) có khi rỗng (ví dụ ReadError), nên luôn kèm tên loại lỗi để người đọc nhật ký biết chuyện gì xảy ra.
             raise Unreachable(f"{type(error).__name__}: {error}".rstrip(": ")) from error

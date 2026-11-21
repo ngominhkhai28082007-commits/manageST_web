@@ -42,8 +42,10 @@ class HttpsServer:
 
         class Handler(BaseHTTPRequestHandler):
             def _answer(self) -> None:
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))  # đọc hết thân, để kết nối dùng lại được
                 received.append((self.command, self.path, self.headers.get("Authorization")))
-                body = json.dumps({}).encode()
+                tokens = {"accessToken": "ogka_acc", "expiresIn": 900}  # E2: token làm mới đổi lấy token truy cập
+                body = json.dumps(tokens if self.path == "/enroll/refresh" else {}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -84,7 +86,7 @@ async def test_the_pinned_server_is_trusted(https) -> None:  # noqa: ANN001
     client = ServerClient(server.url, "ogk_tok", server_cert=pem(SERVER))
     assert await client.transparency() == {}
     await client.aclose()
-    assert server.received == [("GET", "/transparency", "Bearer ogk_tok")]
+    assert server.received == [("POST", "/enroll/refresh", None), ("GET", "/transparency", "Bearer ogka_acc")]
 
 
 async def test_an_impostor_with_the_same_name_is_refused_before_it_sees_the_token(https) -> None:  # noqa: ANN001

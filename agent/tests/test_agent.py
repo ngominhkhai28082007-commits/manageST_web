@@ -69,6 +69,9 @@ class FakeClient:
         latest = self.policy["version"]
         return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
 
+    async def access_token(self) -> str:
+        return "ogka_fake"
+
     async def fetch_policy_key(self) -> bytes:
         self.calls.append(("key",))
         return self.key

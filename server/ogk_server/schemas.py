@@ -198,9 +198,21 @@ class ConsentIn(ApiModel):
 
 class ConsentOut(ApiModel):
     agreed: bool
-    #: Chỉ có khi trẻ đồng ý, và chỉ trả MỘT lần. Agent phải lưu lại ngay.
-    device_token: str | None = None
     device_id: str | None = None
+    #: Chỉ có khi trẻ đồng ý. Token làm mới chỉ trả MỘT lần: agent phải lưu lại ngay (đề mục 4.3 P1: cặp token).
+    refresh_token: str | None = None
+    access_token: str | None = None
+    #: Số giây token truy cập còn dùng được.
+    expires_in: int | None = None
+
+
+class RefreshIn(ApiModel):
+    refresh_token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class AccessOut(ApiModel):
+    access_token: str
+    expires_in: int
 
 
 # ---- chính sách ---------------------------------------------------------------------

@@ -75,6 +75,7 @@ ghim chứng chỉ của reverse proxy (gia hạn chứng chỉ là phải ghép
 | `OGK_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ gia đình: quyết định "hôm nay", khung giờ ngủ |
 | `OGK_RETENTION_DAYS` | `90` | Dữ liệu sử dụng tự xóa sau ngần này ngày |
 | `OGK_TOKEN_HOURS` | `12` | Hạn token đăng nhập |
+| `OGK_DEVICE_ACCESS_MINUTES` | `15` | Hạn token truy cập của máy trẻ (đề F5.4); token làm mới sống tới khi thu hồi hoặc gỡ |
 | `OGK_PAIRING_MINUTES` | `10` | Hạn mã ghép nối |
 | `OGK_OFFLINE_AFTER_SECONDS` | `180` | Quá lâu không heartbeat thì máy hiện ngoại tuyến |
 | `OGK_RATE_LIMIT_PER_MINUTE` | `300` | Số yêu cầu mỗi phút cho mỗi IP (0 là tắt) |
@@ -83,7 +84,7 @@ ghim chứng chỉ của reverse proxy (gia hạn chứng chỉ là phải ghép
 
 ## Các nhóm API
 
-Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token thiết bị (`Bearer ogk_...`).
+Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token truy cập 15 phút (`Bearer ogka_...`), xin bằng token làm mới qua `POST /enroll/refresh` `{"refreshToken": "ogk_..."}`.
 
 | Nhóm | Endpoint chính | Ai gọi |
 |---|---|---|
@@ -114,7 +115,7 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng 
 ## Bảo mật
 
 - Mật khẩu (ít nhất 10 ký tự khi đặt) băm bằng scrypt; token phụ huynh là JWT HS256 có hạn, tự mất hiệu lực khi đổi mật khẩu (`token_epoch`).
-- Token thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
+- Token làm mới của thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; token truy cập là JWT 15 phút ký bằng khóa riêng cho thiết bị; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
 - Đăng nhập sai và "quên mật khẩu" trả cùng một thông điệp dù tài khoản có tồn tại hay không.
 - Chống đoán: giới hạn 5 lần đăng nhập sai mỗi 15 phút cho mỗi chuỗi định danh gõ vào (tên đăng nhập hoặc số điện thoại), 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
 - Nhật ký kiểm toán lưu thêm IP của phụ huynh ở mỗi việc phụ huynh làm (chỉ phụ huynh thấy: có ở `/audit` và `/sync/parent`, hiện thành cột IP trên web; Màn hình minh bạch và `/sync/device` của trẻ không có trường này; không lưu IP của máy trẻ).

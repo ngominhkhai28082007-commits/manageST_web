@@ -34,8 +34,49 @@ export function messageFromDetail(status: number, detail: Detail): string {
 
 type Options = { body?: unknown; token?: string | null; signal?: AbortSignal }
 
-/** Gọi API: gửi/nhận JSON, gắn token (Bearer) nếu có, và đổi mọi lỗi thành ApiError. 204 trả về undefined. */
+/** Token làm mới của máy trẻ bắt đầu bằng "ogk_" (token truy cập 15 phút: "ogka_"; token phụ huynh là JWT, không có tiền tố). */
+const REFRESH_PREFIX = 'ogk_'
+/** Xin token truy cập mới khi cái đang có còn dưới chừng này mili giây. */
+const REFRESH_MARGIN_MS = 60_000
+
+type Access = { token: string; until: number }
+/** Token truy cập theo token làm mới. Chỉ ở trong bộ nhớ: tải lại trang là xin lại (đề F5.4: không lưu token ngắn hạn). */
+const accessCache = new Map<string, Promise<Access>>()
+
+function requestAccess(refresh: string): Promise<Access> {
+  const pending = send<{ accessToken: string; expiresIn: number }>('POST', '/enroll/refresh', { body: { refreshToken: refresh } }).then(
+    (reply) => ({ token: reply.accessToken, until: performance.now() + reply.expiresIn * 1000 }),
+  )
+  accessCache.set(refresh, pending)
+  pending.catch(() => {
+    if (accessCache.get(refresh) === pending) accessCache.delete(refresh)
+  })
+  return pending
+}
+
+/** Token truy cập còn hạn cho máy có token làm mới `refresh` (cặp token, đề F5.4). `renew`: bỏ token đang có, xin cái mới. */
+export async function deviceAccessToken(refresh: string, renew = false): Promise<string> {
+  const cached = renew ? undefined : await accessCache.get(refresh)?.catch(() => undefined)
+  if (cached && performance.now() < cached.until - REFRESH_MARGIN_MS) return cached.token
+  return (await requestAccess(refresh)).token
+}
+
+/**
+ * Gọi API: gửi/nhận JSON, gắn token (Bearer) nếu có, và đổi mọi lỗi thành ApiError. 204 trả về undefined.
+ * Token làm mới của máy trẻ được tự đổi lấy token truy cập; máy chủ báo 401 thì xin token mới và gửi lại đúng một lần.
+ */
 export async function api<T>(method: string, path: string, options: Options = {}): Promise<T> {
+  const refresh = options.token
+  if (!refresh?.startsWith(REFRESH_PREFIX)) return send<T>(method, path, options)
+  try {
+    return await send<T>(method, path, { ...options, token: await deviceAccessToken(refresh) })
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401 || path === '/enroll/refresh') throw error
+    return send<T>(method, path, { ...options, token: await deviceAccessToken(refresh, true) })
+  }
+}
+
+async function send<T>(method: string, path: string, options: Options = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.token) headers['Authorization'] = `Bearer ${options.token}`
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'

@@ -2,7 +2,7 @@ import { CloudOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { WS_URL } from '../../api/config.ts'
-import { ApiError, api } from '../../api/http.ts'
+import { ApiError, api, deviceAccessToken } from '../../api/http.ts'
 import { deviceCreds, DEVICE_CREDS_KEY, parentToken, PARENT_TOKEN_KEY, selectedChild } from '../../api/session.ts'
 import type { DeviceCreds } from '../../api/session.ts'
 import { Button } from '../../components/ui/Button.tsx'
@@ -188,8 +188,16 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
     let socket: WebSocket | null = null
     let pingTimer: number | undefined
     let retryTimer: number | undefined
-    const connect = () => {
-      socket = new WebSocket(`${WS_URL}/ws/agent?token=${encodeURIComponent(token)}`)
+    const connect = async () => {
+      let access: string
+      try {
+        access = await deviceAccessToken(token) // kênh chuông cũng dùng token truy cập 15 phút, xin mới mỗi lần nối
+      } catch {
+        if (!closed) retryTimer = window.setTimeout(() => void connect(), RECONNECT_MS)
+        return
+      }
+      if (closed) return
+      socket = new WebSocket(`${WS_URL}/ws/agent?token=${encodeURIComponent(access)}`)
       socket.onopen = () => {
         window.clearInterval(pingTimer)
         pingTimer = window.setInterval(() => socket?.send('ping'), PING_MS)
@@ -199,13 +207,13 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
       }
       socket.onclose = () => {
         window.clearInterval(pingTimer)
-        if (!closed) retryTimer = window.setTimeout(connect, RECONNECT_MS)
+        if (!closed) retryTimer = window.setTimeout(() => void connect(), RECONNECT_MS)
       }
     }
 
     void beat()
     const heartbeatTimer = window.setInterval(() => void beat(), HEARTBEAT_MS)
-    connect()
+    void connect()
     return () => {
       closed = true
       window.clearInterval(heartbeatTimer)

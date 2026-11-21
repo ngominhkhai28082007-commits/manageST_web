@@ -26,6 +26,8 @@ class Settings:
     #: Dữ liệu sử dụng được giữ bao nhiêu ngày rồi tự xóa.
     retention_days: int = field(default_factory=lambda: int(os.environ.get("OGK_RETENTION_DAYS", "90")))
     token_hours: int = field(default_factory=lambda: int(os.environ.get("OGK_TOKEN_HOURS", "12")))
+    #: Hạn token truy cập của thiết bị (đề F5.4: 15 phút). Token làm mới sống tới khi thu hồi hoặc gỡ.
+    device_access_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_DEVICE_ACCESS_MINUTES", "15")))
     pairing_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_PAIRING_MINUTES", "10")))
     pairing_max_attempts: int = field(default_factory=lambda: int(os.environ.get("OGK_PAIRING_MAX_ATTEMPTS", "5")))
     otp_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_OTP_MINUTES", "5")))

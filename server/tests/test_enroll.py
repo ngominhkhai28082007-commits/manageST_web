@@ -37,10 +37,11 @@ def test_full_pairing_needs_both_sides_and_the_device_token_is_only_given_after_
     assert client.post("/events", json={"events": []}).status_code == 401
 
     consent = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True}).json()
-    assert consent["agreed"] is True and consent["deviceToken"].startswith("ogk_")
+    assert consent["agreed"] is True and consent["refreshToken"].startswith("ogk_") and consent["accessToken"].startswith("ogka_")
+    assert consent["expiresIn"] == 15 * 60  # đề F5.4: token truy cập 15 phút
     device = client.get("/devices", headers=parent).json()[0]
     assert device["status"] == "online" and device["childConsentAt"] and device["parentConsentAt"]
-    assert client.post("/events", headers=bearer(consent["deviceToken"]), json={"events": []}).status_code == 200
+    assert client.post("/events", headers=bearer(consent["accessToken"]), json={"events": []}).status_code == 200
 
     # Claim token dùng một lần: không đồng ý lại được để lấy thêm token.
     again = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True})
@@ -52,7 +53,7 @@ def test_child_declining_keeps_the_device_inactive(client):
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
     claim = client.post("/enroll/claim", json={"code": pairing["code"]}).json()
     declined = client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": False}).json()
-    assert declined == {"agreed": False, "deviceToken": None, "deviceId": None}
+    assert declined == {"agreed": False, "deviceId": None, "refreshToken": None, "accessToken": None, "expiresIn": None}
     assert client.get(f"/enroll/{pairing['deviceId']}", headers=parent).json()["state"] == "child-declined"
     assert client.get("/devices", headers=parent).json()[0]["status"] == "pending"
     # Phụ huynh tạo mã mới thì thử lại được.

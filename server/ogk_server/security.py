@@ -1,7 +1,8 @@
 """Băm mật khẩu, ký token phụ huynh, tạo và kiểm tra token thiết bị.
 
-Không tự chế mật mã: mật khẩu dùng scrypt của thư viện chuẩn, token phụ huynh là JWT HS256, token thiết bị là
-chuỗi ngẫu nhiên dài (chỉ lưu bản băm SHA-256 trong cơ sở dữ liệu).
+Không tự chế mật mã: mật khẩu dùng scrypt của thư viện chuẩn, token phụ huynh là JWT HS256. Thiết bị có cặp token (đề F5.4):
+token làm mới `ogk_...` là chuỗi ngẫu nhiên dài, sống tới khi thu hồi, chỉ lưu bản băm SHA-256 và chỉ dùng để xin token truy cập;
+token truy cập `ogka_...` là JWT HS256 hạn 15 phút, ký bằng khóa riêng cho thiết bị (dẫn xuất từ khóa bí mật), dùng cho mọi API.
 """
 
 from __future__ import annotations
@@ -48,6 +49,35 @@ def hash_secret(value: str) -> str:
 
 def new_device_token() -> str:
     return "ogk_" + secrets.token_urlsafe(32)
+
+
+#: Tiền tố token truy cập của thiết bị. Token làm mới bắt đầu bằng "ogk_" nên hai loại không bao giờ lẫn nhau.
+DEVICE_ACCESS_PREFIX = "ogka_"
+DEVICE_REFRESH_PREFIX = "ogk_"
+
+
+def _device_key(secret: str) -> bytes:
+    """Khóa ký token truy cập của thiết bị, tách khỏi khóa ký token phụ huynh: token loại này không bao giờ giả được loại kia."""
+    return hmac.new(secret.encode(), b"ogk-device-access-v1", hashlib.sha256).digest()
+
+
+def make_device_access_token(secret: str, device_id: str, now: datetime, minutes: int) -> str:
+    payload = {"sub": device_id, "typ": "device", "iat": int(now.timestamp()), "exp": int((now + timedelta(minutes=minutes)).timestamp())}
+    return DEVICE_ACCESS_PREFIX + jwt.encode(payload, _device_key(secret), algorithm="HS256")
+
+
+def decode_device_access_token(secret: str, token: str, now: datetime) -> str | None:
+    """Mã thiết bị nếu token truy cập hợp lệ và chưa hết hạn (so với đồng hồ của ứng dụng), ngược lại None."""
+    if not token.startswith(DEVICE_ACCESS_PREFIX):
+        return None
+    try:
+        payload = jwt.decode(token[len(DEVICE_ACCESS_PREFIX):], _device_key(secret), algorithms=["HS256"],
+                             options={"verify_exp": False, "verify_iat": False})
+    except jwt.PyJWTError:
+        return None
+    if payload.get("typ") != "device" or int(payload.get("exp", 0)) < int(now.timestamp()):
+        return None
+    return payload.get("sub")
 
 
 def new_claim_token() -> str:

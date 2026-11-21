@@ -13,10 +13,10 @@ from .. import audit
 from ..clock import aware, to_iso
 from ..content import COLLECTED_FOR_CHILD, NOT_COLLECTED_FOR_CHILD, POLICY_VERSION
 from ..context import AppContext
-from ..deps import current_account, get_ctx, get_db, owned_device
+from ..deps import ACTIVE, current_account, get_ctx, get_db, owned_device
 from ..models import Account, Child, Device, Pairing
-from ..schemas import ClaimIn, ClaimOut, ConsentIn, ConsentOut, EnrollStartIn, PairingOut
-from ..security import hash_secret, new_claim_token, new_device_token, new_six_digits
+from ..schemas import AccessOut, ClaimIn, ClaimOut, ConsentIn, ConsentOut, EnrollStartIn, PairingOut, RefreshIn
+from ..security import DEVICE_REFRESH_PREFIX, hash_secret, make_device_access_token, new_claim_token, new_device_token, new_six_digits
 from ..services import policy as policy_service
 
 router = APIRouter(prefix="/enroll", tags=["enroll"])
@@ -136,7 +136,7 @@ def claim(body: ClaimIn, request: Request, db: Session = Depends(get_db), ctx: A
 
 @router.post("/consent", response_model=ConsentOut)
 def consent(body: ConsentIn, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> ConsentOut:
-    """Trẻ đồng ý hoặc không đồng ý. Chỉ khi đồng ý mới có token thiết bị (trả đúng một lần)."""
+    """Trẻ đồng ý hoặc không đồng ý. Chỉ khi đồng ý mới có cặp token của thiết bị (token làm mới trả đúng một lần)."""
     pairing = db.scalars(
         select(Pairing).where(Pairing.claim_token_hash == hash_secret(body.claim_token), Pairing.state == "code-entered")
     ).first()
@@ -154,7 +154,7 @@ def consent(body: ConsentIn, db: Session = Depends(get_db), ctx: AppContext = De
 
     token = new_device_token()
     now = ctx.clock.db_now()
-    device.token_hash = hash_secret(token)
+    device.token_hash = hash_secret(token)  # băm của token làm mới
     device.status = "online"
     device.last_seen = now
     device.child_consent_at = now
@@ -162,5 +162,25 @@ def consent(body: ConsentIn, db: Session = Depends(get_db), ctx: AppContext = De
     pairing.state = "child-agreed"
     pairing.claim_token_hash = None
     audit.record(db, ctx.clock, actor="child", child_id=child.id, action="Đồng ý ghép nối", detail=device.name)
-    return ConsentOut(agreed=True, device_token=token, device_id=device.id)
+    minutes = ctx.settings.device_access_minutes
+    access = make_device_access_token(ctx.settings.secret_key, device.id, ctx.clock.now(), minutes)
+    return ConsentOut(agreed=True, device_id=device.id, refresh_token=token, access_token=access, expires_in=minutes * 60)
+
+
+@router.post("/refresh", response_model=AccessOut)
+def refresh(body: RefreshIn, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> AccessOut:
+    """Đổi token làm mới lấy token truy cập 15 phút (đề F5.4). Máy đã thu hồi hay đã gỡ thì 403 (agent ngừng ghi ngay);
+    token lạ thì 401."""
+    token = body.refresh_token
+    device = (
+        db.scalars(select(Device).where(Device.token_hash == hash_secret(token))).first() if token.startswith(DEVICE_REFRESH_PREFIX) else None
+    )
+    if device is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token làm mới không hợp lệ.")
+    if device.status not in ACTIVE:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Thiết bị này đã ngừng được quản lý (thu hồi đồng thuận hoặc đã gỡ). Hãy ngừng ghi dữ liệu."
+        )
+    minutes = ctx.settings.device_access_minutes
+    return AccessOut(access_token=make_device_access_token(ctx.settings.secret_key, device.id, ctx.clock.now(), minutes), expires_in=minutes * 60)
 
