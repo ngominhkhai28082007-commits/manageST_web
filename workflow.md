@@ -48,7 +48,7 @@ Ba nguyên tắc xuyên suốt:
 
 **Mạng:** mọi bước là HTTP chạy trên TCP (cổng 8000 khi thử; 443 hoặc 8443 khi bật TLS). Agent là bên **chủ động gọi ra** (kết nối *outbound*): máy trẻ thường nằm sau NAT của router nhà nên máy chủ không gọi vào được, và nhờ vậy máy trẻ không phải mở cổng nào. Mã 6 số chỉ an toàn nhờ **giới hạn tần suất ở tầng ứng dụng** (10 lần mỗi phút mỗi IP, `ratelimit.py`), vì ai gọi được `/enroll/claim` cũng thử mã được. `claim_token` và token thiết bị là *bearer token* (ai cầm cũng dùng được) nên ngoài môi trường thử bắt buộc đi qua TLS: TLS chống nghe lén, chống sửa giữa đường và cho agent biết mình đang nói chuyện với đúng máy chủ.
 
-### 3.2 Đếm giờ (mỗi 10 giây)
+### 3.2 Đếm giờ (mỗi 3 giây)
 
 1. Cảm biến đọc tên chương trình ở cửa sổ trước nhất và thời gian rảnh tay: `agent/ogk_agent/sensors/windows.py` → `sample`. Không đọc tiêu đề cửa sổ.
 2. `agent/ogk_agent/agent.py` → `_sample_loop` → `record_sample`: nếu trẻ không rảnh tay thì cộng giây vào bảng `usage` (`usage.py` → `record`, `store.py` → `add_usage`). Mỗi lần cộng tối đa 3 chu kỳ, để máy ngủ đông không bị tính thành vài giờ.
@@ -206,7 +206,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 
 | Việc | Giá trị | Nơi đặt |
 |---|---|---|
-| Lấy mẫu | 10 giây | `agent/ogk_agent/cli.py` (`--sample`) |
+| Lấy mẫu | 3 giây (để khóa trong 5 giây, F1.2) | `agent/ogk_agent/config.py`, `cli.py` (`--sample`) |
 | Heartbeat | 60 giây | `cli.py` (`--heartbeat`) |
 | Một lần lấy mẫu tính tối đa | 3 chu kỳ | `agent.py` (`MAX_GAP_TICKS`) |
 | Lô gửi sự kiện | 500 sự kiện, tối đa 20 lô | `agent.py` (`UPLOAD_BATCH`, `MAX_BATCHES_PER_SYNC`) |
@@ -231,7 +231,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 | 1 | Luật cho dùng / nhắc / chặn: web `data/selectors.ts` + `data/schedule.ts`, agent `policy.py`, server `services/policy.py` (`quota_on`) | Viết lại bằng tay ở 3 nơi, test của mỗi bên tự viết. Đã lệch chữ ở thông báo hết giới hạn ứng dụng: web "1 giờ", agent "60 phút". Lát 3 chặn thật mà lệch luật thì khóa nhầm trẻ. | Một file ca thử chung, cả ba bên cùng chạy. **Đang ở bước hỏi-đáp.** |
 | 2 | Chuông, `server/ogk_server/ws.py` → `notify` | Đợi commit bằng hẹn giờ 0,3 giây. DB chậm hơn thì agent hỏi chưa thấy lệnh, chờ tới 60 giây. | Rung chuông sau commit (`after_commit` của SQLAlchemy), bỏ hẹn giờ. |
 | 3 | Web polling, `RemoteProvider.tsx` + `routers/sync.py` | Mỗi tab, cứ 2,5 giây chạy khoảng chục truy vấn và trả toàn bộ trạng thái dù không đổi. | ETag từ "số bản thay đổi" trả 304; hoặc dùng chuông WebSocket cho web. |
-| 4 | Agent đọc/ghi SQLite: `agent.py` → `decide`, `view`; `store.py`; `usage.py` → `flush` | Mỗi 10 giây khoảng 6 lần đọc + 1 lần ghi; Tray hỏi 5 giây một lần lại tính lại cỡ 10 truy vấn. Sổ tay chưa đặt `synchronous=NORMAL` (server có). `prune` chạy mỗi phút dù không có gì để xóa. | Cache chính sách theo `policy_version`, giữ tổng giây hôm nay trong RAM, thêm `synchronous=NORMAL`, chỉ `prune` khi sang ngày. |
+| 4 | Agent đọc/ghi SQLite: `agent.py` → `decide`, `view`; `store.py`; `usage.py` → `flush` | Mỗi 3 giây khoảng 6 lần đọc + 1 lần ghi; Tray hỏi 5 giây một lần lại tính lại cỡ 10 truy vấn. Sổ tay chưa đặt `synchronous=NORMAL` (server có). `prune` chạy mỗi phút dù không có gì để xóa. | Cache chính sách theo `policy_version`, giữ tổng giây hôm nay trong RAM, thêm `synchronous=NORMAL`, chỉ `prune` khi sang ngày. |
 | 5 | Dọn dữ liệu, `retention.py` | Tự động chỉ xóa `usage_events`. `requests` (lý do trẻ viết, tên miền xin mở), `audit`, `commands` giữ mãi (nút "Xóa toàn bộ dữ liệu" thì có xóa `requests`). Lọc theo `local_date` nhưng index bắt đầu bằng `child_id`. | Cần quyết định sản phẩm: có áp 90 ngày cho các bảng đó không (liên quan Quy định 4). Thêm index `local_date`. |
 | 6 | Giới hạn tần suất, `ratelimit.py` | `defaultdict(deque)` không xóa key khi rỗng, mỗi IP/tên đăng nhập lạ để lại một mục. | Xóa key khi rỗng. Ưu tiên thấp. |
 | 7 | Mỗi lệnh gọi `ack` hai lần | Server cho nhảy thẳng từ `sent` sang `applied`. | Giữ nguyên nếu UI vẫn muốn hiện đủ 3 nấc. |

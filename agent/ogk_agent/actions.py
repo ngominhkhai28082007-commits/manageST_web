@@ -27,7 +27,7 @@ class LogOnlyActions:
     def apply(self, decision: Decision, app: str | None) -> None:
         key = (decision.state, decision.scope, decision.reason)
         if key == self._last:
-            return  # chỉ ghi khi quyết định đổi, không ghi lại mỗi 10 giây
+            return  # chỉ ghi khi quyết định đổi, không ghi lại ở mỗi lần lấy mẫu
         self._last = key
         if decision.state == "block":
             what = "khóa máy" if decision.scope == "device" else f"chặn ứng dụng {app}"

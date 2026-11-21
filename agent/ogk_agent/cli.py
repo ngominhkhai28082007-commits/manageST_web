@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--code", help="Mã 6 số bố mẹ đọc cho bạn (không có thì sẽ hỏi).")
     r = sub.add_parser("run", help="Chạy agent.")
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
-    r.add_argument("--sample", type=float, default=10.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
+    r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
     t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
     t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")

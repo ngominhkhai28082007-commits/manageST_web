@@ -126,9 +126,9 @@ def command(cid: str, kind: str, payload: dict | None = None, state: str = "sent
 
 
 def test_active_time_is_counted_per_app(agent: Agent) -> None:
-    agent.record_sample(Sample("chrome", 2), 10)
-    agent.record_sample(Sample("game", 0), 10)
-    assert agent.meter.used_by_app_minutes() == {"chrome": 10 / 60, "game": 10 / 60}
+    agent.record_sample(Sample("chrome", 2), 3)
+    agent.record_sample(Sample("game", 0), 3)
+    assert agent.meter.used_by_app_minutes() == {"chrome": 3 / 60, "game": 3 / 60}
 
 
 def test_idle_time_is_not_counted(agent: Agent) -> None:
@@ -290,8 +290,8 @@ async def test_offline_agent_keeps_counting_and_catches_up_later(agent: Agent, c
     client.heartbeat_error = Unreachable("mất mạng")
     agent.meter.record("chrome", 120)
     assert await agent.sync_once() is False
-    agent.record_sample(Sample("chrome", 0), 10)  # vẫn đếm khi mất mạng
-    agent.meter.record("chrome", 110)
+    agent.record_sample(Sample("chrome", 0), 3)  # vẫn đếm khi mất mạng
+    agent.meter.record("chrome", 117)
     client.heartbeat_error = None
     await agent.sync_once()
     assert client.received[0]["minutes"] == 4

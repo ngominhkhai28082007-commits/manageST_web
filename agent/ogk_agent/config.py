@@ -18,8 +18,9 @@ class AgentConfig:
     #: Múi giờ của gia đình: quyết định "hôm nay" là ngày nào và khung giờ ngủ tính theo giờ nào (khớp OGK_TIMEZONE của máy chủ).
     timezone: str = "Asia/Ho_Chi_Minh"
     heartbeat_seconds: float = 60.0
-    #: Cứ chừng này giây nhìn một lần xem trẻ đang mở ứng dụng nào.
-    sample_seconds: float = 10.0
+    #: Cứ chừng này giây nhìn một lần xem trẻ đang mở ứng dụng nào. Đề F1.2 đòi khóa trong 5 giây sau khi hết khung cho phép,
+    #: nên chu kỳ phải ngắn hơn 5 giây (cộng thời gian ra quyết định). 3 giây vẫn rẻ: một lần lấy mẫu chưa tới 1 ms CPU.
+    sample_seconds: float = 3.0
     #: Quá chừng này giây không đụng chuột hay bàn phím thì coi như trẻ đã rời máy, không tính giờ.
     idle_seconds: float = 300.0
 

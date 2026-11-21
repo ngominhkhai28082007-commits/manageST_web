@@ -32,7 +32,7 @@ uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" n�
 ```
 
 `--data-dir` đổi nơi lưu dữ liệu (mặc định `%LOCALAPPDATA%\OGK-Agent`), `--timezone` đổi múi giờ (mặc định `Asia/Ho_Chi_Minh`, phải khớp `OGK_TIMEZONE` của máy chủ).
-`run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 10 giây).
+`run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 3 giây).
 
 ## Biểu tượng khay hệ thống (Tray UI, lát 2)
 
@@ -76,7 +76,7 @@ Agent luôn chạy trong cửa sổ hiện rõ, không có chế độ ẩn. Tr�
 ## Luồng chạy
 
 ```
- mỗi 10 giây (sample)                      mỗi 60 giây hoặc khi có chuông (sync)
+ mỗi 3 giây (sample)                       mỗi 60 giây hoặc khi có chuông (sync)
  ┌──────────────────────────┐             ┌────────────────────────────────────────────┐
  │ cảm biến: app đang mở,   │             │ 1. heartbeat  ──►  máy chủ                 │
  │ rảnh tay bao lâu         │             │ 2. làm các lệnh (cộng giờ, cho mở app,     │
