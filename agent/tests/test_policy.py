@@ -211,5 +211,12 @@ def test_reminds_before_upcoming_lock() -> None:
     assert decide(policy, now="20:30").state == "allow"  # còn 30 phút, chưa tới lúc nhắc
 
 
+def test_the_parents_lock_beats_everything_and_has_no_grace() -> None:
+    policy = make_policy(apps=[app_entry("chrome", "allow")])
+    d = evaluate(policy, now=at("15:00"), used_minutes=0, used_by_app={}, bonus_minutes=0, app="chrome", allowed_apps={"chrome"}, parent_locked=True)
+    assert (d.state, d.scope, d.warning) == ("block", "device", None)
+    assert d.remaining_minutes == 120  # còn giờ nhưng vẫn khóa: trẻ thấy rõ là do bố mẹ khóa, không phải hết giờ
+
+
 def test_no_reminder_while_already_blocked() -> None:
     assert decide(make_policy(), used=121).state == "block"

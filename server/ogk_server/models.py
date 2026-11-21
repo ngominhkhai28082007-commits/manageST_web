@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -75,6 +75,8 @@ class Device(Base):
     child_consent_at: Mapped[datetime | None] = mapped_column(DateTime)
     consent_policy_version: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    #: Phụ huynh đã bấm "Khóa ngay" và máy đã áp dụng; hết khi máy áp dụng lệnh "Mở khóa" (đề F4.2, mục 4.3).
+    parent_locked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     child: Mapped[Child] = relationship(back_populates="devices")
     pairing: Mapped[Pairing | None] = relationship(back_populates="device", cascade="all, delete-orphan", uselist=False)
@@ -163,7 +165,7 @@ class Command(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("cmd"))
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
-    #: grant-time | open-app | open-site | delete-data | policy | revoke
+    #: grant-time | open-app | open-site | delete-data | policy | revoke | lock-now | unlock
     kind: Mapped[str] = mapped_column(String(16))
     state: Mapped[str] = mapped_column(String(10), default="sent")  # sent | received | applied | failed | cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime)

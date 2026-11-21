@@ -18,7 +18,7 @@ from .chime import listen
 from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
-from .policy import Decision, evaluate, quota_for, upcoming_lock
+from .policy import EMPTY_POLICY, Decision, evaluate, quota_for, upcoming_lock
 from .sensors import UNKNOWN_APP, Sample, Sensor
 from .store import LocalStore
 from .usage import UsageMeter
@@ -75,8 +75,9 @@ class Agent:
 
     def decide(self, app: str | None) -> Decision:
         policy = self.store.policy()
-        if policy is None:
-            return Decision("allow")  # chưa tải được chính sách thì chưa chặn gì
+        if policy is None:  # chưa tải được chính sách thì chưa chặn gì, trừ khi phụ huynh đã bấm "Khóa ngay"
+            return evaluate(EMPTY_POLICY, now=self.clock.local(), used_minutes=0, used_by_app={}, bonus_minutes=0, app=None,
+                            parent_locked=self.store.parent_locked())
         now = self.clock.now()
         return evaluate(
             policy,
@@ -86,6 +87,7 @@ class Agent:
             bonus_minutes=self.store.bonus_for(self.clock.today().isoformat()),
             app=app,
             allowed_apps=self.store.allowed_apps(now),
+            parent_locked=self.store.parent_locked(),
         )
 
     # ---- chống chỉnh đồng hồ (F1.5) ----------------------------------------------------------

@@ -39,6 +39,10 @@ export function parentCall(action: Action, state: AppState): Call | null {
     case 'unlinkDevice':
     case 'removeDevice':
       return { method: 'DELETE', path: `/devices/${enc(action.deviceId)}` }
+    case 'lockDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/lock` }
+    case 'unlockDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/unlock` }
     case 'addBonusTime':
       return { method: 'POST', path: `/policy/${enc(action.childId)}/bonus`, body: { minutes: action.minutes } }
     case 'savePolicy':

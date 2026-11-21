@@ -51,6 +51,16 @@ def test_an_old_database_without_the_ip_column_gets_it_added_and_keeps_its_rows(
         assert conn.execute(text("SELECT action, ip FROM audit")).all() == [("Xem báo cáo", None)]
 
 
+def test_an_old_devices_table_gets_the_parent_locked_column_unlocked(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'cu.db'}")
+    with engine.begin() as conn:  # bảng devices như bản trước: chưa có cột parent_locked
+        conn.execute(text("CREATE TABLE devices (id VARCHAR(32) PRIMARY KEY, name VARCHAR(100) NOT NULL)"))
+        conn.execute(text("INSERT INTO devices (id, name) VALUES ('dev_1', 'Máy cũ')"))
+    init_db(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT name, parent_locked FROM devices")).all() == [("Máy cũ", 0)]
+
+
 def test_the_web_sync_snapshot_carries_the_ip_for_the_parent_only(client, app):
     fam = enroll(client, register(client))
     assert fam.get(f"/reports/{fam.child_id}").status_code == 200

@@ -211,6 +211,34 @@ async def test_grant_time_is_acknowledged_step_by_step_and_extends_today(agent: 
     assert store.bonus_for(TODAY) == 30
 
 
+async def test_lock_now_locks_the_device_at_once_and_unlock_lifts_only_the_parents_lock(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    """Đề F4.2 và mục 4.3: lệnh khẩn có hiệu lực ngay ở lần đồng bộ (chuông rung là đồng bộ), không có 60 giây ân hạn."""
+    await agent.sync_once()
+    client.commands = [command("c1", "lock-now")]
+    await agent.sync_once()
+    assert ("ack", "c1", "applied") in client.calls
+    decision = agent.record_sample(Sample("chrome", 0), 3)
+    assert (decision.state, decision.scope) == ("block", "device")
+    assert decision.reason.startswith("Bố mẹ đã khóa máy")
+    assert agent.view()["decision"]["reason"] == decision.reason  # Tray nói cho trẻ đúng lý do
+
+    client.commands = [command("c2", "unlock")]
+    await agent.sync_once()
+    assert agent.record_sample(Sample("chrome", 0), 3).state == "allow"
+    store.add_usage(TODAY, "chrome", 125 * 60)
+    assert agent.decide("chrome").state == "block"  # mở khóa không xóa giới hạn hết giờ
+
+
+async def test_the_parents_lock_survives_a_restart_and_works_before_any_policy_arrives(store: LocalStore, client: FakeClient, clock: Clock, actions: RecordingActions, tmp_path: Path) -> None:
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    store.set_parent_lock(True)
+    fresh = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+    assert store.policy() is None
+    assert fresh.decide("chrome").state == "block"
+    store.set_parent_lock(False)
+    assert fresh.decide("chrome").state == "allow"
+
+
 async def test_command_the_agent_already_received_is_only_acked_as_applied(agent: Agent, client: FakeClient) -> None:
     client.commands = [command("c1", "grant-time", {"minutes": 5}, state="received")]
     await agent.sync_once()

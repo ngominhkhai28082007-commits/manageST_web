@@ -96,6 +96,11 @@ describe('parentCall', () => {
     expect(parentCall({ type: 'uninstallApp', deviceId: 'd' }, state)).toBeNull()
   })
 
+  it('khóa ngay và mở khóa gọi đúng endpoint của thiết bị', () => {
+    expect(parentCall({ type: 'lockDevice', deviceId: 'dev_1' }, state)).toEqual({ method: 'POST', path: '/devices/dev_1/lock' })
+    expect(parentCall({ type: 'unlockDevice', deviceId: 'dev_1' }, state)).toEqual({ method: 'POST', path: '/devices/dev_1/unlock' })
+  })
+
   it('mã ký tự đặc biệt trong id được mã hóa trong đường dẫn', () => {
     expect(parentCall({ type: 'rejectRequest', requestId: 'a/b c' }, state)?.path).toBe('/requests/a%2Fb%20c/reject')
   })

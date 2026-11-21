@@ -24,6 +24,8 @@ export type Device = {
   /** Lần cuối máy báo về. Chuỗi rỗng nếu chưa từng kết nối. */
   lastSeen: string
   consent: { parentAt?: string; childAt?: string }
+  /** Phụ huynh đã bấm "Khóa ngay" và máy đã áp dụng. Hết khi máy áp dụng lệnh "Mở khóa". */
+  parentLocked?: boolean
 }
 
 // ---- Chính sách của phụ huynh --------------------------------------------
@@ -118,7 +120,7 @@ export type ChildRequest = {
   commandId?: string
 }
 
-export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke'
+export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke' | 'lock-now' | 'unlock'
 export type CommandState = 'sent' | 'received' | 'applied' | 'failed' | 'cancelled'
 
 /** Lệnh đi từ phụ huynh xuống máy của trẻ: Đã gửi, Máy trẻ đã nhận, Đã áp dụng. */

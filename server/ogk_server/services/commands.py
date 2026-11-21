@@ -107,6 +107,8 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
         audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Máy trẻ đã xóa dữ liệu", detail=device.name)
     elif command.kind == "policy":
         audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Gửi chính sách mới", detail=device.name)
+    elif command.kind in ("lock-now", "unlock"):
+        device.parent_locked = command.kind == "lock-now"
 
 
 def cancel(db: Session, command: Command) -> None:

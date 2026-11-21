@@ -10,7 +10,7 @@ from .. import audit
 from ..context import AppContext
 from ..deps import current_account, get_ctx, get_db, owned_child, owned_device
 from ..models import Account, Child, Deletion, Device, Policy, Request, UsageEvent
-from ..schemas import ChildIn, ChildOut, DeviceOut
+from ..schemas import ChildIn, ChildOut, CommandOut, DeviceOut
 from ..services import commands as command_service
 from ..services import devices as device_service
 from ..services import policy as policy_service
@@ -86,6 +86,37 @@ def revoke_device(
         raise HTTPException(status.HTTP_409_CONFLICT, "Máy này không đang hoạt động nên không thu hồi được.")
     device_service.revoke(db, ctx, device, actor="parent")
     return device_service.to_out(ctx, device)
+
+
+#: Lệnh khẩn của phụ huynh (đề F4.2, mục 4.3 gạch 3): tên lệnh và dòng nhật ký trẻ sẽ thấy.
+_URGENT = {"lock": ("lock-now", "Khóa máy ngay"), "unlock": ("unlock", "Mở khóa máy")}
+
+
+def _urgent(db: Session, ctx: AppContext, account: Account, device_id: str, which: str) -> CommandOut:
+    device = owned_device(db, account, device_id)
+    if device.status not in device_service.ACTIVE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Máy này không đang được quản lý nên không gửi lệnh được.")
+    kind, action = _URGENT[which]
+    # Tạo lệnh là rung chuông ngay: agent đang kết nối sẽ đồng bộ trong khoảng một giây, không chờ heartbeat 60 giây.
+    command = command_service.create(db, ctx, device, kind)
+    audit.record(db, ctx.clock, actor="parent", child_id=device.child_id, action=action, detail=device.name)
+    return command_service.to_out(command)
+
+
+@router.post("/devices/{device_id}/lock", response_model=CommandOut, status_code=status.HTTP_201_CREATED)
+def lock_device(
+    device_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> CommandOut:
+    """"Khóa ngay": máy khóa cho tới khi phụ huynh mở khóa. Trẻ thấy lý do trên máy và thấy việc này trong nhật ký."""
+    return _urgent(db, ctx, account, device_id, "lock")
+
+
+@router.post("/devices/{device_id}/unlock", response_model=CommandOut, status_code=status.HTTP_201_CREATED)
+def unlock_device(
+    device_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> CommandOut:
+    """"Mở khóa": bỏ lệnh khóa của phụ huynh. Hết quota hay đang giờ ngủ thì máy vẫn khóa theo chính sách."""
+    return _urgent(db, ctx, account, device_id, "unlock")
 
 
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -276,12 +276,15 @@ export function isDomainBlocked(s: AppState, childId: string, domain: string): b
   return policy.domainMode === 'blocklist' ? listed : !listed
 }
 
-export type LockInfo = {
-  /** quota: dùng hết giờ hôm nay. schedule: đang trong khung giờ khóa máy (giờ ngủ). */
-  reason: 'quota' | 'schedule'
-  /** Lúc máy dùng lại được. */
-  unlockAt: string
-}
+export type LockInfo =
+  | {
+      /** quota: dùng hết giờ hôm nay. schedule: đang trong khung giờ khóa máy (giờ ngủ). */
+      reason: 'quota' | 'schedule'
+      /** Lúc máy dùng lại được. */
+      unlockAt: string
+    }
+  /** Phụ huynh bấm "Khóa ngay": không có giờ mở lại, máy mở khi phụ huynh mở khóa. */
+  | { reason: 'parent'; unlockAt: null }
 
 const MINUTES_PER_HOUR = 60
 const LOOKAHEAD_MINUTES = 48 * MINUTES_PER_HOUR
@@ -306,6 +309,8 @@ function findUnlock(s: AppState, childId: string, fromIso: string, quotaGoneToda
 
 /** Máy đang bị khóa không (hết quota hoặc tới giờ khóa), và khi nào dùng lại được. null nghĩa là đang dùng được. */
 export function lockInfo(s: AppState, childId: string): LockInfo | null {
+  // Lệnh khẩn của phụ huynh thắng mọi lý do khác, giống agent (policy.evaluate).
+  if (s.devices.some((d) => d.childId === childId && d.parentLocked && isDeviceActive(d))) return { reason: 'parent', unlockAt: null }
   const policy = s.policies[childId]
   if (!policy) return null
   const quotaGone = remainingToday(s, childId) === 0

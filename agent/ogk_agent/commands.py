@@ -21,6 +21,8 @@ def apply_command(command: dict, store: LocalStore, clock: Clock) -> bool:
         store.allow_app(str(payload["appId"]), clock.now() + timedelta(minutes=int(payload["minutes"])))
     elif kind == "delete-data":
         store.wipe_collected()
+    elif kind in {"lock-now", "unlock"}:
+        store.set_parent_lock(kind == "lock-now")
     elif kind in {"policy", "open-site"}:
         return True  # nội dung nằm ở chính sách trên máy chủ: tải lại là xong
     elif kind != "revoke":  # "revoke" đã áp dụng sẵn ở máy chủ; agent biết qua lỗi 403 ở lần gọi kế tiếp

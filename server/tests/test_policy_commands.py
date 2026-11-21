@@ -162,3 +162,57 @@ def test_a_device_cannot_ack_another_devices_command(client):
     two = enroll(client, parent, child_name="Bé Minh", device_name="Máy của Minh")
     cmd = one.post(f"/policy/{one.child_id}/bonus", {"minutes": 15}).json()
     assert two.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"}).status_code == 404
+
+
+# ---- lệnh khẩn: khóa ngay, mở khóa (đề F4.2, mục 4.3 gạch 3) ----------------------------------------------------
+
+
+def _locked(fam) -> bool:  # noqa: ANN001
+    [device] = [d for d in fam.get("/devices", params={"childId": fam.child_id}).json() if d["id"] == fam.device_id]
+    [synced] = [d for d in fam.get("/sync/parent").json()["devices"] if d["id"] == fam.device_id]
+    assert device["parentLocked"] == synced["parentLocked"]  # dashboard và danh sách máy nói cùng một điều
+    return device["parentLocked"]
+
+
+def _apply(fam, command_id: str) -> None:  # noqa: ANN001
+    assert fam.dpost(f"/commands/{command_id}/ack", {"state": "received"}).status_code == 200
+    assert fam.dpost(f"/commands/{command_id}/ack", {"state": "applied"}).status_code == 200
+
+
+def test_lock_now_reaches_the_device_and_counts_as_locked_only_once_the_device_applies_it(client):
+    fam = family(client)
+    lock = fam.post(f"/devices/{fam.device_id}/lock")
+    assert lock.status_code == 201 and lock.json()["kind"] == "lock-now"
+    assert [c["kind"] for c in fam.dget("/commands/pending").json()] == ["lock-now"]
+    assert _locked(fam) is False  # máy chưa áp dụng thì chưa nói là đang khóa
+    _apply(fam, lock.json()["id"])
+    assert _locked(fam) is True
+
+    unlock = fam.post(f"/devices/{fam.device_id}/unlock").json()
+    assert unlock["kind"] == "unlock"
+    _apply(fam, unlock["id"])
+    assert _locked(fam) is False
+
+
+def test_the_child_sees_every_lock_and_unlock_in_the_log(client):
+    fam = family(client)
+    fam.post(f"/devices/{fam.device_id}/lock")
+    fam.post(f"/devices/{fam.device_id}/unlock")
+    seen = [v["action"] for v in fam.dget("/transparency").json()["parentViews"]]
+    assert "Khóa máy ngay" in seen and "Mở khóa máy" in seen
+
+
+def test_a_revoked_device_cannot_be_locked_and_is_no_longer_counted_as_locked(client):
+    fam = family(client)
+    lock = fam.post(f"/devices/{fam.device_id}/lock").json()
+    _apply(fam, lock["id"])
+    assert fam.post(f"/devices/{fam.device_id}/revoke").status_code == 200
+    assert _locked(fam) is False
+    assert fam.post(f"/devices/{fam.device_id}/lock").status_code == 409
+
+
+def test_a_parent_cannot_lock_someone_elses_device(client):
+    fam = family(client)
+    other = register(client, username="nguoi.khac", phone="0987654321")
+    assert client.post(f"/devices/{fam.device_id}/lock", headers=other).status_code == 404
+    assert fam.dget("/commands/pending").json() == []

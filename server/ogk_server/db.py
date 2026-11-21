@@ -51,7 +51,7 @@ def init_db(engine: Engine) -> None:
 
 
 #: (bảng, cột, kiểu SQL) của các cột thêm sau lần phát hành đầu.
-ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)")]
+ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)"), ("devices", "parent_locked", "BOOLEAN NOT NULL DEFAULT 0")]
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

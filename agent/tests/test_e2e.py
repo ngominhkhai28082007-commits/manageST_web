@@ -294,3 +294,33 @@ async def test_turning_the_clock_back_3_hours_is_caught_logged_for_the_parent_an
     seen = (await world.client.transparency())["clockChanges"]
     assert [c["detail"] for c in seen] == [changes[0]["detail"]]
     assert abs((world.agent.clock.now() - utcnow()).total_seconds()) < 5
+
+
+async def test_lock_now_from_the_parent_locks_the_running_agent_within_5_seconds(world: World) -> None:
+    """Đề F4.2 và mục 4.3 gạch 3: lệnh khẩn tới máy trong 5 giây. Heartbeat đặt 30 giây, nên chỉ có chuông mới kịp."""
+    config = AgentConfig(data_dir=world.agent.config.data_dir, timezone=TZ, heartbeat_seconds=30, sample_seconds=0.05)
+    agent = Agent(config, world.store, world.client, IdleSensor(), LogOnlyActions(), world.agent.clock)
+    stop = asyncio.Event()
+    runner = asyncio.create_task(agent.run(stop))
+    try:
+        await asyncio.sleep(1.0)  # vòng chạy đầu tiên + kênh chuông đã nối
+        assert agent.decide("chrome").state != "block"
+        devices = world.parent.get("/devices", params={"childId": world.child_id}).json()
+        started = time.monotonic()
+        assert world.parent.post(f"/devices/{devices[0]['id']}/lock").status_code == 201
+        while agent.decide("chrome").state != "block":
+            assert time.monotonic() - started < 5, "máy chưa khóa sau 5 giây"
+            await asyncio.sleep(0.05)
+        elapsed = time.monotonic() - started
+        print(f"Khóa ngay: agent khóa sau {elapsed:.3f} giây")
+
+        await asyncio.sleep(0.5)  # chờ agent báo "đã áp dụng"
+        assert world.parent.get("/devices", params={"childId": world.child_id}).json()[0]["parentLocked"] is True
+        assert world.parent.post(f"/devices/{devices[0]['id']}/unlock").status_code == 201
+        started = time.monotonic()
+        while agent.decide("chrome").state == "block":
+            assert time.monotonic() - started < 5, "máy chưa mở khóa sau 5 giây"
+            await asyncio.sleep(0.05)
+    finally:
+        stop.set()
+        await asyncio.wait_for(runner, timeout=10)

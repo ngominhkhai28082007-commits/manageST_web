@@ -57,6 +57,7 @@ def _device(ctx: AppContext, device: Device) -> dict:
         "status": device_service.effective_status(ctx, device),
         "lastSeen": local_iso(ctx, device.last_seen) or "",
         "consent": _compact({"parentAt": local_iso(ctx, device.parent_consent_at), "childAt": local_iso(ctx, device.child_consent_at)}),
+        "parentLocked": bool(device.parent_locked),
     }
 
 

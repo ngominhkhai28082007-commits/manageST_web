@@ -17,6 +17,9 @@ export type Action =
   // phụ huynh chủ động thu hồi đồng thuận hoặc gỡ một thiết bị (không cần trẻ gửi yêu cầu)
   | { type: 'revokeDevice'; deviceId: string }
   | { type: 'unlinkDevice'; deviceId: string }
+  // lệnh khẩn của phụ huynh: khóa máy ngay, mở khóa
+  | { type: 'lockDevice'; deviceId: string }
+  | { type: 'unlockDevice'; deviceId: string }
   // máy của trẻ
   | { type: 'uninstallApp'; deviceId: string }
   // chính sách

@@ -19,6 +19,8 @@ MINUTES_PER_DAY = 1440
 WARNING_MINUTES = (10, 5, 1)
 #: Đề F1.4: hết giờ hoặc tới giờ khóa thì còn chừng này giây để lưu bài rồi mới khóa.
 GRACE_SECONDS = 60
+#: Chính sách "chưa có gì": dùng khi máy chưa tải được chính sách lần nào. Không giới hạn gì, không nhắc gì.
+EMPTY_POLICY = {"dailyQuota": dict.fromkeys(DAY_KEYS, MINUTES_PER_DAY), "reminderMinutes": 0, "schedules": [], "apps": []}
 
 
 @dataclass(frozen=True)
@@ -112,10 +114,16 @@ def evaluate(
     bonus_minutes: int,
     app: str | None,
     allowed_apps: Collection[str] = (),
+    parent_locked: bool = False,
 ) -> Decision:
-    """`now` là giờ địa phương của gia đình (có múi giờ). `allowed_apps` là các ứng dụng phụ huynh vừa duyệt cho mở tạm."""
+    """`now` là giờ địa phương của gia đình (có múi giờ). `allowed_apps` là các ứng dụng phụ huynh vừa duyệt cho mở tạm.
+    `parent_locked`: phụ huynh vừa bấm "Khóa ngay"."""
     quota = quota_for(policy, now, bonus_minutes)
     remaining = max(0, math.ceil(quota - used_minutes))
+
+    # Lệnh khẩn của phụ huynh thắng mọi thứ và không có ân hạn: đề F4.2 đòi có hiệu lực trong 5 giây.
+    if parent_locked:
+        return Decision("block", "device", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", remaining)
 
     # Hết quota được xét trước khung giờ khóa, giống web: lý do "hết giờ" nói rõ hơn "đang giờ ngủ".
     left = quota - used_minutes

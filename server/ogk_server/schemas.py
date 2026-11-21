@@ -140,6 +140,7 @@ class DeviceOut(ApiModel):
     last_seen: str | None
     parent_consent_at: str | None
     child_consent_at: str | None
+    parent_locked: bool = False
 
 
 # ---- ghép nối -----------------------------------------------------------------------

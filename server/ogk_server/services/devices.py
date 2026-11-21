@@ -37,6 +37,7 @@ def to_out(ctx: AppContext, device: Device) -> DeviceOut:
         last_seen=to_iso(device.last_seen),
         parent_consent_at=to_iso(device.parent_consent_at),
         child_consent_at=to_iso(device.child_consent_at),
+        parent_locked=bool(device.parent_locked),
     )
 
 
@@ -50,6 +51,7 @@ def primary_device(db: Session, child_id: str) -> Device | None:
 def stop_managing(db: Session, ctx: AppContext, device: Device, *, status_after: str, requests_note: str = "cancelled") -> None:
     """Dừng quản lý một máy ngay lập tức: hủy lệnh đang đi và mọi yêu cầu đang chờ của máy đó."""
     device.status = status_after
+    device.parent_locked = False  # máy không còn được quản lý thì không còn gì để khóa
     command_service.cancel_open_for(db, device.id)
     # Thu hồi không tạo lệnh chờ nên phải rung chuông riêng: agent đồng bộ ngay, biết mình bị 403 và ngừng ghi, thay vì chờ heartbeat kế tiếp.
     ctx.ws.notify(device.id, {"type": "revoked"})

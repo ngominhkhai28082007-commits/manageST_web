@@ -47,6 +47,8 @@ const KIND_LABEL: Record<CommandKind, string> = {
   'delete-data': 'xóa dữ liệu',
   policy: 'gửi chính sách',
   revoke: 'thu hồi',
+  'lock-now': 'khóa máy',
+  unlock: 'mở khóa',
 }
 
 export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppState {
@@ -258,6 +260,17 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
     }
 
     // Phụ huynh tự thu hồi đồng thuận: giống xác nhận yêu cầu của trẻ, máy ngừng ghi ngay.
+    case 'lockDevice':
+    case 'unlockDevice': {
+      const dev = device(a.deviceId)
+      if (!dev || !isDeviceActive(dev)) return s
+      const lock = a.type === 'lockDevice'
+      return withAudit(
+        { ...s, commands: [...s.commands, newCommand({ deviceId: dev.id, kind: lock ? 'lock-now' : 'unlock' })] },
+        { actor: 'parent', childId: dev.childId, action: lock ? 'Khóa máy ngay' : 'Mở khóa máy', detail: dev.name },
+      )
+    }
+
     case 'revokeDevice': {
       const dev = device(a.deviceId)
       if (!dev || !isDeviceActive(dev)) return s
@@ -710,6 +723,9 @@ function applyCommand(
       return withAudit(s, { actor: 'system', childId: dev.childId, action: 'Máy trẻ đã xóa dữ liệu', detail: dev.name })
     case 'policy':
       return withAudit(s, { actor: 'system', childId: dev.childId, action: 'Gửi chính sách mới', detail: dev.name })
+    case 'lock-now':
+    case 'unlock':
+      return { ...s, devices: s.devices.map((d) => (d.id === dev.id ? { ...d, parentLocked: command.kind === 'lock-now' } : d)) }
     default:
       return s
   }

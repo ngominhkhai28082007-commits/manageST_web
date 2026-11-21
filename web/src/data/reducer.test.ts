@@ -3,7 +3,7 @@ import type { DayKey } from '../lib/time.ts'
 import type { Action } from './actions.ts'
 import { nextId, reducer } from './reducer.ts'
 import { createSeed } from './seed.ts'
-import { quotaToday, remainingToday, usedToday } from './selectors.ts'
+import { lockInfo, quotaToday, remainingToday, usedToday } from './selectors.ts'
 import type { AppState, Schedule } from './types.ts'
 import {
   findAccount,
@@ -432,5 +432,31 @@ describe('nextId', () => {
   it('tạo id kế tiếp, bỏ qua id không theo số', () => {
     expect(nextId('req', [{ id: 'req-1' }, { id: 'req-app' }, { id: 'req-7' }])).toBe('req-8')
     expect(nextId('child', [{ id: 'child-an' }])).toBe('child-1')
+  })
+})
+
+describe('lệnh khẩn: khóa ngay, mở khóa (F4.2)', () => {
+  it('khóa ngay tạo lệnh và ghi nhật ký; máy chỉ khóa khi đã áp dụng lệnh', () => {
+    let s = run(createSeed(), { type: 'lockDevice', deviceId: 'device-an-pc' })
+    expect(s.commands.at(-1)).toMatchObject({ kind: 'lock-now', state: 'sent' })
+    expect(s.audit.at(-1)).toMatchObject({ actor: 'parent', action: 'Khóa máy ngay', childId: 'child-an' })
+    expect(lockInfo(s, 'child-an')?.reason).not.toBe('parent')
+    s = advance(s, 2)
+    expect(s.devices.find((d) => d.id === 'device-an-pc')?.parentLocked).toBe(true)
+    expect(lockInfo(s, 'child-an')).toEqual({ reason: 'parent', unlockAt: null })
+  })
+
+  it('mở khóa bỏ lệnh khóa của phụ huynh', () => {
+    let s = advance(run(createSeed(), { type: 'lockDevice', deviceId: 'device-an-pc' }), 2)
+    s = advance(run(s, { type: 'unlockDevice', deviceId: 'device-an-pc' }), 2)
+    expect(s.audit.some((e) => e.action === 'Mở khóa máy')).toBe(true)
+    expect(lockInfo(s, 'child-an')?.reason).not.toBe('parent')
+  })
+
+  it('máy đã thu hồi thì không khóa được và không còn tính là đang khóa', () => {
+    let s = advance(run(createSeed(), { type: 'lockDevice', deviceId: 'device-an-pc' }), 2)
+    s = run(s, { type: 'revokeDevice', deviceId: 'device-an-pc' })
+    expect(lockInfo(s, 'child-an')?.reason).not.toBe('parent')
+    expect(run(s, { type: 'lockDevice', deviceId: 'device-an-pc' })).toBe(s)
   })
 })

@@ -120,6 +120,13 @@ class LocalStore:
         rows = self._db.execute("SELECT app_id FROM allowance WHERE until > ?", (iso(now),))
         return {row["app_id"] for row in rows}
 
+    def parent_locked(self) -> bool:
+        """Phụ huynh đã bấm "Khóa ngay" và chưa mở khóa. Nằm trong sổ tay nên tắt mở agent hay mất mạng vẫn khóa."""
+        return self._get("parent_lock") == "1"
+
+    def set_parent_lock(self, locked: bool) -> None:
+        self._set("parent_lock", "1" if locked else "0")
+
     def mark_applied(self, command_id: str) -> None:
         """Nhớ lệnh nào đã áp dụng xong. Agent sập trước khi kịp báo "đã áp dụng" thì lệnh quay lại, nhưng không được cộng giờ lần nữa."""
         with self._db:
