@@ -1,0 +1,79 @@
+"""Chặn tên miền ở DNS proxy (lát 5, đề F2.3): một tên miền trong danh sách bị chặn cùng mọi tên miền con của nó.
+
+Cùng thuật toán với web (`selectors.isSameOrSubdomain`) và máy chủ (`schemas.normalize_domain`), để dashboard, màn hình của trẻ
+và agent không bao giờ hiểu khác nhau: khớp theo ranh giới nhãn, nên danh sách có `x.com` thì `www.x.com` bị chặn nhưng `box.com` không."""
+
+from __future__ import annotations
+
+import struct
+from collections.abc import Callable, Collection, Mapping
+
+from .dns_proxy import NXDOMAIN, Query, reply
+
+#: Lớp IN (Internet): chỉ xét lớp này, các lớp khác (CHAOS...) cho qua.
+CLASS_IN = 1
+#: Truy vấn ngược (IP ra tên) và tên cục bộ không bao giờ chặn: chế độ "chỉ cho phép" mà chặn cả chúng thì máy lỗi vặt khắp nơi.
+NEVER_BLOCK_SUFFIXES = ("in-addr.arpa", "ip6.arpa", "localhost", "local")
+#: Thời gian Windows nhớ câu trả lời "không tồn tại" (RFC 2308: lấy từ trường minimum của SOA đi kèm). Ngắn để khi bố mẹ
+#: cho mở trang, máy trẻ vào được ngay thay vì chờ tới 15 phút như khi không có SOA.
+NEGATIVE_TTL = 30
+
+
+def normalize(name: str) -> str:
+    return name.strip().lower().rstrip(".")
+
+
+def is_same_or_subdomain(domain: str, entry: str) -> bool:
+    """`domain` là chính `entry` hay tên miền con của nó? Khớp theo ranh giới nhãn: "notfacebook.com" không thuộc "facebook.com"."""
+    return domain == entry or domain.endswith("." + entry)
+
+
+def is_blocked(name: str, mode: str, entries: Collection[str], always_allow: Collection[str] = ()) -> bool:
+    """`mode` blocklist: chặn tên trong danh sách và tên miền con. allowlist: chặn mọi tên KHÔNG thuộc danh sách."""
+    domain = normalize(name)
+    if not domain or "." not in domain:
+        return False  # chuỗi rỗng, tên một nhãn ("localhost", tên máy trong mạng nhà): không phải tên miền công khai
+    if any(is_same_or_subdomain(domain, keep) for keep in (*NEVER_BLOCK_SUFFIXES, *always_allow)):
+        return False
+    listed = any(is_same_or_subdomain(domain, normalize(entry)) for entry in entries if normalize(entry))
+    return listed if mode == "blocklist" else not listed
+
+
+def _name(text: str) -> bytes:
+    return b"".join(bytes([len(label)]) + label.encode("ascii") for label in text.split(".")) + b"\0"
+
+
+def nxdomain(data: bytes, query: Query) -> bytes:
+    """NXDOMAIN kèm SOA (phần authority) có minimum = NEGATIVE_TTL, để bộ đệm âm của Windows chỉ giữ 30 giây."""
+    rdata = _name("blocked.gioxanh.invalid") + _name("admin.gioxanh.invalid") + struct.pack("!IIIII", 1, 60, 60, 60, NEGATIVE_TTL)
+    soa = struct.pack("!HHHIH", 0xC00C, 6, CLASS_IN, NEGATIVE_TTL, len(rdata)) + rdata  # 0xC00C: trỏ về tên trong câu hỏi
+    return reply(data, query, NXDOMAIN, authority=soa, ns_count=1)
+
+
+class DomainFilter:
+    """Bộ quyết định gắn vào DnsProxy. Đọc chính sách mới nhất mỗi lần hỏi (chính sách đổi là có hiệu lực ngay)."""
+
+    def __init__(
+        self,
+        policy: Callable[[], Mapping | None],
+        *,
+        always_allow: Callable[[], Collection[str]] = lambda: (),
+        enforcing: Callable[[], bool] = lambda: True,
+        on_block: Callable[[str], None] = lambda name: None,
+    ) -> None:
+        self._policy = policy
+        self._always_allow = always_allow
+        self._enforcing = enforcing
+        self._on_block = on_block
+
+    def __call__(self, query: Query, data: bytes) -> bytes | None:
+        if query.qclass != CLASS_IN:
+            return None
+        policy = self._policy()
+        if not policy:
+            return None  # chưa có chính sách thì chưa chặn gì
+        if not is_blocked(query.name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow()):
+            return None
+        self._on_block(query.name)
+        # Chưa chạy --enforce: chỉ ghi nhận "đáng lẽ chặn", vẫn cho qua (giống ứng dụng và khóa máy, để thử không làm hỏng mạng).
+        return nxdomain(data, query) if self._enforcing() else None

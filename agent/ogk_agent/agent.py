@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 import uuid
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 
 from . import __version__
@@ -18,6 +19,7 @@ from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
 from . import integrity
 from .apphash import FileHasher
+from .domain_filter import DomainFilter
 from .clock import Clock, iso, parse_iso
 from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
@@ -47,6 +49,8 @@ CLOCK_SKEW_SECONDS = 60.0
 MAX_CLOCK_CHANGES = 20
 #: Số mã băm tệp chương trình mới gửi kèm mỗi heartbeat (máy chủ nhận tối đa 20).
 MAX_APP_HASHES_PER_SYNC = 20
+#: Mỗi tên miền bị chặn chỉ ghi một sự kiện blocked_domain trong chừng này giây.
+BLOCKED_NAME_SECONDS = 60.0
 #: Tray hỏi agent 5 giây một lần. Quá ngần này giây không nghe thấy Tray thì coi như biểu tượng không hiện: agent tự dừng (F5.9).
 TRAY_GRACE_SECONDS = 60.0
 
@@ -72,6 +76,8 @@ class Agent:
         self.paused = False
         #: Lúc xử lý mẫu trước (đồng hồ đơn điệu), để tính thời gian trôi qua giữa hai mẫu.
         self._last_tick: float | None = None
+        #: Tên miền vừa bị chặn -> lúc ghi sự kiện (đồng hồ đơn điệu), để không ghi trùng.
+        self._blocked_names: dict[str, float] = {}
         #: Ứng dụng ở lần lấy mẫu gần nhất, và lần đồng bộ gần nhất nói chuyện được với máy chủ: để Tray UI hiện cho trẻ xem.
         self.last_app: str | None = None
         self.last_sync_at: datetime | None = None
@@ -137,6 +143,40 @@ class Agent:
     def _queue(self, type_: str, subject: str) -> None:
         policy_id = self.store.policy_version() or None
         self.store.queue_event(type_, subject, iso(self.clock.now()), uuid.uuid4().hex, policy_id)
+
+    # ---- chặn tên miền ở DNS proxy (lát 5, F2.3) -------------------------------------------------------
+
+    def dns_filter(self) -> DomainFilter:
+        """Bộ quyết định cho DnsProxy: theo chính sách đã kiểm chữ ký; không chặn khi đang tự dừng (F5.9), chính sách đã hết hạn
+        (P5), chưa chạy --enforce, hay máy không còn được quản lý. Luôn cho qua tên máy chủ của Giờ Xanh để chế độ "chỉ cho phép"
+        không cắt đường liên lạc của chính agent."""
+
+        def policy() -> dict | None:
+            if self.store.state != "active":
+                return None
+            current, intact = self._policy()
+            return current if intact else None
+
+        def server_host() -> tuple[str, ...]:
+            credentials = self.store.credentials()
+            host = urlsplit(credentials.server_url).hostname if credentials else None
+            return (host,) if host else ()
+
+        return DomainFilter(
+            policy,
+            always_allow=server_host,
+            enforcing=lambda: bool(getattr(self.actions, "enforcing", False)) and not self.paused and not self.policy_expired(),
+            on_block=self._note_blocked_domain,
+        )
+
+    def _note_blocked_domain(self, name: str) -> None:
+        """Sự kiện blocked_domain (đề F3.1, F3.2). Trình duyệt hỏi A, AAAA, HTTPS liền nhau: mỗi tên chỉ ghi một lần trong 60 giây.
+        Máy chủ tự rút tên về cấp hai."""
+        now = self.steady()
+        if self.paused or now - self._blocked_names.get(name, -BLOCKED_NAME_SECONDS) < BLOCKED_NAME_SECONDS:
+            return
+        self._blocked_names[name] = now
+        self._queue("blocked_domain", name)
 
     def _policy(self) -> tuple[dict | None, bool]:
         """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).

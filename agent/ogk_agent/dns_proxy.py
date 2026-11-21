@@ -65,10 +65,10 @@ def parse_query(data: bytes) -> Query | None:
     return Query(qid, flags, name, qtype, qclass, pos + 4)
 
 
-def reply(query_bytes: bytes, query: Query, rcode: int, answers: bytes = b"", count: int = 0) -> bytes:
+def reply(query_bytes: bytes, query: Query, rcode: int, answers: bytes = b"", count: int = 0, *, authority: bytes = b"", ns_count: int = 0) -> bytes:
     """Dựng câu trả lời: cùng ID, chép nguyên câu hỏi, cờ QR=1, giữ RD của máy hỏi, RA=1."""
     flags = QR | (query.flags & RD) | RA | rcode
-    return HEADER.pack(query.id, flags, 1, count, 0, 0) + query_bytes[HEADER.size : query.end] + answers
+    return HEADER.pack(query.id, flags, 1, count, ns_count, 0) + query_bytes[HEADER.size : query.end] + answers + authority
 
 
 def error_reply(data: bytes, rcode: int) -> bytes | None:

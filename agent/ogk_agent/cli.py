@@ -49,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
     r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
     r.add_argument("--enforce", action="store_true", help="Chặn thật: đóng ứng dụng bị chặn (mặc định chỉ ghi nhật ký).")
+    r.add_argument("--dns", action="store_true", help="Bật DNS proxy ở 127.0.0.1:53 (lát 5): chặn tên miền khi có --enforce.")
     t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
     t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
@@ -105,7 +106,7 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
         store.close()
 
 
-async def _run(config: AgentConfig, *, enforce: bool = False, external_stop: threading.Event | None = None) -> int:
+async def _run(config: AgentConfig, *, enforce: bool = False, dns: bool = False, external_stop: threading.Event | None = None) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if store.state != "active" or credentials is None:
@@ -140,11 +141,24 @@ async def _run(config: AgentConfig, *, enforce: bool = False, external_stop: thr
     await api.start()
     print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
     print("Không thấy biểu tượng quá 60 giây thì agent tự dừng (không ghi gì) cho tới khi biểu tượng chạy lại.")
+    proxy = None
+    if dns:
+        from .dns_proxy import DnsProxy
+
+        proxy = DnsProxy([(host, 53) for host in config.dns_upstreams], decide=agent.dns_filter())
+        try:
+            await proxy.start()
+            print("DNS proxy đang nghe 127.0.0.1:53" + (" và chặn tên miền theo chính sách." if enforce else " (chưa chặn: thiếu --enforce)."))
+        except OSError as error:
+            print(f"Không mở được DNS proxy ở 127.0.0.1:53 ({error}). Agent vẫn chạy, chưa lọc tên miền.")
+            proxy = None
     try:
         await agent.run(stop)
         if store.state != "active":
             await asyncio.sleep(LINGER_SECONDS)
     finally:
+        if proxy is not None:
+            await proxy.stop()
         await api.stop()
         agent.meter.flush()  # phần lẻ chưa gửi vẫn nằm trong sổ tay, lần chạy sau sẽ gửi tiếp
         await client.aclose()
@@ -251,7 +265,7 @@ def _service(config: AgentConfig, *, enforce: bool) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=stream, force=True)
 
     def body(stop_requested: threading.Event) -> int:
-        if asyncio.run(_run(config, enforce=enforce, external_stop=stop_requested)) == UNINSTALLED:
+        if asyncio.run(_run(config, enforce=enforce, dns=True, external_stop=stop_requested)) == UNINSTALLED:
             _remove_installation(config.data_dir, stream)
         return 0  # dừng bình thường (được bảo dừng, bị thu hồi, đã gỡ): Service Recovery không chạy lại
 
@@ -358,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pair":
             return asyncio.run(_pair(config, args))
         if args.command == "run":
-            code = asyncio.run(_run(config, enforce=args.enforce))
+            code = asyncio.run(_run(config, enforce=args.enforce, dns=args.dns))
             return 0 if code == UNINSTALLED else code
         if args.command == "tray":
             return _tray(config, args)

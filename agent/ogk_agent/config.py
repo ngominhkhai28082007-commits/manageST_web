@@ -47,6 +47,8 @@ class AgentConfig:
     #: Đề F5.9 và Quy định 4: biểu tượng khay không chạy thì agent tự dừng, không bao giờ theo dõi ngầm.
     #: Chỉ test mới tắt; cố ý KHÔNG có cờ dòng lệnh nào tắt được, vì một cờ như vậy chính là "chế độ chạy ẩn".
     require_tray: bool = True
+    #: Máy DNS thượng nguồn của DNS proxy (lát 5). D3 sẽ lấy đúng máy DNS card mạng đang dùng trước khi trỏ về 127.0.0.1.
+    dns_upstreams: tuple[str, ...] = ("8.8.8.8", "1.1.1.1")
 
     @property
     def db_path(self) -> Path:

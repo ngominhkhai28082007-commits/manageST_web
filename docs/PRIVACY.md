@@ -88,7 +88,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 | Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
 | Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
 | Máy đang khóa hay không (chỉ hỏi **tên** bàn làm việc đang nhận bàn phím, không đọc gì trên màn hình) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Đề F1.3: không tính giờ khi máy khóa (Win+L) | Không lưu | Không ai |
-| Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". **Hiện agent chưa thu tên miền** (cần DNS proxy, mục 6) | Phụ huynh; trẻ |
+| Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". Từ 21/11/2026 agent chỉ gửi **tên miền bị chặn** (`blocked_domain`, mỗi tên một lần một phút, máy chủ rút về cấp hai); thời gian vào từng tên miền (`domain_query`) chưa gửi | Phụ huynh; trẻ |
 
 ### E. Yêu cầu của trẻ và lệnh xuống máy
 

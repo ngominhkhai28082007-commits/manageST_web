@@ -50,12 +50,13 @@ Hiện **không có DNS proxy**, nên chưa chạy được bộ dữ liệu qua
 |---|---|---|---|---|---|
 | Hàm của web **trước khi sửa** (so khớp chính xác; chạy 16/11) | 30/50 = 60% | 30/30 | 0/20 | 0/40 | 0/20 |
 | **Hàm của web sau khi sửa** (khớp theo ranh giới nhãn; chạy lại 17/11) | **50/50 = 100%** | 30/30 | 20/20 | 0/40 | 0/20 |
+| **DNS proxy của agent** (`domain_filter.is_blocked`, chạy 21/11 bằng test `test_the_assignments_domain_set_is_blocked_fully_with_no_false_positive`) | **50/50 = 100%** | 30/30 | 20/20 | 0/40 | 0/20 |
 | Tham chiếu đúng (khớp theo ranh giới nhãn) | 50/50 = 100% | 30/30 | 20/20 | 0/40 | 0/20 |
 | `endsWith` không có dấu chấm (lỗi hay gặp) | 50/50 = 100% | 30/30 | 20/20 | **3/40** (`box.com`, `dropbox.com`, `notpoki.com`) | 0/20 |
 
 Kết luận:
 
-- **Trước khi sửa**, hàm của web **không đạt tiêu chí "chặn ≥ 95%"** nếu tính cả tên miền con, vì nó chỉ so khớp **chính xác**: danh sách có `facebook.com` thì `www.facebook.com` vẫn qua, trong khi đề yêu cầu "chặn theo tên miền và **toàn bộ tên miền con**". **Đã sửa ngày 17/11/2026** (`selectors.ts`: `isSameOrSubdomain`, chuẩn hóa bằng `normalizeDomain`) và chạy lại: **50/50 = 100%, 0/40 chặn nhầm**; test ở `selectors.test.ts`. Đây vẫn chỉ là **mô hình trên web**: DNS proxy của agent chưa có.
+- **Trước khi sửa**, hàm của web **không đạt tiêu chí "chặn ≥ 95%"** nếu tính cả tên miền con, vì nó chỉ so khớp **chính xác**: danh sách có `facebook.com` thì `www.facebook.com` vẫn qua, trong khi đề yêu cầu "chặn theo tên miền và **toàn bộ tên miền con**". **Đã sửa ngày 17/11/2026** (`selectors.ts`: `isSameOrSubdomain`, chuẩn hóa bằng `normalizeDomain`) và chạy lại: **50/50 = 100%, 0/40 chặn nhầm**; test ở `selectors.test.ts`. **Từ 21/11/2026 DNS proxy của agent dùng cùng thuật toán** và cũng đạt 50/50, 0/40 trên chính bộ này, cùng mọi ca biên của `ca-bien-so-khop.csv` (test `test_the_matching_edge_cases_behave_like_the_web`); `nslookup www.game-online.example 127.0.0.1` qua proxy trả `Non-existent domain`.
 - Cách so khớp theo ranh giới nhãn đạt 100% và 0 dương tính giả. Cách `endsWith` thiếu dấu chấm chặn nhầm `box.com` khi danh sách có `x.com`: 10 "bẫy giống tên" trong bộ dữ liệu có đúng để bắt lỗi này.
 - Ca biên: **trước khi sửa**, hàm không xử lý **dấu chấm cuối** (`facebook.com.` là dạng tên miền tuyệt đối mà trình phân giải vẫn gửi) và **nhiều cấp tên miền con**. Sau khi sửa, 13 ca biên áp dụng được cho `facebook.com` (bỏ ca canary DoH, thuộc về DNS proxy) đều cho kết quả đúng như mong đợi.
 

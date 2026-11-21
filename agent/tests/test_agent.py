@@ -753,3 +753,70 @@ async def test_each_warning_milestone_is_sent_once_as_a_quota_warning(agent: Age
     await agent.sync_once()
     warnings = [(e["type"], e["subject"]) for e in client.received if e["type"] == "quota_warning"]
     assert warnings == [("quota_warning", "quota")] * 4
+
+
+# ---- chặn tên miền ở DNS proxy (lát 5, D2) -----------------------------------------------------------------------
+
+
+def _ask(rule, name: str) -> bytes | None:  # noqa: ANN001
+    from ogk_agent.dns_proxy import parse_query
+
+    from .test_dns_proxy import build_query
+
+    data = build_query(1, name)
+    return rule(parse_query(data), data)
+
+
+async def test_the_agents_dns_filter_follows_the_signed_policy_and_the_enforce_switch(store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, tmp_path: Path) -> None:
+    from ogk_agent.actions import TrayActions
+
+    store.save_credentials("https://api.gioxanh.example", "dev1", "ogk_tok")
+    client.policy = server_policy(domainMode="allowlist", domains=["hoc.example"])
+    enforcing = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), TrayActions(), clock)
+    enforcing.steady = lambda: now.steady
+    await enforcing.sync_once()
+    rule = enforcing.dns_filter()
+    assert _ask(rule, "game.example") is not None  # chỉ cho phép: ngoài danh sách thì chặn
+    assert _ask(rule, "lop5.hoc.example") is None
+    assert _ask(rule, "api.gioxanh.example") is None  # máy chủ của chính Giờ Xanh: không bao giờ chặn
+
+    log_only = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), RecordingActions(), clock)
+    assert _ask(log_only.dns_filter(), "game.example") is None  # chưa --enforce: chỉ ghi nhận
+
+
+async def test_no_dns_blocking_while_paused_or_after_the_policy_expired(store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, tmp_path: Path) -> None:
+    from ogk_agent.actions import TrayActions
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    client.policy = server_policy(domains=["game.example"])
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), TrayActions(), clock)
+    agent.steady = lambda: now.steady
+    await agent.sync_once()
+    rule = agent.dns_filter()
+    assert agent.tray_ok() and _ask(rule, "game.example") is not None  # tray_ok lần đầu đặt mốc chờ Tray
+    now.advance(seconds=61)
+    assert agent.tray_ok() is False and _ask(rule, "game.example") is None  # tự dừng (F5.9): không lọc gì
+    agent.note_tray()
+    agent.tray_ok()
+    now.advance(days=8)
+    agent.note_tray()
+    agent.tray_ok()
+    assert _ask(rule, "game.example") is None  # quá 7 ngày không liên lạc (P5): chỉ nhắc, không chặn
+
+
+async def test_each_blocked_name_is_reported_once_a_minute(store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, tmp_path: Path) -> None:
+    from ogk_agent.actions import TrayActions
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    client.policy = server_policy(domains=["game.example"])
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), TrayActions(), clock)
+    agent.steady = lambda: now.steady
+    await agent.sync_once()
+    rule = agent.dns_filter()
+    for _ in range(3):  # trình duyệt hỏi A, AAAA, HTTPS liền nhau
+        _ask(rule, "www.game.example")
+    now.advance(seconds=61)
+    agent.note_tray()
+    _ask(rule, "www.game.example")
+    await agent.sync_once()
+    assert [(e["type"], e["subject"]) for e in client.received] == [("blocked_domain", "www.game.example")] * 2
