@@ -104,3 +104,33 @@ def test_the_paths_point_at_the_real_interpreter_not_the_venv_launcher() -> None
     assert Path(python) == Path(sys._base_executable)  # noqa: SLF001
     assert pythonw.endswith("pythonw.exe") and str(Path(cli.__file__).resolve().parents[1]) in pythonpath.split(";")
     assert config.SYSTEM_DATA_DIR.name == "OGK-Agent"
+
+
+# ---- trẻ tự gỡ dịch vụ, không cần quyền quản trị (C4, Quy định 4) ----------------------------------------------------
+
+
+def test_the_service_removes_itself_without_trying_to_stop_itself() -> None:
+    ran = []
+    assert service.remove_self(lambda args: ran.append(args)) == []
+    assert ran == [["sc.exe", "delete", "GioXanhAgent"], ["reg", "delete", service.RUN_KEY, "/v", service.TRAY_VALUE, "/f"]]
+
+
+def test_after_the_child_uninstalls_the_service_wipes_its_folder_and_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = tmp_path / "OGK-Agent"
+    data.mkdir()
+    (data / "local_api.json").write_text("{}")
+    log_stream = open(data / "service.log", "a", encoding="utf-8")  # noqa: SIM115 - dịch vụ giữ tệp này mở suốt đời
+    removed, reset = [], []
+    monkeypatch.setattr(service, "remove_self", lambda: removed.append(True) or [])
+    monkeypatch.setattr(acl, "reset", reset.append)
+    stdout, stderr = sys.stdout, sys.stderr
+    try:
+        cli._remove_installation(data, log_stream)
+    finally:
+        sys.stdout, sys.stderr = stdout, stderr
+    assert removed == [True] and reset == [data]
+    assert log_stream.closed and not data.exists()
+
+
+def test_a_child_uninstall_is_the_only_thing_that_makes_the_service_remove_itself() -> None:
+    assert cli.UNINSTALLED not in (0, 1)  # 0: dừng bình thường hay bị thu hồi; 1: chưa ghép nối (vừa cài xong mà chưa có gì thì không tự gỡ)

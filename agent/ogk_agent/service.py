@@ -64,6 +64,18 @@ def uninstall_commands() -> list[list[str]]:
     ]
 
 
+def remove_self(run: Runner = _run_command) -> list[str]:
+    """Dịch vụ tự gỡ mình khi trẻ bấm "Gỡ" (C4): đánh dấu xóa dịch vụ (đang chạy thì Windows xóa ngay khi nó dừng) và xóa mục tự chạy
+    của Tray. Không gọi `sc stop`: dịch vụ đang tự dừng rồi. Trả về các lỗi bỏ qua được."""
+    skipped = []
+    for args in (["sc.exe", "delete", SERVICE_NAME], ["reg", "delete", RUN_KEY, "/v", TRAY_VALUE, "/f"]):
+        try:
+            run(args)
+        except OSError as error:
+            skipped.append(str(error))
+    return skipped
+
+
 def install(python: str, pythonw: str, pythonpath: str, data_dir: Path, *, enforce: bool, run: Runner = _run_command) -> None:
     for args in install_commands(python, pythonw, pythonpath, data_dir, enforce=enforce):
         run(args)

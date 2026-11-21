@@ -31,6 +31,8 @@ from .store import LocalStore
 
 log = logging.getLogger("ogk_agent")
 
+#: `_run` trả mã này khi máy vừa được gỡ trong lúc chạy (trẻ bấm "Gỡ" ở biểu tượng khay, hoặc phụ huynh xóa máy): dịch vụ tự gỡ mình.
+UNINSTALLED = 2
 #: Agent vừa ngừng (thu hồi hoặc gỡ) thì cổng nội bộ còn trả lời thêm chừng này giây, để Tray kịp biết lý do thay vì tưởng agent hỏng.
 LINGER_SECONDS = 12.0
 
@@ -147,7 +149,7 @@ async def _run(config: AgentConfig, *, enforce: bool = False, external_stop: thr
         _remove_data(config)  # trẻ gỡ từ biểu tượng khay, hoặc token hỏng: dọn nốt file sổ tay (lúc đang chạy thì Windows chưa cho xóa)
     if reason != "active":
         print("Máy này đã ngừng được quản lý (thu hồi đồng thuận, gỡ, hoặc mất ghép nối). Agent đã ngừng ghi và xóa dữ liệu đã thu thập.")
-    return 0
+    return UNINSTALLED if reason == "unpaired" else 0
 
 
 def _setup_folder(folder: Path) -> int:
@@ -210,11 +212,25 @@ def _service(config: AgentConfig, *, enforce: bool) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=stream, force=True)
 
     def body(stop_requested: threading.Event) -> int:
-        asyncio.run(_run(config, enforce=enforce, external_stop=stop_requested))
-        return 0  # dừng bình thường (được bảo dừng, bị thu hồi, chưa ghép nối): Service Recovery không chạy lại
+        if asyncio.run(_run(config, enforce=enforce, external_stop=stop_requested)) == UNINSTALLED:
+            _remove_installation(config.data_dir, stream)
+        return 0  # dừng bình thường (được bảo dừng, bị thu hồi, đã gỡ): Service Recovery không chạy lại
 
     service.ServiceHost(body).run()
     return 0
+
+
+def _remove_installation(data_dir: Path, log_stream: object | None = None) -> None:
+    """Trẻ tự gỡ (Quy định 4) mà không cần quyền quản trị: dịch vụ chạy dưới SYSTEM tự làm phần cần quyền quản trị.
+    Xóa đăng ký dịch vụ (Windows xóa hẳn khi dịch vụ dừng ngay sau đó), mục tự chạy của Tray, rồi cả thư mục dữ liệu."""
+    for note in service.remove_self():
+        log.info("Bỏ qua: %s", note)
+    if log_stream is not None:  # service.log nằm trong thư mục sắp xóa: đóng trước
+        log_stream.close()
+        sys.stdout = sys.stderr = None
+    if data_dir.exists():
+        acl.reset(data_dir)
+        shutil.rmtree(data_dir, ignore_errors=True)
 
 
 def _status(config: AgentConfig) -> int:
@@ -288,7 +304,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pair":
             return asyncio.run(_pair(config, args))
         if args.command == "run":
-            return asyncio.run(_run(config, enforce=args.enforce))
+            code = asyncio.run(_run(config, enforce=args.enforce))
+            return 0 if code == UNINSTALLED else code
         if args.command == "tray":
             return _tray(config, args)
         if args.command == "status":
