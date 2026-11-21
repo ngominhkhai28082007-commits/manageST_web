@@ -42,6 +42,8 @@ CLOCK_JUMP_SECONDS = 5.0
 #: Dưới ngưỡng là đồng hồ trôi bình thường (máy thử chậm hơn NTP khoảng 1 giây): chỉnh lặng lẽ.
 CLOCK_SKEW_SECONDS = 60.0
 MAX_CLOCK_CHANGES = 20
+#: Tray hỏi agent 5 giây một lần. Quá ngần này giây không nghe thấy Tray thì coi như biểu tượng không hiện: agent tự dừng (F5.9).
+TRAY_GRACE_SECONDS = 60.0
 
 
 class Agent:
@@ -58,6 +60,10 @@ class Agent:
         self.steady = time.monotonic
         #: Giờ thật và đồng hồ đơn điệu ở lần kiểm tra trước: mốc để phát hiện giờ máy bị đổi.
         self._clock_mark: tuple[datetime, float] | None = None
+        #: Lần cuối Tray hỏi agent, và lúc agent bắt đầu chờ Tray (đồng hồ đơn điệu). `paused`: đang tự dừng vì không thấy Tray.
+        self._tray_seen: float | None = None
+        self._waiting_since: float | None = None
+        self.paused = False
         #: Ứng dụng ở lần lấy mẫu gần nhất, và lần đồng bộ gần nhất nói chuyện được với máy chủ: để Tray UI hiện cho trẻ xem.
         self.last_app: str | None = None
         self.last_sync_at: datetime | None = None
@@ -123,6 +129,29 @@ class Agent:
         note = EXPIRED_REASON.format(days=f"{self.config.policy_grace_days:g}")
         reason = f"{decision.reason} {note}" if decision.reason else note
         return Decision("remind", None, reason, decision.remaining_minutes, decision.warning if decision.state == "remind" else None)
+
+    # ---- biểu tượng khay phải hiện thì mới chạy (F5.9) -----------------------------------------------
+
+    def note_tray(self) -> None:
+        """Tray vừa hỏi agent qua cổng nội bộ: biểu tượng đang chạy."""
+        self._tray_seen = self.steady()
+
+    def tray_ok(self) -> bool:
+        """Có được chạy tiếp không. Quá `TRAY_GRACE_SECONDS` không thấy Tray thì tự dừng: bỏ mọi chặn, không ghi, không gửi gì,
+        để không bao giờ có chuyện agent theo dõi trong khi trẻ không thấy biểu tượng. Tray chạy lại là làm tiếp."""
+        if not self.config.require_tray:
+            return True
+        now = self.steady()
+        if self._tray_seen is None and self._waiting_since is None:
+            self._waiting_since = now  # mới khởi động: cho Tray thời gian bật lên
+        missing = now - (self._tray_seen if self._tray_seen is not None else self._waiting_since) > TRAY_GRACE_SECONDS
+        if missing and not self.paused:
+            log.warning("Không thấy biểu tượng khay quá %.0f giây: agent tự dừng (không ghi, không chặn, không gửi gì).", TRAY_GRACE_SECONDS)
+            self.actions.release()
+        elif not missing and self.paused:
+            log.info("Biểu tượng khay đã chạy lại: agent làm tiếp.")
+        self.paused = missing
+        return not missing
 
     # ---- chống chỉnh đồng hồ (F1.5) ----------------------------------------------------------
 
@@ -362,8 +391,9 @@ class Agent:
         while not await sleep_unless(stop, self.config.sample_seconds):
             now = self.steady()
             try:
-                self.watch_clock()
-                self.record_sample(self.sensor.sample(), now - last)
+                if self.tray_ok():  # đang tự dừng thì không nhìn gì; thời gian dừng cũng không bị tính bù khi chạy lại
+                    self.watch_clock()
+                    self.record_sample(self.sensor.sample(), now - last)
             except Exception:  # noqa: BLE001 - một lần lấy mẫu lỗi không được làm chết cả agent
                 log.exception("Lấy mẫu lỗi, bỏ qua lần này.")
             last = now
@@ -371,6 +401,9 @@ class Agent:
     async def _sync_loop(self, stop: asyncio.Event, wake: asyncio.Event) -> None:
         failures = 0
         while not stop.is_set():
+            if not self.tray_ok():  # tự dừng: không heartbeat, phụ huynh sẽ thấy máy "Ngoại tuyến", đúng với sự thật
+                await wait_any(stop, wake, min(self.config.heartbeat_seconds, 5))
+                continue
             try:
                 ok = await self.sync_once()
             except Exception:  # noqa: BLE001

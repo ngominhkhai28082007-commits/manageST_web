@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from pathlib import Path
 
@@ -604,3 +605,63 @@ def test_the_last_contact_survives_a_restart(store: LocalStore, clock: Clock, no
     now.advance(days=8)
     restarted = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
     assert restarted.policy_expired() is True
+
+
+# ---- biểu tượng khay phải chạy thì agent mới chạy (F5.9) --------------------------------------------------
+
+
+class CountingSensor:
+    def __init__(self) -> None:
+        self.samples = 0
+
+    def sample(self) -> Sample:
+        self.samples += 1
+        return Sample("chrome", 0)
+
+
+def test_without_the_tray_for_60_seconds_the_agent_pauses_and_lets_go_of_every_block(agent: Agent, actions: RecordingActions, now: FakeNow) -> None:
+    assert agent.tray_ok() is True  # mới khởi động: chờ Tray bật lên
+    now.advance(seconds=59)
+    assert agent.tray_ok() is True
+    now.advance(seconds=2)
+    assert agent.tray_ok() is False and agent.paused
+    assert actions.released  # không được để máy bị khóa trong khi trẻ không thấy biểu tượng nào giải thích
+
+    agent.note_tray()  # Tray chạy lại
+    assert agent.tray_ok() is True and not agent.paused
+    now.advance(seconds=61)
+    assert agent.tray_ok() is False  # Tray tắt lần nữa
+
+
+async def test_while_paused_the_run_loop_neither_samples_nor_talks_to_the_server(
+    store: LocalStore, client: FakeClient, clock: Clock, now: FakeNow, actions: RecordingActions, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    sensor = CountingSensor()
+    config = AgentConfig(data_dir=tmp_path, heartbeat_seconds=0.05, sample_seconds=0.02)
+    agent = Agent(config, store, client, sensor, actions, clock)
+    agent.steady = lambda: now.steady
+    stop = asyncio.Event()
+
+    async def no_chime(*_args) -> None:  # noqa: ANN002 - không có máy chủ WebSocket trong test này
+        await stop.wait()
+
+    monkeypatch.setattr("ogk_agent.agent.listen", no_chime)
+    try:
+        runner = asyncio.create_task(agent.run(stop))
+        await asyncio.sleep(0.2)
+        assert sensor.samples > 0 and client.kinds().count("heartbeat") > 0  # có Tray (vừa khởi động): chạy bình thường
+
+        now.steady += 61  # 61 giây không thấy Tray
+        await asyncio.sleep(0.1)
+        samples, calls = sensor.samples, len(client.calls)
+        await asyncio.sleep(0.3)
+        assert agent.paused and sensor.samples == samples and len(client.calls) == calls
+
+        agent.note_tray()
+        await asyncio.sleep(0.3)
+        assert not agent.paused and sensor.samples > samples
+        assert agent.meter.used_minutes() < 1  # 61 giây tạm dừng không bị tính bù
+    finally:
+        stop.set()
+        await asyncio.wait_for(runner, timeout=5)

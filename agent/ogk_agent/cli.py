@@ -111,6 +111,7 @@ async def _run(config: AgentConfig) -> int:
     api = LocalApi(agent, config.data_dir)
     await api.start()
     print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
+    print("Không thấy biểu tượng quá 60 giây thì agent tự dừng (không ghi gì) cho tới khi biểu tượng chạy lại.")
     try:
         await agent.run(stop)
         if store.state != "active":

@@ -26,6 +26,9 @@ class AgentConfig:
     #: Đề mục 4.3, chính sách hết hạn: mất liên lạc với máy chủ quá chừng này ngày thì chỉ nhắc, không khóa (fail-open có báo).
     #: Lý do: máy chủ của gia đình hỏng không được làm trẻ mất máy để học; phụ huynh vẫn thấy máy "Ngoại tuyến" trên dashboard.
     policy_grace_days: float = 7.0
+    #: Đề F5.9 và Quy định 4: biểu tượng khay không chạy thì agent tự dừng, không bao giờ theo dõi ngầm.
+    #: Chỉ test mới tắt; cố ý KHÔNG có cờ dòng lệnh nào tắt được, vì một cờ như vậy chính là "chế độ chạy ẩn".
+    require_tray: bool = True
 
     @property
     def db_path(self) -> Path:

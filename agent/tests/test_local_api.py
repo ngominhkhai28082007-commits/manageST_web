@@ -156,6 +156,16 @@ async def test_unknown_paths_and_oversized_bodies_are_refused(api: LocalApi) -> 
 # ---- trạng thái ----------------------------------------------------------------------------------
 
 
+async def test_only_a_request_with_the_secret_counts_as_the_tray_being_alive(api: LocalApi, agent: Agent) -> None:
+    """Đề F5.9: agent biết biểu tượng khay đang chạy nhờ Tray hỏi nó. Chương trình lạ không có mã thì không "giả" Tray được."""
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{api.port}") as bare:
+        assert (await bare.get("/status")).status_code == 401
+    assert agent._tray_seen is None
+    async with http(api) as client:
+        await client.get("/status")
+    assert agent._tray_seen is not None
+
+
 async def test_status_shows_remaining_time_by_group_and_the_current_app(api: LocalApi, agent: Agent) -> None:
     agent.meter.record("chrome", 20 * 60)
     agent.meter.record("game", 10 * 60)

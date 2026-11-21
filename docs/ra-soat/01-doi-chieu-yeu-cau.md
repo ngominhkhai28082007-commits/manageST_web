@@ -32,7 +32,7 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 | Nhóm | Số mục | Đạt | Một phần | Chưa |
 |---|---|---|---|---|
 | Mục 4.3 giao thức (bắt buộc đặc tả) | 5 | 4 | 1 | 0 |
-| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 9 | 14 | 5 |
+| BẮT BUỘC và tối thiểu F1 đến F5 | 28 | 10 | 13 | 5 |
 | Mục 6, báo cáo kỹ thuật mạng M1 đến M6 | 6 | 2 (M2, M5) | 4 | 0 |
 | NÊN CÓ | 5 | 0 | 2 | 3 |
 | CÓ THÌ TỐT (cộng cả TOTP của F5) | 5 | 0 | 0 | 5 |
@@ -135,7 +135,7 @@ Quy định về dữ liệu kiểm thử: **đã tuân thủ**. Dữ liệu m�
 | F5.6 | Phân quyền: ba vai trò parent, child-view, admin; kiểm tra quyền sở hữu ở tầng truy vấn chống IDOR | Một phần | `deps.owned_child`, `owned_device` (không thuộc thì 404); token phụ huynh và token thiết bị tách bạch (`current_account` từ chối `ogk_`); test `test_another_account_cannot_see_or_touch_my_children_and_devices`, `test_snapshot_needs_the_right_kind_of_token` | Vai trò **suy ra từ loại token**, chưa là dữ liệu; **chưa có `admin`** |
 | F5.7 | Đặc quyền cục bộ: tài khoản trẻ không thuộc Administrators; thư mục cấu hình đặt ACL chỉ SYSTEM và Administrators được ghi | Chưa | Không | Hiện dữ liệu agent ở `%LOCALAPPDATA%\OGK-Agent`, **trẻ đọc và ghi được** (README agent đã ghi là rủi ro). Cần lát 4 (ProgramData cộng ACL) |
 | F5.8 | Mô hình mối đe dọa: STRIDE ≥ 8 mối, gồm "chính trẻ là người tấn công" và "bị lạm dụng để theo dõi người lớn" | Một phần (có nháp) | Không có tài liệu nào trước đó | **Có nháp** `docs/THREATMODEL.md` (bảng STRIDE hơn 8 mối cộng checklist ASVS); nhóm duyệt |
-| F5.9 | Chống lạm dụng: không có chế độ ẩn; nếu không hiển thị được biểu tượng, agent phải tự dừng; nêu phạm vi sử dụng hợp pháp | Một phần | Tray luôn hiện, **không có nút ẩn hay thoát**; trẻ thu hồi hoặc gỡ được ngay; nội dung đồng thuận nêu rõ thu gì và không thu gì | **Agent không tự dừng khi Tray không chạy** (`cli run` chạy một mình vẫn đếm). Phạm vi sử dụng hợp pháp được nêu trong nháp `PRIVACY.md` |
+| F5.9 | Chống lạm dụng: không có chế độ ẩn; nếu không hiển thị được biểu tượng, agent phải tự dừng; nêu phạm vi sử dụng hợp pháp | Đạt | Tray luôn hiện, **không có nút ẩn hay thoát**; trẻ thu hồi hoặc gỡ được ngay; nội dung đồng thuận nêu rõ thu gì và không thu gì. **Agent tự dừng khi không có Tray (21/11/2026):** mỗi yêu cầu có mã bí mật tới cổng nội bộ đánh dấu Tray còn chạy (`Agent.note_tray`); quá 60 giây không thấy (`TRAY_GRACE_SECONDS`) thì `Agent.tray_ok` dừng lấy mẫu và heartbeat, gỡ mọi chặn (`actions.release`); Tray chạy lại là làm tiếp, thời gian dừng không bị tính bù. Cố ý không có cờ dòng lệnh để tắt. Test `test_without_the_tray_for_60_seconds_the_agent_pauses_and_lets_go_of_every_block`, `test_while_paused_the_run_loop_neither_samples_nor_talks_to_the_server`, `test_only_a_request_with_the_secret_counts_as_the_tray_being_alive`. Phạm vi sử dụng hợp pháp ở `PRIVACY.md` mục 1 | "Hiển thị được" đang hiểu là tiến trình Tray còn chạy và hỏi agent; chưa kiểm biểu tượng có thật sự nằm trên khay. Trẻ tắt Tray bằng Task Manager thì thoát được quản lý, tương đương tự gỡ app (trẻ luôn được tự gỡ); phụ huynh thấy máy "Ngoại tuyến" |
 
 ## 5. Mục 6: hạng mục kỹ thuật hệ thống và mạng
 
@@ -197,7 +197,7 @@ Ký hiệu công sức: **S** dưới nửa ngày, **M** từ một đến ba ng
 | 11 | **Đã làm 21/11:** ký HMAC cho chính sách; agent từ chối chính sách không khớp | F4.3 |
 | 12 | **Đã làm 21/11:** phát hiện nhảy giờ, đối chiếu `serverTime`, ghi sự kiện | F1.5, M6 |
 | 13 | **Đã làm 21/11:** lệnh "khóa ngay" và "mở khóa" | P3, F4.2 |
-| 14 | Agent tự dừng khi Tray không chạy | F5.9 |
+| 14 | **Đã làm 21/11:** agent tự dừng khi Tray không chạy | F5.9 |
 | 15 | Phiên bằng cookie HttpOnly cộng CSRF cộng đăng xuất phía máy chủ | F5.2 |
 | 16 | Xuất CSV báo cáo tuần | F3.6 |
 | 17 | Điểm cộng rẻ: 20-20-20 và tạm nghỉ 2 giờ | Mục 2 |

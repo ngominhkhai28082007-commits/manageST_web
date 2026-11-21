@@ -37,6 +37,7 @@ uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" n�
 ## Biểu tượng khay hệ thống (Tray UI, lát 2)
 
 `python -m ogk_agent tray` mở một biểu tượng đồng hồ ở khay hệ thống (góc dưới bên phải, có thể nằm trong mũi tên "hiện biểu tượng ẩn").
+**Agent chỉ chạy khi biểu tượng chạy** (đề F5.9): quá 60 giây không thấy biểu tượng hỏi tới thì agent tự dừng, không ghi, không chặn, không gửi gì; mở lại biểu tượng là chạy tiếp. Không có cờ nào tắt được việc này.
 Một chấm nhỏ ở góc biểu tượng cho biết trạng thái: không chấm là bình thường, vàng là đang nhắc, đỏ là đáng lẽ bị chặn, xám là không nối được agent.
 Rê chuột vào để xem giờ còn lại. Bấm trái để mở cửa sổ **Đồng hồ**; bấm phải để chọn các cửa sổ khác:
 

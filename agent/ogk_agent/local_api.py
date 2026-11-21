@@ -84,6 +84,7 @@ class LocalApi:
             try:
                 method, path, headers, body = await asyncio.wait_for(self._read_request(reader), READ_TIMEOUT)
                 self._authorize(headers)
+                self.agent.note_tray()  # chỉ Tray có mã bí mật: có yêu cầu hợp lệ là biểu tượng đang chạy (F5.9)
                 status, payload = await self._route(method, path, body)
             except HttpError as error:
                 status, payload = error.status, {"detail": error.detail}
