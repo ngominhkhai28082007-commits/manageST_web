@@ -76,6 +76,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 | `subject` | Mã ứng dụng, hoặc **tên miền cấp hai** (`www.lop5.hoc.edu.vn` lưu thành `hoc.edu.vn`); không bao giờ là địa chỉ đầy đủ |
 | `duration_sec` | Độ dài quãng dùng (`app_stop`, `domain_query`) hoặc số giờ xin/được cho; 0 với các loại còn lại |
 | `policy_id` | Bản chính sách đang áp dụng lúc đó, để biết sự kiện xảy ra theo quy tắc nào |
+| *(không dùng `app_start`)* | Agent không gửi từng lần chuyển cửa sổ: `app_stop` kèm thời lượng đã đủ để tính giờ, còn từng lần chuyển cửa sổ là dòng thời gian chi tiết hơn mức cần (dữ liệu tối thiểu). Loại này vẫn nằm trong 9 loại máy chủ hiểu |
 | `client_event_id` (kỹ thuật) | Mã agent tự đặt cho mỗi sự kiện: gửi lại khi mất mạng thì không bị đếm hai lần |
 | `local_date` (kỹ thuật) | Ngày theo múi giờ của gia đình, để gom báo cáo theo ngày mà không phải đổi múi giờ mỗi lần |
 
@@ -83,7 +84,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 |---|---|---|---|---|
 | Tên chương trình đang ở cửa sổ trước nhất (ví dụ `chrome`, viết thường) và số phút dùng | Máy trẻ (sổ tay SQLite, giữ 7 ngày); Server, `usage_events` | Tính quota còn lại; giới hạn theo ứng dụng; báo cáo | **Server: 90 ngày rồi tự xóa** (kiểm mỗi giờ) hoặc xóa ngay khi bấm "Xóa toàn bộ dữ liệu". Máy trẻ: 7 ngày, hoặc xóa ngay khi bị thu hồi hoặc gỡ | Phụ huynh; trẻ |
 | Mã băm SHA-256 của tệp chương trình (dấu vân tay của chính ứng dụng, không phải nội dung gì của trẻ). Đường dẫn tệp chỉ nằm trong bộ nhớ agent, không gửi đi | Máy trẻ (`app_hashes` cho tới khi gửi được); Server, trong chính sách (`apps[].sha256`, tối đa 10 mã mỗi ứng dụng) | Đề F2.1: đổi tên tệp vẫn nhận đúng ứng dụng | Theo chính sách; xóa cùng dữ liệu khi bấm "Xóa toàn bộ dữ liệu" trên máy trẻ | Phụ huynh (trong chính sách) |
-| Mỗi lần bị chặn: lúc nào, mở ứng dụng bị chặn (mã ứng dụng) hay máy bị khóa (lý do) | Máy trẻ (hàng đợi gửi bù); Server, `usage_events` (loại `blocked_app`, `locked`, không có số phút) | Đề F3.2: dashboard có số lần bị chặn | Như dòng "tên chương trình" | Phụ huynh; **trẻ thấy cùng con số** ở Màn hình minh bạch |
+| Mỗi lần bị chặn: lúc nào, mở ứng dụng bị chặn (mã ứng dụng) hay máy bị khóa (mã lý do: `quota`, `schedule`, `parent`, `tampered`); mỗi mốc cảnh báo 10, 5, 1 phút (`quota_warning`, mã `quota` hoặc `schedule`) | Máy trẻ (hàng đợi gửi bù); Server, `usage_events` (loại `blocked_app`, `locked`, `quota_warning`, không có thời lượng) | Đề F3.2: dashboard có số lần bị chặn | Như dòng "tên chương trình" | Phụ huynh; **trẻ thấy cùng con số** ở Màn hình minh bạch |
 | Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
 | Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
 | Máy đang khóa hay không (chỉ hỏi **tên** bàn làm việc đang nhận bàn phím, không đọc gì trên màn hình) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Đề F1.3: không tính giờ khi máy khóa (Win+L) | Không lưu | Không ai |

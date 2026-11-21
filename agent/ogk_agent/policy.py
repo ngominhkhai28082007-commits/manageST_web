@@ -35,6 +35,9 @@ class Decision:
     #: Chỉ có khi state == "remind": đang ở mốc cảnh báo nào (10, 5, 1 phút), 0 là đang trong 60 giây ân hạn.
     #: Tray báo cho trẻ một lần mỗi khi mốc đổi, không báo lại mỗi phút.
     warning: int | None = None
+    #: Vì sao nhắc hay chặn, dạng mã ngắn: quota, schedule, parent, app, tampered. Thành `subject` của sự kiện locked và
+    #: quota_warning (đề F3.1 muốn subject là mã ngắn, không phải câu chữ).
+    cause: str | None = None
 
 
 def _minutes(hhmm: str) -> int:
@@ -123,7 +126,7 @@ def evaluate(
 
     # Lệnh khẩn của phụ huynh thắng mọi thứ và không có ân hạn: đề F4.2 đòi có hiệu lực trong 5 giây.
     if parent_locked:
-        return Decision("block", "device", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", remaining)
+        return Decision("block", "device", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", remaining, cause="parent")
 
     # Hết quota được xét trước khung giờ khóa, giống web: lý do "hết giờ" nói rõ hơn "đang giờ ngủ".
     left = quota - used_minutes
@@ -132,19 +135,19 @@ def evaluate(
         # Ngày quota 0 thì không có gì để lưu: khóa luôn.
         grace = GRACE_SECONDS + left * 60
         if quota > 0 and grace > 0:
-            return Decision("remind", None, f"Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau {math.ceil(grace)} giây.", 0, 0)
-        return Decision("block", "device", "Bạn đã dùng hết giờ hôm nay.", 0)
+            return Decision("remind", None, f"Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau {math.ceil(grace)} giây.", 0, 0, cause="quota")
+        return Decision("block", "device", "Bạn đã dùng hết giờ hôm nay.", 0, cause="quota")
     locked = next((s for s in policy["schedules"] if s["kind"] == "lock" and _is_active(s, now)), None)
     if locked is not None:
         grace = _lock_grace_left(locked, now)
         if grace is not None:
-            return Decision("remind", None, f"{locked['name']} bắt đầu. Lưu bài nhé, máy khóa sau {math.ceil(grace)} giây.", remaining, 0)
-        return Decision("block", "device", f"{locked['name']}: máy khóa từ {locked['from']} đến {locked['to']}.", remaining)
+            return Decision("remind", None, f"{locked['name']} bắt đầu. Lưu bài nhé, máy khóa sau {math.ceil(grace)} giây.", remaining, 0, cause="schedule")
+        return Decision("block", "device", f"{locked['name']}: máy khóa từ {locked['from']} đến {locked['to']}.", remaining, cause="schedule")
 
     if app is not None and app not in allowed_apps:
         reason = _app_block(policy, app, now, used_by_app)
         if reason is not None:
-            return Decision("block", "app", reason, remaining)
+            return Decision("block", "app", reason, remaining, cause="app")
 
     # Cảnh báo theo mốc 10, 5, 1 phút cho cả hai thứ sắp tới: hết quota và giờ khóa. Cái nào gấp hơn thì nói cái đó.
     reminder = policy["reminderMinutes"]
@@ -154,11 +157,11 @@ def evaluate(
         until = (_minutes(upcoming["from"]) * 60 - _seconds_of_day(now)) / 60
         mark = _milestone(until, reminder)
         if mark is not None:
-            warnings.append((until, mark, f"Sắp tới giờ khóa máy: {upcoming['name']} lúc {upcoming['from']}."))
+            warnings.append((until, mark, f"Sắp tới giờ khóa máy: {upcoming['name']} lúc {upcoming['from']}.", "schedule"))
     mark = _milestone(left, reminder)
     if mark is not None:
-        warnings.append((left, mark, f"Còn {remaining} phút là hết giờ hôm nay."))
+        warnings.append((left, mark, f"Còn {remaining} phút là hết giờ hôm nay.", "quota"))
     if warnings:
-        _, mark, reason = min(warnings)
-        return Decision("remind", None, reason, remaining, mark)
+        _, mark, reason, cause = min(warnings)
+        return Decision("remind", None, reason, remaining, mark, cause=cause)
     return Decision("allow", None, "", remaining)

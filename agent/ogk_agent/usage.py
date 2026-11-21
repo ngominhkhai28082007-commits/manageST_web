@@ -34,7 +34,7 @@ class UsageMeter:
             if minutes < 1:
                 continue
             stamp = self._clock.stamp_for(date.fromisoformat(day))
-            self._store.report(day, app, minutes, iso(stamp), uuid.uuid4().hex)
+            self._store.report(day, app, minutes, iso(stamp), uuid.uuid4().hex, self._store.policy_version() or None)
             created += 1
         self._store.prune(self._clock.week_ago().isoformat())
         return created

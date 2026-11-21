@@ -78,6 +78,8 @@ class Agent:
         self._blocking: str | None = None
         #: Đang trong một đợt khóa cả máy: chỉ đếm một lần bị chặn cho mỗi đợt, không đếm mỗi lần khóa lại.
         self._device_blocked = False
+        #: Mốc cảnh báo đã gửi sự kiện quota_warning (lý do, mốc), để mỗi mốc chỉ gửi một lần.
+        self._warning_mark: tuple | None = None
 
     # ---- đếm giờ và quyết định ----------------------------------------------------------------
 
@@ -117,12 +119,21 @@ class Agent:
             seq = (self.blocked_app or {}).get("seq", 0) + 1
             names = {a["id"]: a.get("name") for a in (self.store.policy() or {}).get("apps", [])}
             self.blocked_app = {"seq": seq, "app": blocking, "name": names.get(blocking) or blocking, "reason": decision.reason}
-            self.store.queue_block("blocked_app", blocking, iso(self.clock.now()), uuid.uuid4().hex)
+            self._queue("blocked_app", blocking)
         self._blocking = blocking
         device_blocked = decision.state == "block" and decision.scope == "device"
         if device_blocked and not self._device_blocked:
-            self.store.queue_block("locked", decision.reason, iso(self.clock.now()), uuid.uuid4().hex)
+            self._queue("locked", decision.cause or "quota")
         self._device_blocked = device_blocked
+        # quota_warning (đề F3.1): mỗi mốc cảnh báo 10, 5, 1 phút hay lúc bắt đầu ân hạn, một sự kiện.
+        mark = (decision.cause, decision.warning) if decision.state == "remind" and decision.warning is not None else None
+        if mark is not None and mark != self._warning_mark:
+            self._queue("quota_warning", decision.cause or "quota")
+        self._warning_mark = mark
+
+    def _queue(self, type_: str, subject: str) -> None:
+        policy_id = self.store.policy_version() or None
+        self.store.queue_event(type_, subject, iso(self.clock.now()), uuid.uuid4().hex, policy_id)
 
     def _policy(self) -> tuple[dict | None, bool]:
         """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).
@@ -140,7 +151,7 @@ class Agent:
         policy, intact = self._policy()
         if not intact:
             # Không lùi về "chưa có chính sách" (sẽ là cho dùng thoải mái): sửa tay sổ tay không được là cách mở máy.
-            return Decision("block", "device", TAMPERED_REASON, 0)
+            return Decision("block", "device", TAMPERED_REASON, 0, cause="tampered")
         if policy is None:  # chưa tải được chính sách thì chưa chặn gì, trừ khi phụ huynh đã bấm "Khóa ngay"
             return evaluate(EMPTY_POLICY, now=self.clock.local(), used_minutes=0, used_by_app={}, bonus_minutes=0, app=None,
                             parent_locked=self.store.parent_locked())
@@ -170,7 +181,7 @@ class Agent:
             return decision
         note = EXPIRED_REASON.format(days=f"{self.config.policy_grace_days:g}")
         reason = f"{decision.reason} {note}" if decision.reason else note
-        return Decision("remind", None, reason, decision.remaining_minutes, decision.warning if decision.state == "remind" else None)
+        return Decision("remind", None, reason, decision.remaining_minutes, decision.warning if decision.state == "remind" else None, cause=decision.cause)
 
     # ---- biểu tượng khay phải hiện thì mới chạy (F5.9) -----------------------------------------------
 

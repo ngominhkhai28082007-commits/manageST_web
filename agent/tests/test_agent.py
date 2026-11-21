@@ -81,7 +81,7 @@ class FakeClient:
         return dict(self.policy) | {"signature": signature}
 
     async def send_events(self, events: list[dict]) -> dict:
-        self.calls.append(("events", [e["name"] + ":" + str(e["minutes"]) for e in events]))
+        self.calls.append(("events", [f"{e['subject']}:{e['durationSec'] // 60}" for e in events]))
         if self.events_error:
             raise self.events_error
         self.received.extend(events)
@@ -373,7 +373,7 @@ async def test_delete_data_wipes_local_data_before_anything_is_uploaded(agent: A
 async def test_whole_minutes_are_uploaded_and_removed_from_the_queue(agent: Agent, client: FakeClient, store: LocalStore) -> None:
     agent.meter.record("chrome", 150)
     await agent.sync_once()
-    assert client.received[0]["name"] == "chrome" and client.received[0]["minutes"] == 2
+    assert client.received[0]["subject"] == "chrome" and client.received[0]["durationSec"] == 120
     assert store.outbox_count() == 0
 
 
@@ -396,7 +396,7 @@ async def test_offline_agent_keeps_counting_and_catches_up_later(agent: Agent, c
     agent.meter.record("chrome", 117)
     client.heartbeat_error = None
     await agent.sync_once()
-    assert client.received[0]["minutes"] == 4
+    assert client.received[0]["durationSec"] == 240
 
 
 # ---- bị thu hồi / mất quyền -------------------------------------------------------------------------
@@ -737,5 +737,19 @@ async def test_each_block_is_sent_once_and_carries_no_minutes(agent: Agent, clie
     for _ in range(3):  # cùng một đợt khóa máy: một lần
         agent.record_sample(Sample("chrome", 301), 3)
     await agent.sync_once()
-    blocks = [(e["kind"], e["name"], e["minutes"]) for e in client.received]
-    assert blocks == [("blocked_app", "game", 0), ("blocked_app", "game", 0), ("locked", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", 0)]
+    blocks = [(e["type"], e["subject"], e["durationSec"]) for e in client.received]
+    assert blocks == [("blocked_app", "game", 0), ("blocked_app", "game", 0), ("locked", "parent", 0)]  # subject là mã ngắn (đề F3.1)
+    assert all(e["policyId"] == 1 for e in client.received)  # bản chính sách đang áp dụng lúc đó
+
+
+async def test_each_warning_milestone_is_sent_once_as_a_quota_warning(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    """Đề F3.1: quota_warning, subject là mã ngắn (quota hay schedule)."""
+    await agent.sync_once()
+    so_far = 0.0
+    for used in (111, 112, 116, 116.5, 119.5, 120):  # mốc 10, 10, 5, 5, 1, rồi ân hạn
+        store.add_usage(TODAY, "chrome", (used - so_far) * 60)
+        so_far = used
+        agent.record_sample(Sample("chrome", 301), 3)
+    await agent.sync_once()
+    warnings = [(e["type"], e["subject"]) for e in client.received if e["type"] == "quota_warning"]
+    assert warnings == [("quota_warning", "quota")] * 4

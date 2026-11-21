@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS usage (
 );
 CREATE TABLE IF NOT EXISTS outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, client_event_id TEXT NOT NULL UNIQUE,
-    at TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, minutes INTEGER NOT NULL
+    ts TEXT NOT NULL, type TEXT NOT NULL, subject TEXT NOT NULL, duration_sec INTEGER NOT NULL DEFAULT 0, policy_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS bonus (day TEXT PRIMARY KEY, minutes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS allowance (app_id TEXT PRIMARY KEY, until TEXT NOT NULL);
@@ -49,6 +49,18 @@ class LocalStore:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        self._migrate_outbox()
+
+    def _migrate_outbox(self) -> None:
+        """Hàng đợi bản cũ (at, kind app|blocked_app|locked, name, minutes) đổi sang lược đồ của đề F3.1, giữ các sự kiện chưa gửi."""
+        columns = {row["name"] for row in self._db.execute("PRAGMA table_info(outbox)")}
+        if "kind" not in columns:
+            return
+        with self._db:
+            for old, new in (("at", "ts"), ("kind", "type"), ("name", "subject"), ("minutes", "duration_sec")):
+                self._db.execute(f"ALTER TABLE outbox RENAME COLUMN {old} TO {new}")  # noqa: S608 - tên cột cố định
+            self._db.execute("ALTER TABLE outbox ADD COLUMN policy_id INTEGER")
+            self._db.execute("UPDATE outbox SET duration_sec = duration_sec * 60, type = 'app_stop' WHERE type = 'app'")
 
     def close(self) -> None:
         self._db.close()
@@ -216,22 +228,29 @@ class LocalStore:
 
     # ---- hàng đợi sự kiện ---------------------------------------------------------------------
 
-    def report(self, day: str, app: str, minutes: int, at: str, event_id: str) -> None:
-        """Chuyển `minutes` phút tròn của một ứng dụng vào hàng đợi, và đánh dấu đã báo, trong CÙNG một giao dịch:
+    def report(self, day: str, app: str, minutes: int, at: str, event_id: str, policy_id: int | None = None) -> None:
+        """Chuyển `minutes` phút tròn của một ứng dụng vào hàng đợi (sự kiện app_stop), và đánh dấu đã báo, trong CÙNG một giao dịch:
         mất điện giữa chừng thì hoặc cả hai xảy ra, hoặc không gì cả (không mất phút nào, cũng không báo trùng)."""
         with self._db:
-            self._db.execute("INSERT INTO outbox (client_event_id, at, kind, name, minutes) VALUES (?, ?, 'app', ?, ?)", (event_id, at, app, minutes))
+            self._db.execute(
+                "INSERT INTO outbox (client_event_id, ts, type, subject, duration_sec, policy_id) VALUES (?, ?, 'app_stop', ?, ?, ?)",
+                (event_id, at, app, minutes * 60, policy_id),
+            )
             self._db.execute("UPDATE usage SET reported = reported + ? WHERE day = ? AND app = ?", (minutes * 60, day, app))
 
-    def queue_block(self, kind: str, name: str, at: str, event_id: str) -> None:
-        """Một lần bị chặn (đề F3.2): `blocked_app` hoặc `locked`, không có số phút. Đi chung hàng đợi gửi bù với số phút dùng."""
+    def queue_event(self, type_: str, subject: str, at: str, event_id: str, policy_id: int | None = None) -> None:
+        """Sự kiện không có thời lượng (đề F3.1): blocked_app, locked, quota_warning. Đi chung hàng đợi gửi bù với số phút dùng."""
         with self._db:
-            self._db.execute("INSERT INTO outbox (client_event_id, at, kind, name, minutes) VALUES (?, ?, ?, ?, 0)", (event_id, at, kind, name[:255]))
+            self._db.execute(
+                "INSERT INTO outbox (client_event_id, ts, type, subject, duration_sec, policy_id) VALUES (?, ?, ?, ?, 0, ?)",
+                (event_id, at, type_, subject[:255], policy_id),
+            )
 
     def outbox_batch(self, limit: int) -> list[dict]:
-        rows = self._db.execute("SELECT client_event_id, at, kind, name, minutes FROM outbox ORDER BY seq LIMIT ?", (limit,))
+        rows = self._db.execute("SELECT client_event_id, ts, type, subject, duration_sec, policy_id FROM outbox ORDER BY seq LIMIT ?", (limit,))
         return [
-            {"clientEventId": r["client_event_id"], "at": r["at"], "kind": r["kind"], "name": r["name"], "minutes": r["minutes"]} for r in rows
+            {"clientEventId": r["client_event_id"], "ts": r["ts"], "type": r["type"], "subject": r["subject"], "durationSec": r["duration_sec"], "policyId": r["policy_id"]}
+            for r in rows
         ]
 
     def outbox_delete(self, event_ids: list[str]) -> None:
