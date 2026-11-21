@@ -35,6 +35,7 @@ export function emptyState(): AppState {
     children: [],
     devices: [],
     policies: {},
+    domainCategories: {},
     usage: {},
     requests: [],
     commands: [],

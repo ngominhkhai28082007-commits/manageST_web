@@ -13,6 +13,7 @@ from datetime import timedelta
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from .categories import DEFAULT_RULES
 from .clock import Clock, days_back
 from .config import Settings
 from .db import init_db, make_engine
@@ -37,6 +38,8 @@ SAMPLE_POLICY = {
     ],
     "domainMode": "blocklist",
     "domains": ["game-online.example"],
+    "categoryRules": dict(DEFAULT_RULES),
+    "allowDomains": [],
     "notifyNewApps": True,
 }
 

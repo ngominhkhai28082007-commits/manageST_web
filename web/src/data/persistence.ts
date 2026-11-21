@@ -20,9 +20,10 @@ function isAppState(v: unknown): v is AppState {
   for (const key of ['accounts', 'children', 'devices', 'requests', 'commands', 'audit', 'deletions']) {
     if (!Array.isArray(v[key])) return false
   }
-  if (!isObject(v.policies) || !isObject(v.usage)) return false
+  if (!isObject(v.policies) || !isObject(v.usage) || !isObject(v.domainCategories)) return false
   for (const policy of Object.values(v.policies)) {
     if (!isObject(policy) || !isObject(policy.dailyQuota) || !Array.isArray(policy.apps) || !Array.isArray(policy.schedules)) return false
+    if (!isObject(policy.categoryRules) || !Array.isArray(policy.allowDomains)) return false // lưu từ trước khi có nhóm tên miền
   }
   return Object.values(v.usage).every((days) => Array.isArray(days))
 }

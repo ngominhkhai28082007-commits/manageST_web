@@ -83,6 +83,8 @@ def full_policy(**overrides) -> dict:  # noqa: ANN003
         ],
         "domainMode": "blocklist",
         "domains": ["game-online.example"],
+        "categoryRules": {"giao_duc": "allow", "giai_tri": "allow", "mang_xa_hoi": "block", "tro_choi": "allow", "khong_phu_hop_lua_tuoi": "block", "chua_phan_loai": "allow"},
+        "allowDomains": [],
         "notifyNewApps": True,
     }
     base.update(overrides)

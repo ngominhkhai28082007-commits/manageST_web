@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, categories
 from ..clock import aware
 from ..context import AppContext
 from ..deps import active_device, current_account, current_device, get_ctx, get_db
@@ -174,6 +174,8 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         "children": [{"id": c.id, "name": c.name, "birthYear": c.birth_year} for c in children],
         "devices": [_device(ctx, d) for d in devices],
         "policies": policies,
+        # Bảng phân loại tên miền (đề F2.4): web xếp nhóm bằng đúng bảng agent dùng.
+        "domainCategories": categories.table(),
         "usage": _usage(db, ctx, child_ids, usage_days),
         "requests": [_request(ctx, r) for r in requests],
         "commands": [_command(ctx, c) for c in commands],

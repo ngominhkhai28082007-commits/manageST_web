@@ -107,12 +107,7 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
     elif command.kind == "open-site" and policy is not None:
         domain = command.payload.get("domain")
         if domain:
-            data = dict(policy.data)
-            if data["domainMode"] == "blocklist":
-                data["domains"] = [d for d in data["domains"] if d != domain]
-            elif domain not in data["domains"]:
-                data["domains"] = [*data["domains"], domain]
-            policy_service.replace_data(policy, data)
+            policy_service.replace_data(policy, policy_service.open_site(policy.data, domain))
     elif command.kind == "delete-data":
         audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Máy trẻ đã xóa dữ liệu", detail=device.name)
     elif command.kind == "policy":

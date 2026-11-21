@@ -1,5 +1,6 @@
 import { addMinutes, DAY_KEYS, dateOf, formatDuration, isValidIso } from '../lib/time.ts'
 import type { Action } from './actions.ts'
+import { openSite } from './categories.ts'
 import { createDefaultPolicy, createSeed } from './seed.ts'
 import { isDeviceActive, primaryDevice, remainingToday } from './selectors.ts'
 import type { AppState, AuditEntry, ChildRequest, Command, CommandKind, Device, UsageDay } from './types.ts'
@@ -364,6 +365,10 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
         [JSON.stringify(old.schedules) !== JSON.stringify(next.schedules) || old.reminderMinutes !== next.reminderMinutes, 'Đổi lịch tuần'],
         [JSON.stringify(old.apps) !== JSON.stringify(next.apps) || old.notifyNewApps !== next.notifyNewApps, 'Đổi quy tắc ứng dụng'],
         [old.domainMode !== next.domainMode || JSON.stringify(old.domains) !== JSON.stringify(next.domains), 'Đổi danh sách tên miền'],
+        [
+          JSON.stringify(old.categoryRules) !== JSON.stringify(next.categoryRules) || JSON.stringify(old.allowDomains) !== JSON.stringify(next.allowDomains),
+          'Đổi nhóm tên miền',
+        ],
       ]
       for (const [isChanged, action] of changed) {
         if (isChanged) state = withAudit(state, { actor: 'parent', childId: a.childId, action, detail: '—' })
@@ -711,13 +716,7 @@ function applyCommand(
       }
     case 'open-site': {
       if (!policy || !command.domain) return s
-      const domains =
-        policy.domainMode === 'blocklist'
-          ? policy.domains.filter((d) => d !== command.domain)
-          : policy.domains.includes(command.domain)
-            ? policy.domains
-            : [...policy.domains, command.domain]
-      return { ...s, policies: { ...s.policies, [dev.childId]: { ...policy, domains } } }
+      return { ...s, policies: { ...s.policies, [dev.childId]: openSite(policy, s.domainCategories, command.domain) } }
     }
     case 'delete-data':
       return withAudit(s, { actor: 'system', childId: dev.childId, action: 'Máy trẻ đã xóa dữ liệu', detail: dev.name })

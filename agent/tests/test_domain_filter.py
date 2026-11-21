@@ -107,3 +107,64 @@ async def test_windows_nslookup_reports_a_blocked_domain_as_non_existent() -> No
     finally:
         await proxy.stop()
         await upstream.stop()
+
+
+# ---- nhóm tên miền (D5, đề F2.4) -----------------------------------------------------------------
+
+#: Mặc định cho trẻ 6–11 tuổi, giống máy chủ (ogk_server.categories.DEFAULT_RULES).
+DEFAULT_RULES = {"giao_duc": "allow", "giai_tri": "allow", "mang_xa_hoi": "block", "tro_choi": "allow",
+                 "khong_phu_hop_lua_tuoi": "block", "chua_phan_loai": "allow"}
+
+
+def category_table() -> dict[str, str]:
+    return {r["ten_mien"]: r["nhom"] for r in rows("phan-loai-ten-mien.csv")}
+
+
+def by_group(name: str, *, rules: dict | None = None, exceptions: tuple[str, ...] = ()) -> bool:
+    return is_blocked(name, "blocklist", [], rules=DEFAULT_RULES if rules is None else rules, table=category_table(), exceptions=exceptions)
+
+
+@needs_data
+def test_the_6_to_11_default_blocks_social_networks_and_unsuitable_sites_only() -> None:
+    assert by_group("facebook.com") and by_group("www.tiktok.com") and by_group("nhom5-mau-01.example")
+    assert not by_group("khanacademy.org") and not by_group("roblox.com") and not by_group("www.youtube.com")
+    assert not by_group("scholar.google.com") and not by_group("www.google.com")  # mục dài nhất thắng; google.com chưa phân loại
+    assert not by_group("notfacebook.com")  # khớp theo ranh giới nhãn
+
+
+@needs_data
+def test_the_default_groups_block_no_education_site_and_no_site_the_test_set_expects_to_pass() -> None:
+    table = category_table()
+    education = [d for d, group in table.items() if group == "giao_duc"]
+    must_pass = [r["ten_mien"] for r in rows("ten-mien-kiem-thu.csv") if r["ky_vong"] == "cho_phep"]
+    assert len(education) >= 20
+    assert [d for d in (*education, *must_pass) if by_group(d)] == []
+
+
+@needs_data
+def test_an_approved_site_stays_open_although_its_group_is_blocked() -> None:
+    assert not by_group("chat.zalo.me", exceptions=("zalo.me",))
+    assert by_group("facebook.com", exceptions=("zalo.me",))
+
+
+@needs_data
+def test_groups_do_not_apply_in_allowlist_mode_nor_to_policies_without_groups() -> None:
+    table = category_table()
+    assert not is_blocked("facebook.com", "allowlist", ["facebook.com"], rules=DEFAULT_RULES, table=table)
+    assert is_blocked("khanacademy.org", "allowlist", ["facebook.com"], rules=DEFAULT_RULES, table=table)
+    assert not is_blocked("facebook.com", "blocklist", [], rules=None, table=table)  # chính sách cũ chưa có nhóm
+
+
+def test_blocking_uncategorized_blocks_every_site_not_in_the_table_but_never_the_agents_own_server() -> None:
+    rules = {**DEFAULT_RULES, "chua_phan_loai": "block"}
+    table = {"hoc.example": "giao_duc"}
+    assert is_blocked("trang-la.example", "blocklist", [], rules=rules, table=table)
+    assert not is_blocked("www.hoc.example", "blocklist", [], rules=rules, table=table)
+    assert not is_blocked("ogk.example", "blocklist", [], ("ogk.example",), rules=rules, table=table)
+
+
+def test_the_filter_reads_groups_from_the_signed_policy() -> None:
+    policy = {"domainMode": "blocklist", "domains": [], "categoryRules": DEFAULT_RULES, "allowDomains": [],
+              "domainCategories": {"facebook.com": "mang_xa_hoi"}}
+    data = build_query(7, "m.facebook.com")
+    assert DomainFilter(lambda: policy)(parse_query(data), data) is not None

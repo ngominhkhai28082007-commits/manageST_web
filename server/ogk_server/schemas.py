@@ -26,6 +26,11 @@ MIN_PASSWORD_LENGTH = 10
 _DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
 
+#: 6 nhóm tên miền (đề F2.4), theo cột `nhom` của bảng phân loại.
+CATEGORIES: tuple[str, ...] = ("giao_duc", "giai_tri", "mang_xa_hoi", "tro_choi", "khong_phu_hop_lua_tuoi", "chua_phan_loai")
+Category = Literal["giao_duc", "giai_tri", "mang_xa_hoi", "tro_choi", "khong_phu_hop_lua_tuoi", "chua_phan_loai"]
+
+
 def normalize_domain(value: str) -> str:
     """"https://Game.Example:8080/abc?x=1" -> "game.example"."""
     v = value.strip().lower()
@@ -248,6 +253,10 @@ class PolicyIn(ApiModel):
     apps: list[AppEntryIn]
     domain_mode: Literal["blocklist", "allowlist"]
     domains: list[str]
+    #: Nhóm nào cho phép, nhóm nào chặn (đề F2.4). Chỉ áp dụng ở chế độ "chặn danh sách".
+    category_rules: dict[Category, Literal["allow", "block"]]
+    #: Ngoại lệ: luôn cho phép dù nhóm của nó bị chặn (vd trang web phụ huynh vừa duyệt cho mở).
+    allow_domains: list[str]
     notify_new_apps: bool
 
     @field_validator("daily_quota")
@@ -257,7 +266,14 @@ class PolicyIn(ApiModel):
             raise ValueError("Cần quota đủ 7 ngày T2..CN.")
         return v
 
-    @field_validator("domains")
+    @field_validator("category_rules")
+    @classmethod
+    def _all_categories(cls, v: dict[str, str]) -> dict[str, str]:
+        if set(v) != set(CATEGORIES):
+            raise ValueError("Cần quy tắc cho đủ 6 nhóm tên miền.")
+        return {c: v[c] for c in CATEGORIES}
+
+    @field_validator("domains", "allow_domains")
     @classmethod
     def _domains(cls, v: list[str]) -> list[str]:
         out: list[str] = []

@@ -194,7 +194,7 @@ async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> No
     try:
         await asyncio.sleep(0.5)  # chờ kênh chuông nối xong
         policy = world.parent.get(f"/policy/{world.child_id}").json()
-        body = {k: policy[k] for k in ("quotaMode", "dailyQuota", "reminderMinutes", "schedules", "apps", "domainMode", "domains", "notifyNewApps")}
+        body = {k: policy[k] for k in ("quotaMode", "dailyQuota", "reminderMinutes", "schedules", "apps", "domainMode", "domains", "categoryRules", "allowDomains", "notifyNewApps")}
         body["quotaMode"], body["dailyQuota"] = "same", {d: 45 for d in body["dailyQuota"]}
         assert world.parent.put(f"/policy/{world.child_id}", json=body).status_code == 200
 

@@ -1,4 +1,5 @@
 import { addMinutes, dateOf, dayKeyOf, shiftDays } from '../lib/time.ts'
+import { DEFAULT_CATEGORY_RULES, DEMO_DOMAIN_CATEGORIES } from './categories.ts'
 import type {
   AppEntry,
   AppState,
@@ -70,6 +71,8 @@ export function createDefaultPolicy(): Policy {
     apps: [],
     domainMode: 'blocklist',
     domains: [],
+    categoryRules: { ...DEFAULT_CATEGORY_RULES },
+    allowDomains: [],
     notifyNewApps: true,
   }
 }
@@ -84,6 +87,8 @@ function createPolicyAn(): Policy {
     apps: structuredClone(APPS),
     domainMode: 'blocklist',
     domains: [...BLOCKED_DOMAINS],
+    categoryRules: { ...DEFAULT_CATEGORY_RULES },
+    allowDomains: [],
     notifyNewApps: true,
   }
 }
@@ -265,6 +270,7 @@ export function createSeed(): AppState {
     ],
     devices: createDevices(),
     policies: { 'child-an': createPolicyAn(), 'child-minh': createDefaultPolicy() },
+    domainCategories: { ...DEMO_DOMAIN_CATEGORIES },
     usage: { 'child-an': createUsageAn(), 'child-minh': [] },
     requests: createRequests(),
     commands: createCommands(),

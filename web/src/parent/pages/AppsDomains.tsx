@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, LayoutGrid, Plus, Search, Timer, Trash2 } from 'lucide-react'
+import { Ban, CircleCheck, LayoutGrid, Plus, RotateCcw, Search, Timer, Trash2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '../../components/ui/Badge.tsx'
@@ -7,7 +7,8 @@ import { Card } from '../../components/ui/Card.tsx'
 import { EmptyState } from '../../components/ui/EmptyState.tsx'
 import { Segmented } from '../../components/ui/Segmented.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
-import type { AppEntry, Policy } from '../../data/types.ts'
+import { CATEGORY_HINT, CATEGORY_LABEL, CATEGORY_ORDER, DEFAULT_CATEGORY_RULES, countByCategory } from '../../data/categories.ts'
+import type { AppEntry, CategoryRule, DomainCategory, Policy } from '../../data/types.ts'
 import { digitsOnly, normalizeDomain, validateAppLimit, validateDomain } from '../../data/validation.ts'
 import { useStore } from '../../data/useStore.ts'
 import { groupStyleOf } from '../../lib/appGroup.ts'
@@ -18,9 +19,16 @@ import { Topbar } from '../Topbar.tsx'
 import { useDraftPolicy } from '../useDraftPolicy.tsx'
 
 /** Phần của chính sách mà màn này sửa. Quota và lịch tuần do màn khác lo. */
-type Draft = Pick<Policy, 'apps' | 'notifyNewApps' | 'domainMode' | 'domains'>
+type Draft = Pick<Policy, 'apps' | 'notifyNewApps' | 'domainMode' | 'domains' | 'categoryRules' | 'allowDomains'>
 
-const pick = (p: Policy): Draft => ({ apps: p.apps, notifyNewApps: p.notifyNewApps, domainMode: p.domainMode, domains: p.domains })
+const pick = (p: Policy): Draft => ({
+  apps: p.apps,
+  notifyNewApps: p.notifyNewApps,
+  domainMode: p.domainMode,
+  domains: p.domains,
+  categoryRules: p.categoryRules,
+  allowDomains: p.allowDomains,
+})
 
 const NewAppIcon = groupStyleOf('Chưa phân loại').icon
 
@@ -356,7 +364,176 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
           )}
         </Card>
       </div>
+
+      <CategoryCard
+        view={view}
+        table={state.domainCategories}
+        blocking={blocking}
+        onChange={(next) => patch(next)}
+      />
     </>
+  )
+}
+
+/** Thẻ 6 nhóm tên miền (đề F2.4): mỗi nhóm cho phép hay chặn, kèm danh sách ngoại lệ "luôn cho phép". */
+function CategoryCard({
+  view,
+  table,
+  blocking,
+  onChange,
+}: {
+  view: Draft
+  table: Record<string, DomainCategory>
+  blocking: boolean
+  onChange: (next: Pick<Draft, 'categoryRules' | 'allowDomains'>) => void
+}) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | undefined>()
+  const counts = countByCategory(table)
+  const isDefault = CATEGORY_ORDER.every((c) => view.categoryRules[c] === DEFAULT_CATEGORY_RULES[c])
+  const setRule = (category: DomainCategory, rule: CategoryRule) =>
+    onChange({ categoryRules: { ...view.categoryRules, [category]: rule }, allowDomains: view.allowDomains })
+  const setExceptions = (allowDomains: string[]) => onChange({ categoryRules: view.categoryRules, allowDomains })
+
+  const addException = () => {
+    const problem = validateDomain(text, view.allowDomains)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setExceptions([...view.allowDomains, normalizeDomain(text)])
+    setText('')
+    setError(undefined)
+  }
+
+  return (
+    <Card
+      title="Nhóm tên miền"
+      className="mt-4"
+      action={
+        <Button
+          variant="ghost"
+          icon={RotateCcw}
+          disabled={isDefault}
+          onClick={() => onChange({ categoryRules: { ...DEFAULT_CATEGORY_RULES }, allowDomains: view.allowDomains })}
+        >
+          Mặc định 6–11 tuổi
+        </Button>
+      }
+    >
+      <p className="mb-3 text-[13px] text-muted">
+        Mỗi trang thuộc một nhóm theo bảng phân loại {Object.keys(table).length} trang. Trang con theo nhóm của trang mẹ.
+      </p>
+      {!blocking && (
+        <p className="mb-3 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning">
+          Đang ở chế độ “Chỉ cho phép”: nhóm không áp dụng, chỉ các tên miền trong danh sách mở được.
+        </p>
+      )}
+
+      <ul className={cn('grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3', !blocking && 'opacity-60')} aria-label="Quy tắc theo nhóm">
+        {CATEGORY_ORDER.map((category) => {
+          const rule = view.categoryRules[category]
+          const members = Object.keys(table)
+            .filter((d) => table[d] === category)
+            .sort()
+          return (
+            <li key={category} className="flex flex-col gap-2 rounded-control border border-line bg-surface px-3.5 py-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <b className="block text-sm font-semibold">{CATEGORY_LABEL[category]}</b>
+                  <span className="text-xs text-muted">{CATEGORY_HINT[category]}</span>
+                </div>
+                <span className="shrink-0 rounded-full bg-gray-soft px-2 py-0.5 text-xs font-semibold text-muted tabular-nums">
+                  {counts[category]} trang
+                </span>
+              </div>
+              <CategoryRuleButtons label={CATEGORY_LABEL[category]} value={rule} onChange={(r) => setRule(category, r)} />
+              {category === 'chua_phan_loai' && rule === 'block' && (
+                <p className="text-xs font-semibold text-danger">Chặn cả mọi trang không có trong bảng.</p>
+              )}
+              {members.length > 0 && (
+                <details className="text-xs text-muted">
+                  <summary className="cursor-pointer select-none hover:text-ink">Xem các trang</summary>
+                  <p className="mt-1.5 max-h-32 overflow-y-auto leading-relaxed break-words">{members.join(', ')}</p>
+                </details>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+
+      <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+        <b className="text-sm font-semibold">Luôn cho phép ({view.allowDomains.length})</b>
+        <span className="text-xs text-muted">Mở được dù nhóm của trang bị chặn. Trang bạn duyệt cho trẻ mở cũng được thêm vào đây.</span>
+        <form
+          className="flex max-w-[480px] items-start gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            addException()
+          }}
+        >
+          <div className="flex-1">
+            <TextField
+              label="Thêm ngoại lệ"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value)
+                setError(undefined)
+              }}
+              placeholder="vd: zalo.me"
+              error={error}
+            />
+          </div>
+          <Button type="submit" variant="secondary" icon={Plus} className="mt-[25px]">
+            Thêm
+          </Button>
+        </form>
+        {view.allowDomains.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5">
+            {view.allowDomains.map((d) => (
+              <li key={d} className="flex h-9 items-center gap-1 rounded-full border border-line bg-surface pr-1 pl-3 text-sm">
+                <span className="max-w-[240px] truncate">{d}</span>
+                <button
+                  type="button"
+                  aria-label={`Bỏ ${d} khỏi ngoại lệ`}
+                  onClick={() => setExceptions(view.allowDomains.filter((x) => x !== d))}
+                  className="grid size-7 place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 ease-out-strong hover:bg-danger-soft hover:text-danger active:scale-95"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function CategoryRuleButtons({ label, value, onChange }: { label: string; value: CategoryRule; onChange: (rule: CategoryRule) => void }) {
+  return (
+    <div role="radiogroup" aria-label={`Quy tắc cho nhóm ${label}`} className="grid grid-cols-2 gap-0.5 rounded-full bg-gray-soft p-[3px]">
+      {(['allow', 'block'] as const).map((r) => {
+        const { icon: Icon, on, hover } = RULE_STYLE[r]
+        const checked = value === r
+        return (
+          <button
+            key={r}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            onClick={() => onChange(r)}
+            className={cn(
+              'inline-flex h-[34px] items-center justify-center gap-1 rounded-full text-[12.5px] whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-out-strong active:scale-[0.97]',
+              checked ? cn(on, 'font-semibold') : cn('font-medium text-muted', hover),
+            )}
+          >
+            {checked && <Icon className="size-3.5 shrink-0" aria-hidden />}
+            {RULE_LABEL[r]}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

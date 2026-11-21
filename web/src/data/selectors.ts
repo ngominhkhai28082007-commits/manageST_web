@@ -1,7 +1,8 @@
 import { addMinutes, dateOf, dayKeyOf, formatClock, formatDate, formatDuration, minuteOfDay, minutesOfDay, shiftDays } from '../lib/time.ts'
+import { categoryOf } from './categories.ts'
 import { isScheduleActive } from './schedule.ts'
 import { REPORT_GROUPS, reportGroupOf } from './types.ts'
-import type { AppState, AuditEntry, ChildRequest, Device, ReportGroup, UsageDay } from './types.ts'
+import type { AppState, AuditEntry, ChildRequest, Device, DomainCategory, Policy, ReportGroup, UsageDay } from './types.ts'
 import { normalizeDomain } from './validation.ts'
 
 // Mọi màn hình chỉ đọc dữ liệu qua các hàm ở đây. Màn Tổng quan của phụ huynh và Màn hình minh bạch
@@ -277,15 +278,29 @@ function isSameOrSubdomain(domain: string, entry: string): boolean {
 }
 
 /**
- * Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn các tên miền trong danh sách và mọi tên miền con của chúng;
- * "chỉ cho phép" chặn mọi tên miền không thuộc danh sách (tên miền con của một mục được phép thì cũng được phép).
+ * Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn các tên miền trong danh sách và mọi tên miền con của chúng,
+ * rồi chặn theo nhóm (đề F2.4) trừ các ngoại lệ "luôn cho phép". "Chỉ cho phép" chặn mọi tên miền không thuộc danh sách
+ * (tên miền con của một mục được phép thì cũng được phép), nhóm không áp dụng. Cùng thuật toán với agent (domain_filter.is_blocked).
  */
 export function isDomainBlocked(s: AppState, childId: string, domain: string): boolean {
   const policy = s.policies[childId]
   if (!policy) return false
+  return domainBlockReason(policy, s.domainCategories, domain) !== null
+}
+
+/** Vì sao tên miền bị chặn: nằm trong danh sách, thuộc một nhóm bị chặn, hay không bị chặn (null). */
+export function domainBlockReason(
+  policy: Policy,
+  table: Record<string, DomainCategory>,
+  domain: string,
+): { kind: 'list' } | { kind: 'category'; category: DomainCategory } | null {
   const d = normalizeDomain(domain)
   const listed = policy.domains.some((entry) => isSameOrSubdomain(d, entry))
-  return policy.domainMode === 'blocklist' ? listed : !listed
+  if (policy.domainMode === 'allowlist') return listed ? null : { kind: 'list' }
+  if (listed) return { kind: 'list' }
+  if (policy.allowDomains.some((entry) => isSameOrSubdomain(d, entry))) return null
+  const category = categoryOf(d, table)
+  return policy.categoryRules[category] === 'block' ? { kind: 'category', category } : null
 }
 
 export type LockInfo =

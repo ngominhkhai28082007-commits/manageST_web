@@ -1,4 +1,5 @@
 """Chặn tên miền ở DNS proxy (lát 5, đề F2.3): một tên miền trong danh sách bị chặn cùng mọi tên miền con của nó.
+Ở chế độ "chặn danh sách" còn chặn theo nhóm (đề F2.4): nhóm của tên miền lấy từ bảng phân loại máy chủ gửi kèm chính sách.
 
 Cùng thuật toán với web (`selectors.isSameOrSubdomain`) và máy chủ (`schemas.normalize_domain`), để dashboard, màn hình của trẻ
 và agent không bao giờ hiểu khác nhau: khớp theo ranh giới nhãn, nên danh sách có `x.com` thì `www.x.com` bị chặn nhưng `box.com` không."""
@@ -17,6 +18,7 @@ NEVER_BLOCK_SUFFIXES = ("in-addr.arpa", "ip6.arpa", "localhost", "local")
 #: Thời gian Windows nhớ câu trả lời "không tồn tại" (RFC 2308: lấy từ trường minimum của SOA đi kèm). Ngắn để khi bố mẹ
 #: cho mở trang, máy trẻ vào được ngay thay vì chờ tới 15 phút như khi không có SOA.
 NEGATIVE_TTL = 30
+UNCATEGORIZED = "chua_phan_loai"
 
 
 def normalize(name: str) -> str:
@@ -28,15 +30,36 @@ def is_same_or_subdomain(domain: str, entry: str) -> bool:
     return domain == entry or domain.endswith("." + entry)
 
 
-def is_blocked(name: str, mode: str, entries: Collection[str], always_allow: Collection[str] = ()) -> bool:
-    """`mode` blocklist: chặn tên trong danh sách và tên miền con. allowlist: chặn mọi tên KHÔNG thuộc danh sách."""
+def category_of(domain: str, table: Mapping[str, str]) -> str:
+    """Nhóm của mục khớp dài nhất (chính nó, rồi bỏ dần nhãn bên trái), không khớp thì "chưa phân loại". Giống máy chủ và web."""
+    labels = domain.split(".")
+    for i in range(len(labels)):
+        found = table.get(".".join(labels[i:]))
+        if found:
+            return found
+    return UNCATEGORIZED
+
+
+def _listed(domain: str, entries: Collection[str]) -> bool:
+    return any(is_same_or_subdomain(domain, normalize(entry)) for entry in entries if normalize(entry))
+
+
+def is_blocked(name: str, mode: str, entries: Collection[str], always_allow: Collection[str] = (), *,
+               rules: Mapping[str, str] | None = None, table: Mapping[str, str] | None = None, exceptions: Collection[str] = ()) -> bool:
+    """`mode` blocklist: chặn tên trong danh sách và tên miền con, rồi chặn theo nhóm (`rules`) trừ các ngoại lệ "luôn cho phép".
+    allowlist: chặn mọi tên KHÔNG thuộc danh sách (nhóm không áp dụng)."""
     domain = normalize(name)
     if not domain or "." not in domain:
         return False  # chuỗi rỗng, tên một nhãn ("localhost", tên máy trong mạng nhà): không phải tên miền công khai
     if any(is_same_or_subdomain(domain, keep) for keep in (*NEVER_BLOCK_SUFFIXES, *always_allow)):
         return False
-    listed = any(is_same_or_subdomain(domain, normalize(entry)) for entry in entries if normalize(entry))
-    return listed if mode == "blocklist" else not listed
+    if mode != "blocklist":
+        return not _listed(domain, entries)
+    if _listed(domain, entries):
+        return True
+    if not rules or _listed(domain, exceptions):
+        return False
+    return rules.get(category_of(domain, table or {})) == "block"
 
 
 def _name(text: str) -> bytes:
@@ -72,7 +95,11 @@ class DomainFilter:
         policy = self._policy()
         if not policy:
             return None  # chưa có chính sách thì chưa chặn gì
-        if not is_blocked(query.name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow()):
+        blocked = is_blocked(
+            query.name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow(),
+            rules=policy.get("categoryRules"), table=policy.get("domainCategories"), exceptions=policy.get("allowDomains", ()),
+        )
+        if not blocked:
             return None
         self._on_block(query.name)
         # Chưa chạy --enforce: chỉ ghi nhận "đáng lẽ chặn", vẫn cho qua (giống ứng dụng và khóa máy, để thử không làm hỏng mạng).

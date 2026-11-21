@@ -7,13 +7,14 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, categories
 from ..clock import DAY_KEYS, Clock
 from ..models import Child, Policy
 
 
 def default_policy() -> dict:
-    """Chính sách của trẻ mới thêm: quota 2 giờ mỗi ngày, chưa có khung giờ, ứng dụng hay tên miền nào."""
+    """Chính sách của trẻ mới thêm: quota 2 giờ mỗi ngày, chưa có khung giờ, ứng dụng hay tên miền riêng nào,
+    và nhóm tên miền theo mặc định cho trẻ 6–11 tuổi (đề F2.4)."""
     return {
         "quotaMode": "same",
         "dailyQuota": {day: 120 for day in DAY_KEYS},
@@ -22,6 +23,8 @@ def default_policy() -> dict:
         "apps": [],
         "domainMode": "blocklist",
         "domains": [],
+        "categoryRules": dict(categories.DEFAULT_RULES),
+        "allowDomains": [],
         "notifyNewApps": True,
     }
 
@@ -32,7 +35,26 @@ def ensure(db: Session, child: Child) -> Policy:
         policy = Policy(child_id=child.id, data=default_policy(), version=1, bonus_minutes=0)
         db.add(policy)
         db.flush()
+    elif "categoryRules" not in policy.data:
+        # Chính sách lưu từ trước khi có nhóm tên miền: thêm nhóm "cho phép hết", không đổi luật đang áp dụng (nên không tăng số bản).
+        policy.data = {**policy.data, "categoryRules": dict(categories.ALL_ALLOW), "allowDomains": []}
     return policy
+
+
+def open_site(data: dict, domain: str) -> dict:
+    """Phụ huynh duyệt cho mở một trang. "Chặn danh sách": bỏ khỏi danh sách chặn, và nếu nhóm của nó đang bị chặn thì thêm vào
+    ngoại lệ "luôn cho phép". "Chỉ cho phép": thêm vào danh sách được phép."""
+    data = dict(data)
+    if data["domainMode"] == "allowlist":
+        if domain not in data["domains"]:
+            data["domains"] = [*data["domains"], domain]
+        return data
+    data["domains"] = [d for d in data["domains"] if d != domain]
+    category = categories.category_of(domain, categories.table())
+    allowed = data.get("allowDomains", [])
+    if data.get("categoryRules", {}).get(category) == "block" and domain not in allowed:
+        data["allowDomains"] = [*allowed, domain]
+    return data
 
 
 def base_quota(policy: Policy, day: date) -> int:
@@ -114,6 +136,7 @@ def audit_changes(db: Session, clock: Clock, child: Child, old: dict, new: dict)
         ("Đổi lịch tuần", ("schedules", "reminderMinutes"), _schedule_changes),
         ("Đổi quy tắc ứng dụng", ("apps", "notifyNewApps"), _app_changes),
         ("Đổi danh sách tên miền", ("domainMode", "domains"), _domain_changes),
+        ("Đổi nhóm tên miền", ("categoryRules", "allowDomains"), _category_changes),
     )
     for action, keys, describe in groups:
         if any(old[k] != new[k] for k in keys):
@@ -212,6 +235,32 @@ def _domain_changes(old: dict, new: dict) -> list[str]:
         parts.append("Thêm: " + ", ".join(added))
     if removed:
         parts.append("Bỏ: " + ", ".join(removed))
+    return parts
+
+
+CATEGORY_LABELS = {
+    "giao_duc": "Giáo dục",
+    "giai_tri": "Giải trí",
+    "mang_xa_hoi": "Mạng xã hội",
+    "tro_choi": "Trò chơi",
+    "khong_phu_hop_lua_tuoi": "Không phù hợp lứa tuổi",
+    "chua_phan_loai": "Chưa phân loại",
+}
+_CATEGORY_RULES = {"allow": "Cho phép", "block": "Chặn"}
+
+
+def _category_changes(old: dict, new: dict) -> list[str]:
+    parts = [
+        f"{label}: {_CATEGORY_RULES[old['categoryRules'][key]]} → {_CATEGORY_RULES[new['categoryRules'][key]]}"
+        for key, label in CATEGORY_LABELS.items()
+        if old["categoryRules"][key] != new["categoryRules"][key]
+    ]
+    added = [d for d in new["allowDomains"] if d not in old["allowDomains"]]
+    removed = [d for d in old["allowDomains"] if d not in new["allowDomains"]]
+    if added:
+        parts.append("Luôn cho phép thêm: " + ", ".join(added))
+    if removed:
+        parts.append("Bỏ khỏi luôn cho phép: " + ", ".join(removed))
     return parts
 
 

@@ -74,6 +74,10 @@ export type AppEntry = {
   sha256?: string[]
 }
 
+/** 6 nhóm tên miền (đề F2.4), khóa giống cột `nhom` của bảng phân loại. */
+export type DomainCategory = 'giao_duc' | 'giai_tri' | 'mang_xa_hoi' | 'tro_choi' | 'khong_phu_hop_lua_tuoi' | 'chua_phan_loai'
+export type CategoryRule = 'allow' | 'block'
+
 export type Policy = {
   quotaMode: 'same' | 'per-day'
   /** Quota mỗi ngày, tính bằng phút. */
@@ -85,6 +89,10 @@ export type Policy = {
   apps: AppEntry[]
   domainMode: 'blocklist' | 'allowlist'
   domains: string[]
+  /** Nhóm nào cho phép, nhóm nào chặn. Chỉ áp dụng ở chế độ "chặn danh sách". */
+  categoryRules: Record<DomainCategory, CategoryRule>
+  /** Ngoại lệ: luôn cho phép dù nhóm của nó bị chặn (vd trang phụ huynh vừa duyệt cho mở). */
+  allowDomains: string[]
   notifyNewApps: boolean
 }
 
@@ -190,6 +198,8 @@ export type AppState = {
   children: Child[]
   devices: Device[]
   policies: Record<string, Policy>
+  /** Bảng phân loại tên miền -> nhóm. Máy chủ gửi bản đủ; bản bấm thử dùng một phần nhỏ. */
+  domainCategories: Record<string, DomainCategory>
   usage: Record<string, UsageDay[]>
   requests: ChildRequest[]
   commands: Command[]
