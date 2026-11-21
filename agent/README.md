@@ -144,7 +144,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 
 **Rủi ro đã biết cho các lát sau:**
 
-- **Session 0 (lát 4).** Windows Service chạy ở "session 0" và **không nhìn thấy cửa sổ của người dùng**, nên `WindowsSensor` không chạy được trong dịch vụ. Cảm biến phải nằm trong tiến trình Tray UI (phiên của trẻ) rồi báo về dịch vụ, đúng như `Architecture.md` mục 2.3. Cổng nội bộ của lát 2 đã có sẵn mã bí mật và cách gọi; lát 4 chỉ cần thêm một đường dẫn nhận mẫu cảm biến.
+- **Session 0 (lát 4) — đã xử lý phần cảm biến (21/11/2026).** Windows Service chạy ở "session 0" và không nhìn thấy cửa sổ của người dùng, nên từ nay **Tray lấy mẫu** (`WindowsSensor`, 3 giây một lần) và gửi `POST /sample` cho agent; agent dùng `PushedSensor` và kiểm mã tiến trình được báo khớp tệp chương trình đang chạy. Vì vậy **phải mở biểu tượng khay thì agent mới tính giờ**. Giới hạn: trẻ rành máy có thể gửi mẫu giả (THREATMODEL T20).
 - **Token và sổ tay (lát 4).** Hiện nằm trong `%LOCALAPPDATA%`, trẻ đọc được. Bản Service cần đặt trong `ProgramData` với quyền chỉ SYSTEM/Administrators ghi (`Architecture.md` mục 5).
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
 - **Tray chưa tự khởi động cùng Windows (lát 4).** Hiện bạn chạy `run` và `tray` bằng tay; đóng cửa sổ dòng lệnh là agent dừng.

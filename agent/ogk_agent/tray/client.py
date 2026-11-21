@@ -77,3 +77,7 @@ class LocalClient:
 
     def uninstall(self) -> dict:
         return self._call("POST", "/uninstall")
+
+    def send_sample(self, sample: dict) -> dict:
+        """Lát 4: gửi mẫu cảm biến (ứng dụng trước nhất, rảnh tay, máy khóa) cho agent đang chạy ở session 0."""
+        return self._call("POST", "/sample", sample)

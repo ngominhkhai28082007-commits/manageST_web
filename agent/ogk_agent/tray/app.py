@@ -20,20 +20,29 @@ from PIL import ImageTk
 from . import text
 from .client import AgentError, AgentUnavailable, LocalClient
 from .icon import render_icon
+from ..sensors import Sensor
 from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
 
 log = logging.getLogger("ogk_agent")
 
 POLL_SECONDS = 5.0
+#: Cứ chừng này giây gửi agent một mẫu cảm biến (khớp chu kỳ lấy mẫu của agent, A1).
+SAMPLE_SECONDS = 3.0
 #: Danh sách yêu cầu đi qua máy chủ nên lấy thưa hơn trạng thái: cứ mỗi chừng này nhịp một lần.
 REQUESTS_EVERY = 4
 MUTEX_NAME = "Local\\GioXanhTray"
 
 
 class TrayApp:
-    def __init__(self, client: LocalClient, *, poll_seconds: float = POLL_SECONDS, with_icon: bool = True) -> None:
+    def __init__(
+        self, client: LocalClient, *, poll_seconds: float = POLL_SECONDS, with_icon: bool = True, sensor: Sensor | None = None,
+        sample_seconds: float = SAMPLE_SECONDS,
+    ) -> None:
         self.client = client
         self.poll_seconds = poll_seconds
+        #: Lát 4: Tray lấy mẫu trong phiên của trẻ và gửi cho agent (dịch vụ ở session 0 không nhìn thấy cửa sổ).
+        self.sensor = sensor
+        self.sample_seconds = sample_seconds
         self.status: dict | None = None
         self.requests: list[dict] = []
         self.windows: dict[type, BaseWindow] = {}
@@ -138,6 +147,27 @@ class TrayApp:
             tick += 1
             self._stop.wait(self.poll_seconds)
 
+    def send_sample(self) -> bool:
+        """Lấy một mẫu và gửi cho agent. False nếu agent nói nó tự lấy mẫu (không cần Tray gửi nữa)."""
+        sample = self.sensor.sample()
+        body = {"app": sample.app, "idleSeconds": sample.idle_seconds, "locked": sample.locked, "path": sample.path, "pid": sample.pid}
+        try:
+            self.client.send_sample(body)
+        except AgentError as error:
+            return error.status != 409
+        except AgentUnavailable:
+            pass  # agent chưa chạy hay đang khởi động lại: thử lại ở nhịp sau
+        return True
+
+    def _sample_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                if not self.send_sample():
+                    return
+            except Exception:  # noqa: BLE001 - một lần lấy mẫu lỗi không được làm chết Tray
+                log.exception("Lấy mẫu lỗi, bỏ qua lần này.")
+            self._stop.wait(self.sample_seconds)
+
     # ---- khi có dữ liệu mới -------------------------------------------------------------------
 
     def on_status(self, status: dict | None) -> None:
@@ -229,6 +259,8 @@ class TrayApp:
         if self.icon is not None:
             self.icon.run_detached()
         threading.Thread(target=self._poll_loop, daemon=True).start()
+        if self.sensor is not None:
+            threading.Thread(target=self._sample_loop, daemon=True).start()
         self.root.after(100, self._pump)
         try:
             self.root.mainloop()
@@ -260,5 +292,10 @@ def run_tray(data_dir: Path, *, poll_seconds: float = POLL_SECONDS) -> int:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)  # chữ và nút sắc nét trên màn hình độ phân giải cao
         except (AttributeError, OSError):
             pass
-    TrayApp(LocalClient(data_dir), poll_seconds=poll_seconds).run()
+    sensor = None
+    if sys.platform == "win32":
+        from ..sensors.windows import WindowsSensor
+
+        sensor = WindowsSensor()
+    TrayApp(LocalClient(data_dir), poll_seconds=poll_seconds, sensor=sensor).run()
     return 0

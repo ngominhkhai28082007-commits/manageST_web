@@ -42,9 +42,23 @@ class WindowsSensor:
         u.CloseDesktop.argtypes = (wintypes.HANDLE,)
 
     def sample(self) -> Sample:
-        path = self._foreground_path()
+        path, pid = self._foreground()
         app = (app_name(path) or None) if path else None
-        return Sample(app, self._idle_seconds(), self.input_desktop_is_locked() or app in LOCK_SCREEN_APPS, path)
+        return Sample(app, self._idle_seconds(), self.input_desktop_is_locked() or app in LOCK_SCREEN_APPS, path, pid)
+
+    def image_path(self, pid: int) -> str | None:
+        """Đường dẫn tệp chương trình của một tiến trình, hoặc None nếu không còn chạy hay không mở được."""
+        handle = self._kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return None
+        try:
+            buffer = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(len(buffer))
+            if not self._kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                return None
+            return buffer.value or None
+        finally:
+            self._kernel32.CloseHandle(handle)
 
     def input_desktop_is_locked(self) -> bool:
         """Khi máy khóa, bàn phím và chuột chuyển sang bàn làm việc an toàn "Winlogon": tiến trình của trẻ không mở được nó,
@@ -61,23 +75,13 @@ class WindowsSensor:
         finally:
             self._user32.CloseDesktop(desktop)
 
-    def _foreground_path(self) -> str | None:
+    def _foreground(self) -> tuple[str | None, int | None]:
         window = self._user32.GetForegroundWindow()
         if not window:
-            return None
+            return None, None
         pid = wintypes.DWORD()
         self._user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
-        handle = self._kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
-        if not handle:
-            return None
-        try:
-            buffer = ctypes.create_unicode_buffer(1024)
-            size = wintypes.DWORD(len(buffer))
-            if not self._kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
-                return None
-            return buffer.value or None
-        finally:
-            self._kernel32.CloseHandle(handle)
+        return self.image_path(pid.value), pid.value or None
 
     def _idle_seconds(self) -> float:
         info = _LastInputInfo(ctypes.sizeof(_LastInputInfo), 0)

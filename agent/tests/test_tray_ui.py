@@ -75,6 +75,10 @@ class FakeAgentClient:
         self._do("uninstall")
         return {"informedServer": True}
 
+    def send_sample(self, sample: dict) -> dict:
+        self._do("sample", sample)
+        return {"ok": True}
+
 
 @pytest.fixture(scope="module")
 def _tray():
@@ -357,3 +361,19 @@ def test_a_refusal_carries_the_parents_message(app: TrayApp) -> None:
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "pending"}])
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "rejected", "parentMessage": "Làm bài xong đã"}])
     assert "Bố mẹ không đồng ý" in app.sent_notices[0] and "Làm bài xong đã" in app.sent_notices[0]
+
+
+def test_the_tray_sends_what_its_sensor_sees_and_stops_when_the_agent_samples_by_itself(app: TrayApp) -> None:
+    from ogk_agent.sensors import Sample
+    from ogk_agent.tray.client import AgentError
+
+    class OneSensor:
+        def sample(self) -> Sample:
+            return Sample("chrome", 2.5, False, r"C:\Chrome\chrome.exe", 77)
+
+    app.sensor = OneSensor()
+    assert app.send_sample() is True
+    assert app.client.calls[-1] == ("sample", {"app": "chrome", "idleSeconds": 2.5, "locked": False, "path": r"C:\Chrome\chrome.exe", "pid": 77})
+    app.client.error = AgentError(409, "Agent đang tự lấy mẫu.")
+    assert app.send_sample() is False
+    app.sensor = None

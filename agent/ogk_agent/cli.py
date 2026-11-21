@@ -101,6 +101,7 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
         print("Agent chỉ chạy trên Windows.")
         store.close()
         return 1
+    from .sensors.pushed import PushedSensor
     from .sensors.windows import WindowsSensor
 
     client = ServerClient(credentials.server_url, credentials.token)
@@ -110,7 +111,9 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
         actions = WindowsActions()
     else:
         actions = LogOnlyActions()
-    agent = Agent(config, store, client, WindowsSensor(), actions, Clock(config.timezone))
+    # Lát 4: agent không tự nhìn cửa sổ nữa mà dùng mẫu Tray gửi tới (chuẩn bị chạy thành dịch vụ ở session 0, không thấy màn hình).
+    # Vẫn kiểm mã tiến trình Tray báo có khớp tệp chương trình đang chạy không.
+    agent = Agent(config, store, client, PushedSensor(verify=WindowsSensor().image_path), actions, Clock(config.timezone))
     print(f"Giờ Xanh {__version__} đang chạy trên máy này. Bố mẹ thấy: thời gian dùng máy và tên ứng dụng bạn mở.")
     print("Bố mẹ KHÔNG thấy: tin nhắn, phím gõ, ảnh màn hình, camera, micro, mật khẩu. Nhấn Ctrl+C để dừng.")
     if enforce:

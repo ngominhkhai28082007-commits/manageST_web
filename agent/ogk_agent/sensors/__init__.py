@@ -26,6 +26,8 @@ class Sample:
     locked: bool = False
     #: Đường dẫn tệp chương trình, chỉ để băm SHA-256 (đề F2.1). Ở lại trong bộ nhớ, không lưu và không gửi đi.
     path: str | None = None
+    #: Mã tiến trình của cửa sổ trước nhất: để agent kiểm mẫu Tray gửi có khớp một tiến trình đang chạy thật không.
+    pid: int | None = None
 
 
 class Sensor(Protocol):
