@@ -63,7 +63,7 @@ def test_clock_text_survives_garbage() -> None:
 
 
 def test_what_the_child_reads_matches_the_consent_screen() -> None:
-    assert "Tên các trang web bạn vào (không có nội dung)" in text.COLLECTED_FOR_CHILD
+    assert "Tên các trang web bạn vào và khoảng bao lâu (không có nội dung)" in text.COLLECTED_FOR_CHILD
     assert "Phím bạn gõ" in text.NOT_COLLECTED_FOR_CHILD and "Ảnh chụp màn hình" in text.NOT_COLLECTED_FOR_CHILD
 
 

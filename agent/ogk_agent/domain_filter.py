@@ -19,6 +19,8 @@ NEVER_BLOCK_SUFFIXES = ("in-addr.arpa", "ip6.arpa", "localhost", "local")
 #: cho mở trang, máy trẻ vào được ngay thay vì chờ tới 15 phút như khi không có SOA.
 NEGATIVE_TTL = 30
 UNCATEGORIZED = "chua_phan_loai"
+#: Loại câu hỏi trình duyệt gửi khi mở một trang: A (IPv4), AAAA (IPv6), HTTPS (RFC 9460). Chỉ chúng được tính là "đã vào" (D6).
+VISIT_TYPES = frozenset({1, 28, 65})
 
 
 def normalize(name: str) -> str:
@@ -83,11 +85,13 @@ class DomainFilter:
         always_allow: Callable[[], Collection[str]] = lambda: (),
         enforcing: Callable[[], bool] = lambda: True,
         on_block: Callable[[str], None] = lambda name: None,
+        on_visit: Callable[[str], None] = lambda name: None,
     ) -> None:
         self._policy = policy
         self._always_allow = always_allow
         self._enforcing = enforcing
         self._on_block = on_block
+        self._on_visit = on_visit
 
     def __call__(self, query: Query, data: bytes) -> bytes | None:
         if query.qclass != CLASS_IN:
@@ -99,8 +103,11 @@ class DomainFilter:
             query.name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow(),
             rules=policy.get("categoryRules"), table=policy.get("domainCategories"), exceptions=policy.get("allowDomains", ()),
         )
-        if not blocked:
-            return None
-        self._on_block(query.name)
-        # Chưa chạy --enforce: chỉ ghi nhận "đáng lẽ chặn", vẫn cho qua (giống ứng dụng và khóa máy, để thử không làm hỏng mạng).
-        return nxdomain(data, query) if self._enforcing() else None
+        if blocked:
+            self._on_block(query.name)
+            if self._enforcing():
+                return nxdomain(data, query)
+            # Chưa chạy --enforce: chỉ ghi nhận "đáng lẽ chặn", vẫn cho qua (giống ứng dụng và khóa máy, để thử không làm hỏng mạng).
+        if query.qtype in VISIT_TYPES:
+            self._on_visit(query.name)  # trang mở được thật: tính thời gian (D6)
+        return None

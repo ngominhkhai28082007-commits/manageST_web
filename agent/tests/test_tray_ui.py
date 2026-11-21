@@ -257,7 +257,7 @@ def test_the_transparency_window_explains_a_failure(app: TrayApp) -> None:
 def test_settings_tell_the_child_what_is_and_is_not_collected(app: TrayApp) -> None:
     app.open_settings()
     shown = " | ".join(texts(app.windows[ui.SettingsWindow].top))
-    assert "Phím bạn gõ" in shown and "Tên các trang web bạn vào (không có nội dung)" in shown
+    assert "Phím bạn gõ" in shown and "Tên các trang web bạn vào và khoảng bao lâu (không có nội dung)" in shown
     assert "không có nút từ chối" in shown  # phụ huynh chỉ xác nhận thu hồi (Quy định 4)
 
 

@@ -187,6 +187,31 @@ async def test_blocks_on_the_childs_machine_show_up_as_a_count_for_both_sides(wo
     assert (await world.client.transparency())["blockedToday"] == 1
 
 
+async def test_web_time_seen_by_the_dns_proxy_makes_the_top_10_sites_for_both_sides(world: World) -> None:
+    """D6, đề F3.2: trẻ vào 12 trang, mỗi trang một quãng dài khác nhau; dashboard và màn hình của trẻ có đúng 10 trang lâu nhất."""
+    from ogk_agent.dns_proxy import parse_query
+
+    from .test_dns_proxy import build_query
+
+    steady = [0.0]
+    world.agent.steady = lambda: steady[0]
+    await world.agent.sync_once()
+    rule = world.agent.dns_filter()
+    for k in range(1, 13):  # trang k được xem k phút, rồi trẻ rời máy đủ lâu để trang đó hết "đang mở"
+        for tick in range(k * 20):
+            if tick % 20 == 0:  # trang đang mở hỏi lại DNS (ảnh, video, hết hạn bộ đệm): ở đây mỗi phút một lần
+                query = build_query(k, f"cdn{tick}.trang{k:02}.example")
+                rule(parse_query(query), query)
+            steady[0] += 3
+            world.agent.record_sample(Sample("chrome", 0), 3)
+        steady[0] += 600
+    await world.agent.sync_once()
+
+    expected = [{"domain": f"trang{k:02}.example", "minutes": k} for k in range(12, 2, -1)]
+    assert world.parent.get(f"/reports/{world.child_id}").json()["topDomains"] == expected
+    assert (await world.client.transparency())["topDomains"] == expected  # trẻ thấy đúng danh sách đó
+
+
 async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> None:
     await world.agent.sync_once()
     wake, stop = asyncio.Event(), asyncio.Event()

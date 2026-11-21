@@ -76,14 +76,29 @@ def test_outbox_keeps_insertion_order_and_respects_limit(store: LocalStore) -> N
     assert [e["clientEventId"] for e in store.outbox_batch(3)] == ["e0", "e1", "e2"]
 
 
+def test_site_minutes_go_out_as_domain_query_and_never_mix_with_app_minutes(store: LocalStore) -> None:
+    store.add_usage(DAY, "chrome", 120)
+    store.add_site_usage(DAY, "youtube.com", 100)
+    store.add_site_usage(DAY, "youtube.com", 30)
+    assert store.usage_seconds(DAY) == {"chrome": 120}  # quota chỉ đọc bảng ứng dụng: không tính hai lần
+    store.report(DAY, "youtube.com", 2, "2026-10-22T13:30:00Z", "evt1", 4, "domain_query")
+    assert store.outbox_batch(5) == [
+        {"clientEventId": "evt1", "ts": "2026-10-22T13:30:00Z", "type": "domain_query", "subject": "youtube.com", "durationSec": 120, "policyId": 4}
+    ]
+    assert store.unreported_rows("domain_query") == [(DAY, "youtube.com", 10)]
+    assert store.unreported_rows() == [(DAY, "chrome", 120)]
+
+
 def test_wipe_collected_clears_usage_outbox_and_bonus_but_keeps_pairing_and_policy(store: LocalStore) -> None:
     store.save_credentials("http://server", "dev1", "ogk_token")
     store.save_policy(2, {"x": 1})
     store.add_usage(DAY, "chrome", 120)
     store.report(DAY, "chrome", 2, "2026-10-22T13:30:00Z", "evt1")
     store.add_bonus(DAY, 20)
+    store.add_site_usage(DAY, "youtube.com", 90)
     store.wipe_collected()
     assert store.usage_seconds(DAY) == {}
+    assert store.site_seconds(DAY) == {}
     assert store.outbox_count() == 0
     assert store.bonus_for(DAY) == 0
     assert store.credentials() is not None

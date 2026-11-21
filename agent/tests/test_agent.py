@@ -834,3 +834,69 @@ async def test_safesearch_is_forced_only_while_blocking_for_real(store: LocalSto
     assert enforcing.dns_rewrite()(query) == "forcesafesearch.google.com"
     log_only = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), RecordingActions(), clock)
     assert log_only.dns_rewrite()(query) is None
+
+
+# ---- thời gian dùng từng trang web, ước lượng từ DNS (D6, đề F3.2) ----------------------------------------------
+
+
+def _visit(rule, name: str, qtype: int = 1) -> bytes | None:  # noqa: ANN001
+    from ogk_agent.dns_proxy import parse_query
+
+    from .test_dns_proxy import build_query
+
+    data = build_query(1, name, qtype)
+    return rule(parse_query(data), data)
+
+
+async def test_browser_time_is_shared_by_the_sites_the_dns_proxy_saw_and_sent_as_domain_query(
+    agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow
+) -> None:
+    await agent.sync_once()
+    rule = agent.dns_filter()
+    _visit(rule, "www.youtube.com")
+    _visit(rule, "rr1---sn-abc.googlevideo.com", 28)  # video của YouTube, hỏi AAAA
+    _visit(rule, "fonts.gstatic.com")  # phông chữ dùng chung: không phải trang
+    for _ in range(40):  # 2 phút xem YouTube
+        now.advance(seconds=3)
+        agent.record_sample(Sample("chrome", 0), 3)
+    _visit(rule, "vi.wikipedia.org")
+    for _ in range(40):  # 2 phút nữa: video vẫn chạy (YouTube vẫn hỏi DNS), nên hai trang chia đôi
+        now.advance(seconds=3)
+        _visit(rule, "i.ytimg.com")
+        agent.record_sample(Sample("chrome", 0), 3)
+    assert store.site_seconds(TODAY) == {"youtube.com": 180, "wikipedia.org": 60}
+    assert sum(store.site_seconds(TODAY).values()) == store.usage_seconds(TODAY)["chrome"]  # không vượt thời gian trình duyệt
+    await agent.sync_once()
+    sites = sorted((e["subject"], e["durationSec"]) for e in client.received if e["type"] == "domain_query")
+    assert sites == [("wikipedia.org", 60), ("youtube.com", 180)]
+    assert agent.meter.used_minutes() == 4  # quota chỉ tính trình duyệt, không cộng thêm thời gian các trang
+
+
+async def test_no_site_time_outside_the_browser_while_idle_or_for_a_site_that_was_blocked(agent: Agent, store: LocalStore, client: FakeClient, tmp_path: Path, clock: Clock, now: FakeNow) -> None:
+    from ogk_agent.actions import TrayActions
+
+    client.policy = server_policy(domains=["game.example"])
+    agent.actions = TrayActions()  # chặn thật: tên bị chặn không mở được, nên không phải "đã vào"
+    await agent.sync_once()
+    rule = agent.dns_filter()
+    assert _visit(rule, "www.game.example") is not None
+    _visit(rule, "www.youtube.com", 16)  # TXT: không phải trình duyệt mở trang
+    agent.record_sample(Sample("chrome", 0), 3)
+    _visit(rule, "www.youtube.com")
+    agent.record_sample(Sample("minecraft", 0), 3)  # trang vẫn "đang mở" nhưng trẻ đang chơi trò khác
+    agent.record_sample(Sample("chrome", 301), 3)  # rảnh tay quá 5 phút
+    agent.record_sample(Sample("chrome", 0, locked=True), 3)  # máy khóa
+    assert store.site_seconds(TODAY) == {}
+
+
+async def test_site_time_stops_while_the_agent_is_paused_for_a_missing_tray(agent: Agent, store: LocalStore, now: FakeNow) -> None:
+    await agent.sync_once()
+    rule = agent.dns_filter()
+    agent.tray_ok()
+    _visit(rule, "www.youtube.com")
+    now.advance(seconds=61)
+    assert agent.tray_ok() is False  # tự dừng (F5.9): quên luôn các trang đang nhớ
+    _visit(rule, "vi.wikipedia.org")  # lúc dừng cũng không nhớ gì
+    agent.note_tray()
+    agent.record_sample(Sample("chrome", 0), 3)
+    assert store.site_seconds(TODAY) == {}

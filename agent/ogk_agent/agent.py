@@ -31,6 +31,7 @@ from .sensors import UNKNOWN_APP, Sample, Sensor
 from .sensors.pushed import PushedSensor
 from .store import LocalStore
 from .usage import UsageMeter
+from .web_time import BROWSERS, SiteTracker
 
 log = logging.getLogger("ogk_agent")
 
@@ -67,6 +68,8 @@ class Agent:
         self.actions = actions
         self.clock = clock
         self.meter = UsageMeter(store, clock)
+        #: Trang nào vừa được hỏi DNS (chỉ trong bộ nhớ), để chia thời gian dùng trình duyệt cho từng trang (D6).
+        self.sites = SiteTracker()
         self.hasher = FileHasher()
         self.clock.offset = timedelta(seconds=store.clock_offset())
         #: Đồng hồ đơn điệu (chỉ đi tới, đổi giờ máy không ảnh hưởng). Test thay bằng đồng hồ giả.
@@ -103,7 +106,11 @@ class Agent:
         app = self.identify(sample)
         self.last_app = None if sample.locked else app
         if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
-            self.meter.record(app or UNKNOWN_APP, min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS))
+            seconds = min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS)
+            self.meter.record(app or UNKNOWN_APP, seconds)
+            if app in BROWSERS:  # thời gian trên từng trang chỉ là phần của trình duyệt, nên tổng các trang không vượt nó
+                for site, share in self.sites.split(seconds, self.steady()).items():
+                    self.meter.record_site(site, share)
         decision = self.decide(app)
         self._note_blocked_app(decision, None if sample.locked else app)
         # Việc đóng ứng dụng tìm tiến trình theo tên tệp thật, nên truyền tên tệp, kèm cờ "ngụy trang" nếu mã băm nói khác.
@@ -160,12 +167,14 @@ class Agent:
             current, intact = self._policy()
             return current if intact else None
 
-        def server_host() -> tuple[str, ...]:
-            credentials = self.store.credentials()
-            host = urlsplit(credentials.server_url).hostname if credentials else None
-            return (host,) if host else ()
+        return DomainFilter(
+            policy, always_allow=self._server_host, enforcing=self._dns_enforcing, on_block=self._note_blocked_domain, on_visit=self._note_visit
+        )
 
-        return DomainFilter(policy, always_allow=server_host, enforcing=self._dns_enforcing, on_block=self._note_blocked_domain)
+    def _server_host(self) -> tuple[str, ...]:
+        credentials = self.store.credentials()
+        host = urlsplit(credentials.server_url).hostname if credentials else None
+        return (host,) if host else ()
 
     def _dns_enforcing(self) -> bool:
         """DNS chỉ chặn (D2) và ép SafeSearch (D4) khi chặn thật (--enforce), agent không tự dừng, chính sách chưa hết hạn."""
@@ -189,6 +198,12 @@ class Agent:
             return
         self._blocked_names[name] = now
         self._queue("blocked_domain", name)
+
+    def _note_visit(self, name: str) -> None:
+        """Một trang vừa mở được (D6). Chỉ nhớ trong bộ nhớ; số giây được ghi lúc lấy mẫu, nếu trình duyệt đang ở trước nhất.
+        Máy chủ của chính Giờ Xanh không phải trang trẻ vào."""
+        if not self.paused:
+            self.sites.seen(name, self.steady(), ignore=self._server_host())
 
     def _policy(self) -> tuple[dict | None, bool]:
         """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).
@@ -256,6 +271,7 @@ class Agent:
         if missing and not self.paused:
             log.warning("Không thấy biểu tượng khay quá %.0f giây: agent tự dừng (không ghi, không chặn, không gửi gì).", TRAY_GRACE_SECONDS)
             self.actions.release()
+            self.sites.forget()
         elif not missing and self.paused:
             log.info("Biểu tượng khay đã chạy lại: agent làm tiếp.")
         self.paused = missing

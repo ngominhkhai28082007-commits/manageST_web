@@ -17,7 +17,7 @@ export type CollectedItem = {
 export const COLLECTED: CollectedItem[] = [
   { name: 'Thời gian dùng máy', purpose: 'Tính quota còn lại', forChild: 'Thời gian bạn dùng máy' },
   { name: 'Tên ứng dụng đang mở', purpose: 'Giới hạn theo ứng dụng', forChild: 'Tên ứng dụng bạn đang mở' },
-  { name: 'Tên miền đã truy cập', purpose: 'Chặn tên miền trong danh sách', forChild: 'Tên các trang web bạn vào (không có nội dung)' },
+  { name: 'Tên miền đã truy cập', purpose: 'Chặn tên miền trong danh sách; báo cáo thời gian trên từng trang', forChild: 'Tên các trang web bạn vào và khoảng bao lâu (không có nội dung)' },
   { name: 'Yêu cầu xin thêm giờ', purpose: 'Phụ huynh duyệt thời gian thêm', forChild: 'Yêu cầu xin thêm giờ của bạn' },
   { name: 'Các lần giờ máy bị chỉnh', purpose: 'Giữ quota đúng khi đồng hồ bị đổi', forChild: 'Những lần giờ trên máy bị chỉnh' },
   { name: 'Số lần bị chặn', purpose: 'Biết quy tắc có hợp lý không', forChild: 'Số lần bạn bị chặn (mở ứng dụng bị chặn, máy bị khóa)' },

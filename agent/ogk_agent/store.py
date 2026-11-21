@@ -1,7 +1,8 @@
 """Kho dữ liệu cục bộ (SQLite): "sổ tay" của agent.
 
 Giữ: thông tin ghép nối, bản chính sách gần nhất (để vẫn áp dụng được khi mất mạng), số giây đã dùng theo ngày và ứng dụng,
-và hàng đợi sự kiện chờ gửi. Chỉ có tên ứng dụng và số giây: không có tiêu đề cửa sổ, nội dung hay địa chỉ trang (Quy định 4)."""
+số giây ước lượng theo trang web (chỉ tên miền cấp hai), và hàng đợi sự kiện chờ gửi. Không có tiêu đề cửa sổ, nội dung
+hay địa chỉ trang (Quy định 4)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,11 @@ from pathlib import Path
 from . import dpapi
 from .clock import iso
 
+#: Loại sự kiện mang thời lượng -> (bảng đếm giây, cột tên): app_stop theo ứng dụng, domain_query theo trang web (D6).
+COUNTERS = {"app_stop": ("usage", "app"), "domain_query": ("site_usage", "site")}
+#: Các bảng chứa dữ liệu về trẻ: "Xóa toàn bộ dữ liệu" và thu hồi xóa hết.
+COLLECTED_TABLES = ("usage", "site_usage", "outbox", "bonus", "clock_changes", "app_hashes")
+
 #: Giá trị bắt đầu bằng chữ này là bí mật đã mã hóa DPAPI (phần sau là base64 của khối mã hóa).
 SECRET_PREFIX = "dpapi:"
 
@@ -23,6 +29,10 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS usage (
     day TEXT NOT NULL, app TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, reported REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (day, app)
+);
+CREATE TABLE IF NOT EXISTS site_usage (
+    day TEXT NOT NULL, site TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, reported REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, site)
 );
 CREATE TABLE IF NOT EXISTS outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, client_event_id TEXT NOT NULL UNIQUE,
@@ -248,21 +258,39 @@ class LocalStore:
         rows = self._db.execute("SELECT app, seconds FROM usage WHERE day = ?", (day,))
         return {row["app"]: row["seconds"] for row in rows}
 
-    def unreported_rows(self) -> list[tuple[str, str, float]]:
-        rows = self._db.execute("SELECT day, app, seconds - reported AS pending FROM usage WHERE seconds - reported > 0 ORDER BY day, app")
-        return [(row["day"], row["app"], row["pending"]) for row in rows]
+    def add_site_usage(self, day: str, site: str, seconds: float) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO site_usage (day, site, seconds) VALUES (?, ?, ?) "
+                "ON CONFLICT(day, site) DO UPDATE SET seconds = seconds + excluded.seconds",
+                (day, site, seconds),
+            )
+
+    def site_seconds(self, day: str) -> dict[str, float]:
+        rows = self._db.execute("SELECT site, seconds FROM site_usage WHERE day = ?", (day,))
+        return {row["site"]: row["seconds"] for row in rows}
+
+    def unreported_rows(self, type_: str = "app_stop") -> list[tuple[str, str, float]]:
+        table, column = COUNTERS[type_]
+        rows = self._db.execute(
+            f"SELECT day, {column} AS name, seconds - reported AS pending FROM {table} WHERE seconds - reported > 0 ORDER BY day, name"  # noqa: S608 - tên cố định
+        )
+        return [(row["day"], row["name"], row["pending"]) for row in rows]
 
     # ---- hàng đợi sự kiện ---------------------------------------------------------------------
 
-    def report(self, day: str, app: str, minutes: int, at: str, event_id: str, policy_id: int | None = None) -> None:
-        """Chuyển `minutes` phút tròn của một ứng dụng vào hàng đợi (sự kiện app_stop), và đánh dấu đã báo, trong CÙNG một giao dịch:
-        mất điện giữa chừng thì hoặc cả hai xảy ra, hoặc không gì cả (không mất phút nào, cũng không báo trùng)."""
+    def report(self, day: str, name: str, minutes: int, at: str, event_id: str, policy_id: int | None = None, type_: str = "app_stop") -> None:
+        """Chuyển `minutes` phút tròn của một ứng dụng (app_stop) hay một trang (domain_query) vào hàng đợi, và đánh dấu đã báo,
+        trong CÙNG một giao dịch: mất điện giữa chừng thì hoặc cả hai xảy ra, hoặc không gì cả (không mất phút nào, cũng không báo trùng)."""
+        table, column = COUNTERS[type_]
         with self._db:
             self._db.execute(
-                "INSERT INTO outbox (client_event_id, ts, type, subject, duration_sec, policy_id) VALUES (?, ?, 'app_stop', ?, ?, ?)",
-                (event_id, at, app, minutes * 60, policy_id),
+                "INSERT INTO outbox (client_event_id, ts, type, subject, duration_sec, policy_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (event_id, at, type_, name, minutes * 60, policy_id),
             )
-            self._db.execute("UPDATE usage SET reported = reported + ? WHERE day = ? AND app = ?", (minutes * 60, day, app))
+            self._db.execute(
+                f"UPDATE {table} SET reported = reported + ? WHERE day = ? AND {column} = ?", (minutes * 60, day, name)  # noqa: S608 - tên cố định
+            )
 
     def queue_event(self, type_: str, subject: str, at: str, event_id: str, policy_id: int | None = None) -> None:
         """Sự kiện không có thời lượng (đề F3.1): blocked_app, locked, quota_warning. Đi chung hàng đợi gửi bù với số phút dùng."""
@@ -292,7 +320,7 @@ class LocalStore:
         """Lệnh "Xóa toàn bộ dữ liệu": bỏ số giờ đã dùng, hàng đợi, giờ thưởng (máy chủ cũng đặt giờ thưởng về 0) và các lần đổi giờ chưa gửi.
         Giữ thông tin ghép nối và chính sách vì các thứ đó không phải dữ liệu về trẻ."""
         with self._db:
-            for table in ("usage", "outbox", "bonus", "clock_changes", "app_hashes"):
+            for table in COLLECTED_TABLES:
                 self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
 
     def stop_managing(self) -> None:
@@ -305,11 +333,12 @@ class LocalStore:
     def unpair(self) -> None:
         """Token không còn hợp lệ hoặc trẻ tự gỡ: xóa sạch, về lại trạng thái chưa ghép nối."""
         with self._db:
-            for table in ("kv", "usage", "outbox", "bonus", "allowance", "applied", "clock_changes", "app_hashes"):
+            for table in ("kv", "allowance", "applied", *COLLECTED_TABLES):
                 self._db.execute(f"DELETE FROM {table}")  # noqa: S608 - tên bảng cố định, không lấy từ bên ngoài
 
     def prune(self, keep_from: str) -> None:
         """Quên số giây và giờ thưởng của các ngày cũ hơn `keep_from` (agent chỉ cần hôm nay; máy chủ đã giữ bản gửi lên)."""
         with self._db:
             self._db.execute("DELETE FROM usage WHERE day < ?", (keep_from,))
+            self._db.execute("DELETE FROM site_usage WHERE day < ?", (keep_from,))
             self._db.execute("DELETE FROM bonus WHERE day < ?", (keep_from,))

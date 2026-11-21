@@ -88,7 +88,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 | Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
 | Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
 | Máy đang khóa hay không (chỉ hỏi **tên** bàn làm việc đang nhận bàn phím, không đọc gì trên màn hình) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Đề F1.3: không tính giờ khi máy khóa (Win+L) | Không lưu | Không ai |
-| Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". Từ 21/11/2026 agent chỉ gửi **tên miền bị chặn** (`blocked_domain`, mỗi tên một lần một phút, máy chủ rút về cấp hai); thời gian vào từng tên miền (`domain_query`) chưa gửi | Phụ huynh; trẻ |
+| Tên miền đã truy cập (không có đường dẫn, không có nội dung trang) | Server, `usage_events` | Chặn tên miền trong danh sách; báo cáo | Như dòng "tên chương trình". Agent gửi **tên miền bị chặn** (`blocked_domain`, mỗi tên một lần một phút, máy chủ rút về cấp hai) và, từ 21/11/2026, **số phút ước lượng trên từng trang** (`domain_query`, chỉ tên miền cấp hai, chỉ khi trình duyệt ở cửa sổ trước nhất). Máy trẻ giữ số giây theo trang trong sổ tay (`site_usage`, 7 ngày) và danh sách trang vừa hỏi DNS chỉ trong bộ nhớ (3 phút) | Phụ huynh; trẻ |
 
 ### E. Yêu cầu của trẻ và lệnh xuống máy
 
@@ -149,7 +149,7 @@ Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (ch�
 2. **Chưa có nút xóa tài khoản phụ huynh**, và chưa xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ).
 3. **Chưa mã hóa trường nhạy cảm khi lưu** (AES-GCM), mục tiêu của đề ở F5.
 4. **Dữ liệu agent nằm ở `%LOCALAPPDATA%`**, trẻ đọc và sửa được; cần chuyển sang ProgramData với ACL chỉ SYSTEM và Administrators được ghi (lát 4 của agent).
-5. **Tên miền:** nội dung đồng thuận đã công bố "tên miền đã truy cập" nhưng agent **chưa thu** (cần DNS proxy, lát 5). Chưa gây hại, vì app công bố nhiều hơn mức đang thu; nên chú thích khi nộp.
+5. **Tên miền:** đã thu từ 21/11/2026 qua DNS proxy của agent (bị chặn và thời gian trên từng trang), đúng như nội dung đồng thuận "Tên các trang web bạn vào và khoảng bao lâu". Thời gian là ước lượng từ DNS, không phải đo chính xác.
 6. **Đăng nhập Google và SMS** đang giả lập (máy chủ tin email gửi lên; mã xác minh chỉ hiện trong chế độ phát triển). Không làm lộ thêm dữ liệu nhưng cần nêu để minh bạch.
 
 ## 7. Bản dành cho trẻ đọc
