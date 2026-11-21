@@ -20,6 +20,7 @@ export const COLLECTED: CollectedItem[] = [
   { name: 'Tên miền đã truy cập', purpose: 'Chặn tên miền trong danh sách', forChild: 'Tên các trang web bạn vào (không có nội dung)' },
   { name: 'Yêu cầu xin thêm giờ', purpose: 'Phụ huynh duyệt thời gian thêm', forChild: 'Yêu cầu xin thêm giờ của bạn' },
   { name: 'Các lần giờ máy bị chỉnh', purpose: 'Giữ quota đúng khi đồng hồ bị đổi', forChild: 'Những lần giờ trên máy bị chỉnh' },
+  { name: 'Số lần bị chặn', purpose: 'Biết quy tắc có hợp lý không', forChild: 'Số lần bạn bị chặn (mở ứng dụng bị chặn, máy bị khóa)' },
 ]
 
 export const COLLECTED_NOTE = 'Chỉ ghi tên miền, không ghi nội dung trang web.'
@@ -35,7 +36,7 @@ export const NOT_COLLECTED: NotCollectedItem[] = [
 ]
 
 /** Phiên bản chính sách mà hai bên đã đồng ý. Đổi nội dung ở đây thì phải tăng số bản. */
-export const POLICY_VERSION = '1.1'
+export const POLICY_VERSION = '1.2'
 export const POLICY_UPDATED = '21/11/2026'
 
 // ---- Cách nói với phụ huynh ----

@@ -65,3 +65,10 @@ def test_clock_text_survives_garbage() -> None:
 def test_what_the_child_reads_matches_the_consent_screen() -> None:
     assert "Tên các trang web bạn vào (không có nội dung)" in text.COLLECTED_FOR_CHILD
     assert "Phím bạn gõ" in text.NOT_COLLECTED_FOR_CHILD and "Ảnh chụp màn hình" in text.NOT_COLLECTED_FOR_CHILD
+
+
+def test_the_tray_lists_exactly_what_the_consent_screen_lists() -> None:
+    """Quy định 4: Tray, màn đồng thuận lúc ghép nối và web phải nói giống hệt nhau về những gì bố mẹ thấy."""
+    content = pytest.importorskip("ogk_server.content")
+    assert tuple(text.COLLECTED_FOR_CHILD) == tuple(content.COLLECTED_FOR_CHILD)
+    assert tuple(text.NOT_COLLECTED_FOR_CHILD) == tuple(content.NOT_COLLECTED_FOR_CHILD)

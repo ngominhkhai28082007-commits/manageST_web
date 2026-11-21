@@ -16,7 +16,7 @@ from ..clock import Clock, to_iso
 from ..context import AppContext
 from ..deps import active_device, get_ctx, get_db
 from ..models import Device, UsageEvent
-from ..schemas import MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
+from ..schemas import BLOCK_KINDS, MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
 from ..services import commands as command_service
 from ..services import policy as policy_service
 
@@ -80,7 +80,9 @@ def ingest(
             rejected += 1
             continue
         name = event.name
-        if event.kind == "domain":
+        if event.kind in BLOCK_KINDS:
+            pass  # ứng dụng bị chặn thì đã có trong chính sách; lý do khóa máy là chữ, giữ nguyên
+        elif event.kind == "domain":
             name = normalize_domain(name)
             if not name:
                 rejected += 1

@@ -13,6 +13,7 @@ from .. import audit
 from ..clock import DAY_KEYS, days_back, to_iso
 from ..context import AppContext
 from ..models import AuditEntry, Child, Policy, Request, UsageEvent
+from ..schemas import BLOCK_KINDS
 from . import devices as device_service
 from . import policy as policy_service
 
@@ -39,6 +40,16 @@ def _top(totals: dict[str, int], names: dict[str, str], limit: int) -> list[dict
     return rows[:limit]
 
 
+def blocked_by_day(db: Session, child_id: str, since: date) -> dict[date, int]:
+    """Số lần bị chặn mỗi ngày: mỗi sự kiện blocked_app hay locked là một lần."""
+    rows = db.execute(
+        select(UsageEvent.local_date, func.count())
+        .where(UsageEvent.child_id == child_id, UsageEvent.kind.in_(BLOCK_KINDS), UsageEvent.local_date >= since)
+        .group_by(UsageEvent.local_date)
+    ).all()
+    return {day: int(count) for day, count in rows}
+
+
 def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
     clock = ctx.clock
     today = clock.today()
@@ -56,7 +67,11 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
     by_app: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     by_domain: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for local_date, kind, name, minutes in rows:
-        (by_app if kind == "app" else by_domain)[local_date][name] += int(minutes)
+        if kind == "app":
+            by_app[local_date][name] += int(minutes)
+        elif kind == "domain":
+            by_domain[local_date][name] += int(minutes)
+    blocked = blocked_by_day(db, child.id, window[0])
 
     def day_usage(day: date, label: str) -> dict:
         groups = dict.fromkeys(REPORT_GROUPS, 0)
@@ -141,6 +156,10 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         "parentViews": [
             {"id": e.id, "at": to_iso(e.at), "action": e.action, "detail": e.detail} for e in parent_views
         ],
+        # Số lần bị chặn (đề F3.2): mở ứng dụng bị chặn và máy bị khóa. Cùng hàm cho phụ huynh và trẻ.
+        "blockedToday": blocked.get(today, 0),
+        "blocked7d": sum(blocked.get(d, 0) for d in days_back(today, 7)),
+        "blocked30d": sum(blocked.get(d, 0) for d in window),
         "clockChanges": [{"id": e.id, "at": to_iso(e.at), "detail": e.detail} for e in clock_changes],
         "lastSyncAt": to_iso(device.last_seen) if device else None,
     }

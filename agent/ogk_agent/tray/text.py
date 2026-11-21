@@ -16,6 +16,8 @@ COLLECTED_FOR_CHILD = (
     "Tên ứng dụng bạn đang mở",
     "Tên các trang web bạn vào (không có nội dung)",
     "Yêu cầu xin thêm giờ của bạn",
+    "Những lần giờ trên máy bị chỉnh",
+    "Số lần bạn bị chặn (mở ứng dụng bị chặn, máy bị khóa)",
 )
 NOT_COLLECTED_FOR_CHILD = ("Tin nhắn của bạn", "Phím bạn gõ", "Ảnh chụp màn hình", "Camera và micro", "Mật khẩu")
 

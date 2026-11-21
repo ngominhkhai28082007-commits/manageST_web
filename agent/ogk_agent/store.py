@@ -223,6 +223,11 @@ class LocalStore:
             self._db.execute("INSERT INTO outbox (client_event_id, at, kind, name, minutes) VALUES (?, ?, 'app', ?, ?)", (event_id, at, app, minutes))
             self._db.execute("UPDATE usage SET reported = reported + ? WHERE day = ? AND app = ?", (minutes * 60, day, app))
 
+    def queue_block(self, kind: str, name: str, at: str, event_id: str) -> None:
+        """Một lần bị chặn (đề F3.2): `blocked_app` hoặc `locked`, không có số phút. Đi chung hàng đợi gửi bù với số phút dùng."""
+        with self._db:
+            self._db.execute("INSERT INTO outbox (client_event_id, at, kind, name, minutes) VALUES (?, ?, ?, ?, 0)", (event_id, at, kind, name[:255]))
+
     def outbox_batch(self, limit: int) -> list[dict]:
         rows = self._db.execute("SELECT client_event_id, at, kind, name, minutes FROM outbox ORDER BY seq LIMIT ?", (limit,))
         return [

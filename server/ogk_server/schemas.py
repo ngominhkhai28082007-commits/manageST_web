@@ -291,13 +291,27 @@ class BonusIn(ApiModel):
 # ---- sự kiện từ agent ---------------------------------------------------------------
 
 
+#: Sự kiện "một lần bị chặn" (đếm số lần, không có số phút).
+BLOCK_KINDS = ("blocked_app", "locked")
+
+
 class UsageEventIn(ApiModel):
     client_event_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     #: Thời điểm xảy ra (ISO 8601). Quá cũ so với hạn lưu thì bị bỏ.
     at: str
-    kind: Literal["app", "domain"]
+    #: app, domain: số phút dùng. blocked_app (mở ứng dụng bị chặn), locked (máy bị khóa): một lần bị chặn, `minutes` = 0 (đề F3.2).
+    kind: Literal["app", "domain", "blocked_app", "locked"]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
-    minutes: Annotated[int, Field(ge=1, le=1440)]
+    minutes: Annotated[int, Field(ge=0, le=1440)]
+
+    @model_validator(mode="after")
+    def _minutes_fit_the_kind(self) -> UsageEventIn:
+        counts = self.kind in BLOCK_KINDS
+        if counts and self.minutes != 0:
+            raise ValueError("Sự kiện bị chặn không mang số phút.")
+        if not counts and self.minutes < 1:
+            raise ValueError("Sự kiện dùng máy phải có ít nhất 1 phút.")
+        return self
 
 
 class EventsIn(ApiModel):

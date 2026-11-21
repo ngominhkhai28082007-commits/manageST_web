@@ -296,3 +296,38 @@ def test_a_heartbeat_without_clock_changes_logs_nothing(client):
     fam = family(client)
     fam.dpost("/events/heartbeat", {"policyVersion": 0})
     assert fam.dget("/transparency").json()["clockChanges"] == []
+
+
+# ---- số lần bị chặn (đề F3.2) ------------------------------------------------------------------------------------
+
+
+def test_blocks_are_counted_for_the_parent_and_the_child_sees_the_same_numbers(client):
+    fam = family(client)
+    batch = {
+        "events": [
+            event("b1", "blocked_app", "app-game-a", 0, iso(-30)),
+            event("b2", "blocked_app", "app-game-a", 0, iso(-20)),
+            event("b3", "locked", "Bạn đã dùng hết giờ hôm nay.", 0, iso(-10)),
+            event("b4", "blocked_app", "app-game-a", 0, iso(days=-3)),
+            event("u1", "app", "app-learn", 10, iso(-5)),
+        ]
+    }
+    assert fam.dpost("/events", batch).json()["accepted"] == 5
+    assert fam.dpost("/events", batch).json()["duplicates"] == 5  # gửi lại không đếm hai lần
+    report = fam.get(f"/reports/{fam.child_id}").json()
+    assert (report["blockedToday"], report["blocked7d"], report["blocked30d"]) == (3, 4, 4)
+    assert report["used"] == 10  # sự kiện bị chặn không cộng vào số phút
+    assert all(a["name"] != "Bạn đã dùng hết giờ hôm nay." for a in report["topDomains"])  # cũng không lẫn vào tên miền
+    seen = fam.dget("/transparency").json()
+    assert (seen["blockedToday"], seen["blocked7d"]) == (3, 4)
+
+    days = fam.get("/sync/parent", params={"usageDays": 7}).json()["usage"][fam.child_id]
+    assert [d["date"] for d in days] == sorted(d["date"] for d in days)
+    today = days[-1]
+    assert today["blocked"] == 3 and today["byApp"] == {"app-learn": 10} and today["byDomain"] == {}
+
+
+def test_block_events_carry_no_minutes_and_usage_events_need_some(client):
+    fam = family(client)
+    for bad in (event("x", "blocked_app", "app-game-a", 5, iso()), event("y", "app", "app-learn", 0, iso()), event("z", "locked", "a", 0, iso()) | {"kind": "spy"}):
+        assert fam.dpost("/events", {"events": [bad]}).status_code == 422

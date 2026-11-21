@@ -25,6 +25,7 @@ from ..deps import active_device, current_account, current_device, get_ctx, get_
 from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Pairing, Policy, Request, UsageEvent
 from ..services import devices as device_service
 from ..services import policy as policy_service
+from ..services import reports as report_service
 
 router = APIRouter(tags=["sync"])
 
@@ -116,7 +117,16 @@ def _usage(db: Session, ctx: AppContext, child_ids: list[str], days: int) -> dic
     by_day: dict[str, dict[str, dict]] = defaultdict(dict)
     for child_id, day, kind, name, minutes in rows:
         entry = by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})
-        entry["byApp" if kind == "app" else "byDomain"][name] = int(minutes)
+        if kind == "app":
+            entry["byApp"][name] = int(minutes)
+        elif kind == "domain":
+            entry["byDomain"][name] = int(minutes)
+    for child_id in child_ids:
+        for day, count in report_service.blocked_by_day(db, child_id, since).items():
+            by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})["blocked"] = count
+    for days_of_child in by_day.values():  # ngày chỉ có sự kiện bị chặn cũng phải đứng đúng thứ tự
+        for key in sorted(days_of_child):
+            days_of_child[key] = days_of_child.pop(key)
     return {cid: list(by_day[cid].values()) for cid in child_ids}
 
 

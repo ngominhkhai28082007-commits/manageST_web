@@ -131,3 +131,21 @@ def test_rate_limit_middleware_answers_429_with_retry_after():
     with TestClient(create_app(settings, engine=make_engine(settings.database_url))) as c:
         codes = [c.get("/healthz").status_code for _ in range(7)]
     assert codes[:5] == [200] * 5 and codes[5:] == [429, 429]
+
+
+def test_the_web_consent_text_says_exactly_what_the_agent_shows():
+    """Quy định 4: màn đồng thuận trên web và trên máy trẻ phải liệt kê cùng những thứ, cùng số bản chính sách."""
+    from pathlib import Path
+
+    from ogk_server import content
+
+    web = Path(__file__).resolve().parents[2] / "web" / "src" / "content" / "policy.ts"
+    if not web.exists():
+        import pytest
+
+        pytest.skip("Không có mã web cạnh máy chủ.")
+    source = web.read_text(encoding="utf-8")
+    for line in (*content.COLLECTED_FOR_CHILD, *content.NOT_COLLECTED_FOR_CHILD):
+        assert f"forChild: '{line}'" in source, line
+    assert source.count("forChild: '") == len(content.COLLECTED_FOR_CHILD) + len(content.NOT_COLLECTED_FOR_CHILD)
+    assert f"POLICY_VERSION = '{content.POLICY_VERSION}'" in source

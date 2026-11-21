@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
 from datetime import datetime, timedelta
 
 from . import __version__
@@ -75,6 +76,8 @@ class Agent:
         #: nên Tray hiện cửa sổ đúng một lần cho mỗi lần chặn, không phải mỗi lần hỏi trạng thái.
         self.blocked_app: dict | None = None
         self._blocking: str | None = None
+        #: Đang trong một đợt khóa cả máy: chỉ đếm một lần bị chặn cho mỗi đợt, không đếm mỗi lần khóa lại.
+        self._device_blocked = False
 
     # ---- đếm giờ và quyết định ----------------------------------------------------------------
 
@@ -108,12 +111,18 @@ class Agent:
         return owner or sample.app
 
     def _note_blocked_app(self, decision: Decision, app: str | None) -> None:
+        """Mỗi lần bị chặn mới (mở một ứng dụng bị chặn, hay máy chuyển sang bị khóa) thành một sự kiện gửi lên cho dashboard (đề F3.2)."""
         blocking = app if decision.state == "block" and decision.scope == "app" else None
         if blocking is not None and blocking != self._blocking:
             seq = (self.blocked_app or {}).get("seq", 0) + 1
             names = {a["id"]: a.get("name") for a in (self.store.policy() or {}).get("apps", [])}
             self.blocked_app = {"seq": seq, "app": blocking, "name": names.get(blocking) or blocking, "reason": decision.reason}
+            self.store.queue_block("blocked_app", blocking, iso(self.clock.now()), uuid.uuid4().hex)
         self._blocking = blocking
+        device_blocked = decision.state == "block" and decision.scope == "device"
+        if device_blocked and not self._device_blocked:
+            self.store.queue_block("locked", decision.reason, iso(self.clock.now()), uuid.uuid4().hex)
+        self._device_blocked = device_blocked
 
     def _policy(self) -> tuple[dict | None, bool]:
         """Bản chính sách trong sổ tay, và nó có còn đúng như máy chủ đã ký không (đề F4.3).

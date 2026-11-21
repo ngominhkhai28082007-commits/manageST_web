@@ -1,4 +1,4 @@
-import { Eye, Hourglass, Inbox, Monitor, Plus, Wifi } from 'lucide-react'
+import { Ban, Eye, Hourglass, Inbox, Monitor, Plus, Wifi } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppUsageList } from '../../components/AppUsageList.tsx'
@@ -108,6 +108,14 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
           label="Thiết bị trực tuyến"
           value={`${online} / ${devices.length}`}
           sub={lastSeen ? `Cập nhật ${formatWhen(lastSeen, state.now)}` : 'Chưa có thiết bị hoạt động'}
+        />
+        <StatCard
+          tone="red"
+          subHidden
+          icon={Ban}
+          label="Bị chặn hôm nay"
+          value={`${dash.blockedToday} lần`}
+          sub={`7 ngày qua: ${dash.blocked7d} lần`}
         />
       </dl>
 

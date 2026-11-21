@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, Clock, Inbox, TrendingUp } from 'lucide-react'
+import { Ban, CalendarDays, ChartColumn, Clock, Inbox, TrendingUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { GroupDonut } from '../../components/charts/GroupDonut.tsx'
@@ -11,7 +11,7 @@ import type { BadgeTone } from '../../components/ui/Badge.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { LinkButton } from '../../components/ui/LinkButton.tsx'
 import { Segmented } from '../../components/ui/Segmented.tsx'
-import { periodComparison, TOP_LIMIT, topApps, topDomains, usageByDay } from '../../data/selectors.ts'
+import { blockedCount, periodComparison, TOP_LIMIT, topApps, topDomains, usageByDay } from '../../data/selectors.ts'
 import { REPORT_GROUPS } from '../../data/types.ts'
 import type { ChildRequest, ReportGroup } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
@@ -72,6 +72,7 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
   const entries = state.policies[childId]?.apps ?? []
   const apps = topApps(state, childId, range === 7 ? '7d' : '30d', TOP_LIMIT)
   const domains = topDomains(state, childId, range === 7 ? '7d' : '30d', TOP_LIMIT)
+  const blocked = blockedCount(state, childId, range === 7 ? '7d' : '30d')
 
   const empty = days.every((d) => d.minutes === 0)
   if (empty) return <EmptyReport childName={child.name} picker={picker} childId={childId} />
@@ -110,6 +111,7 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
           sub={peak.quota > 0 ? `Quota ngày đó: ${formatDuration(peak.quota)}` : 'Chưa đặt quota'}
         />
         <StatCard tone="pink" icon={Inbox} label="Yêu cầu xin thêm giờ" value={String(requests.length)} sub={`Duyệt ${approved} · Từ chối ${rejected}`} />
+        <StatCard tone="red" icon={Ban} label="Số lần bị chặn" value={`${blocked} lần`} sub={`${range} ngày qua`} />
       </dl>
 
       <div className="flex flex-wrap items-stretch gap-4">

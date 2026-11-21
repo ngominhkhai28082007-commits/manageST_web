@@ -723,3 +723,19 @@ async def test_a_new_fingerprint_is_sent_once_with_the_heartbeat(agent: Agent, c
     assert client.app_hashes == [{"app": "minecraft", "sha256": agent.hasher.digest(exe)}]
     await agent.sync_once()
     assert len(client.app_hashes) == 1  # đã gửi thì không gửi lại
+
+
+# ---- số lần bị chặn (F3.2) -------------------------------------------------------------------------------------
+
+
+async def test_each_block_is_sent_once_and_carries_no_minutes(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    client.policy = server_policy(apps=[{"id": "game", "name": "Trò chơi A", "group": "Trò chơi", "rule": "block"}])
+    await agent.sync_once()
+    for app in ("game", "game", "chrome", "game"):  # mở trò chơi, vẫn mở, chuyển đi, mở lại: hai lần bị chặn
+        agent.record_sample(Sample(app, 301), 3)  # rảnh tay để không lẫn phút dùng vào kết quả
+    store.set_parent_lock(True)
+    for _ in range(3):  # cùng một đợt khóa máy: một lần
+        agent.record_sample(Sample("chrome", 301), 3)
+    await agent.sync_once()
+    blocks = [(e["kind"], e["name"], e["minutes"]) for e in client.received]
+    assert blocks == [("blocked_app", "game", 0), ("blocked_app", "game", 0), ("locked", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", 0)]

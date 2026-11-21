@@ -70,6 +70,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 |---|---|---|---|---|
 | Tên chương trình đang ở cửa sổ trước nhất (ví dụ `chrome`, viết thường) và số phút dùng | Máy trẻ (sổ tay SQLite, giữ 7 ngày); Server, `usage_events` | Tính quota còn lại; giới hạn theo ứng dụng; báo cáo | **Server: 90 ngày rồi tự xóa** (kiểm mỗi giờ) hoặc xóa ngay khi bấm "Xóa toàn bộ dữ liệu". Máy trẻ: 7 ngày, hoặc xóa ngay khi bị thu hồi hoặc gỡ | Phụ huynh; trẻ |
 | Mã băm SHA-256 của tệp chương trình (dấu vân tay của chính ứng dụng, không phải nội dung gì của trẻ). Đường dẫn tệp chỉ nằm trong bộ nhớ agent, không gửi đi | Máy trẻ (`app_hashes` cho tới khi gửi được); Server, trong chính sách (`apps[].sha256`, tối đa 10 mã mỗi ứng dụng) | Đề F2.1: đổi tên tệp vẫn nhận đúng ứng dụng | Theo chính sách; xóa cùng dữ liệu khi bấm "Xóa toàn bộ dữ liệu" trên máy trẻ | Phụ huynh (trong chính sách) |
+| Mỗi lần bị chặn: lúc nào, mở ứng dụng bị chặn (mã ứng dụng) hay máy bị khóa (lý do) | Máy trẻ (hàng đợi gửi bù); Server, `usage_events` (loại `blocked_app`, `locked`, không có số phút) | Đề F3.2: dashboard có số lần bị chặn | Như dòng "tên chương trình" | Phụ huynh; **trẻ thấy cùng con số** ở Màn hình minh bạch |
 | Thời điểm sự kiện và ngày tương ứng | Như trên | Xếp số phút vào đúng ngày; chống gửi trùng | Như trên | Phụ huynh; trẻ |
 | Thời gian "rảnh tay" (không đụng chuột, bàn phím) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Không tính giờ khi trẻ đã rời máy (quá 5 phút) | Không lưu | Không ai |
 | Máy đang khóa hay không (chỉ hỏi **tên** bàn làm việc đang nhận bàn phím, không đọc gì trên màn hình) | **Chỉ trong bộ nhớ của agent**, không lưu, không gửi đi | Đề F1.3: không tính giờ khi máy khóa (Win+L) | Không lưu | Không ai |
@@ -149,7 +150,8 @@ Giờ Xanh giúp bạn và bố mẹ cùng giữ thói quen dùng máy tính. Gi
 - tên các ứng dụng bạn mở (ví dụ "Trình duyệt", "Trò chơi A");
 - tên các trang web bạn vào, **không có nội dung trang**;
 - những lần bạn xin thêm giờ;
-- những lần giờ trên máy bị chỉnh (bạn cũng thấy y hệt ở thẻ "Giờ máy").
+- những lần giờ trên máy bị chỉnh (bạn cũng thấy y hệt ở thẻ "Giờ máy");
+- bạn bị chặn bao nhiêu lần (bạn cũng thấy con số này ở "Màn hình minh bạch").
 
 **Bố mẹ KHÔNG thấy:**
 

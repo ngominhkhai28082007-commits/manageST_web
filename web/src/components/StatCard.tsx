@@ -7,6 +7,7 @@ const TONE = {
   green: 'bg-accent-soft text-accent',
   yellow: 'bg-yellow-soft text-yellow-ink',
   pink: 'bg-pink-soft text-pink-ink',
+  red: 'bg-danger-soft text-danger',
 } as const
 
 type Props = {

@@ -174,6 +174,19 @@ async def test_the_server_learns_a_games_fingerprint_and_a_renamed_copy_is_still
     assert (decision.state, decision.scope) == ("block", "app")
 
 
+async def test_blocks_on_the_childs_machine_show_up_as_a_count_for_both_sides(world: World) -> None:
+    """Đề F3.2: dashboard có số lần bị chặn; Màn hình minh bạch của trẻ thấy đúng con số đó."""
+    await world.agent.sync_once()
+    devices = world.parent.get("/devices", params={"childId": world.child_id}).json()
+    world.parent.post(f"/devices/{devices[0]['id']}/lock")
+    await world.agent.sync_once()  # áp dụng lệnh khóa
+    world.agent.record_sample(Sample("chrome", 301), 3)
+    await world.agent.sync_once()  # gửi sự kiện "locked"
+    report = world.parent.get(f"/reports/{world.child_id}").json()
+    assert report["blockedToday"] == 1
+    assert (await world.client.transparency())["blockedToday"] == 1
+
+
 async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> None:
     await world.agent.sync_once()
     wake, stop = asyncio.Event(), asyncio.Event()

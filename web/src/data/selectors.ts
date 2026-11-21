@@ -92,6 +92,11 @@ function daysOfRange(s: AppState, childId: string, range: UsageRange): UsageDay[
   return (s.usage[childId] ?? []).filter((u) => dates.has(u.date))
 }
 
+/** Số lần bị chặn trong khoảng (đề F3.2). Cùng con số cho dashboard phụ huynh và Màn hình minh bạch của trẻ. */
+export function blockedCount(s: AppState, childId: string, range: UsageRange): number {
+  return sum(daysOfRange(s, childId, range).map((u) => u.blocked ?? 0))
+}
+
 /** Đề (F3.2): top 10 ứng dụng và top 10 tên miền. Server dùng cùng con số (`TOP_LIMIT`). */
 export const TOP_LIMIT = 10
 
@@ -225,6 +230,10 @@ export type ChildDashboard = {
   requests: ChildRequest[]
   parentViews: AuditEntry[]
   lastSyncLabel: string
+  /** Số lần bị chặn hôm nay, 7 ngày, 30 ngày (đề F3.2). */
+  blockedToday: number
+  blocked7d: number
+  blocked30d: number
 }
 
 /** Còn lệnh nào đang đi xuống một máy online không? Nếu không thì không cần chạy đồng hồ đẩy lệnh. */
@@ -254,6 +263,9 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
     requests: s.requests.filter((r) => r.childId === childId && r.kind !== 'revoke'),
     parentViews: parentViewsOfChild(s, childId),
     lastSyncLabel: device?.lastSeen ? formatClock(device.lastSeen) : '',
+    blockedToday: blockedCount(s, childId, 'today'),
+    blocked7d: blockedCount(s, childId, '7d'),
+    blocked30d: blockedCount(s, childId, '30d'),
   }
 }
 

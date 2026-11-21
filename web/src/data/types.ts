@@ -97,6 +97,8 @@ export type UsageDay = {
   byApp: Record<string, number>
   /** Số phút theo từng tên miền. Chỉ lưu tên miền, không lưu nội dung trang. */
   byDomain: Record<string, number>
+  /** Số lần bị chặn trong ngày (mở ứng dụng bị chặn, máy bị khóa), đề F3.2. Không có nghĩa là 0. */
+  blocked?: number
 }
 
 // ---- Yêu cầu của trẻ và lệnh xuống máy ------------------------------------
