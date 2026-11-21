@@ -20,6 +20,8 @@ from PIL import ImageTk
 from . import text
 from .client import AgentError, AgentUnavailable, LocalClient
 from .icon import render_icon
+from ..actions import Actions
+from ..policy import Decision
 from ..sensors import Sensor
 from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
 
@@ -36,13 +38,15 @@ MUTEX_NAME = "Local\\GioXanhTray"
 class TrayApp:
     def __init__(
         self, client: LocalClient, *, poll_seconds: float = POLL_SECONDS, with_icon: bool = True, sensor: Sensor | None = None,
-        sample_seconds: float = SAMPLE_SECONDS,
+        sample_seconds: float = SAMPLE_SECONDS, enforcer: Actions | None = None,
     ) -> None:
         self.client = client
         self.poll_seconds = poll_seconds
         #: Lát 4: Tray lấy mẫu trong phiên của trẻ và gửi cho agent (dịch vụ ở session 0 không nhìn thấy cửa sổ).
         self.sensor = sensor
         self.sample_seconds = sample_seconds
+        #: Lát 4: agent (dịch vụ ở session 0) không khóa được màn hình của trẻ; Tray làm theo lệnh agent gửi kèm phản hồi mẫu.
+        self.enforcer = enforcer
         self.status: dict | None = None
         self.requests: list[dict] = []
         self.windows: dict[type, BaseWindow] = {}
@@ -152,12 +156,26 @@ class TrayApp:
         sample = self.sensor.sample()
         body = {"app": sample.app, "idleSeconds": sample.idle_seconds, "locked": sample.locked, "path": sample.path, "pid": sample.pid}
         try:
-            self.client.send_sample(body)
+            reply = self.client.send_sample(body)
         except AgentError as error:
             return error.status != 409
         except AgentUnavailable:
-            pass  # agent chưa chạy hay đang khởi động lại: thử lại ở nhịp sau
+            # Agent không chạy (bị tắt, đang khởi động lại): không còn ai ra quyết định, nên thôi mọi chặn đang có.
+            if self.enforcer is not None:
+                self.enforcer.release()
+            return True
+        order = (reply or {}).get("enforce")
+        if order is not None and self.enforcer is not None:
+            self.apply_order(order)
         return True
+
+    def apply_order(self, order: dict) -> None:
+        """Làm theo lệnh của agent trong phiên của trẻ: đóng ứng dụng bị chặn, khóa máy, hoặc thôi chặn."""
+        if order.get("release"):
+            self.enforcer.release()
+            return
+        decision = Decision(order.get("state", "allow"), order.get("scope"), order.get("reason", ""), cause=order.get("cause"))
+        self.enforcer.apply(decision, order.get("app"), disguised=bool(order.get("disguised")))
 
     def _sample_loop(self) -> None:
         while not self._stop.is_set():
@@ -292,10 +310,11 @@ def run_tray(data_dir: Path, *, poll_seconds: float = POLL_SECONDS) -> int:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)  # chữ và nút sắc nét trên màn hình độ phân giải cao
         except (AttributeError, OSError):
             pass
-    sensor = None
+    sensor = enforcer = None
     if sys.platform == "win32":
+        from ..enforce_windows import WindowsActions
         from ..sensors.windows import WindowsSensor
 
-        sensor = WindowsSensor()
-    TrayApp(LocalClient(data_dir), poll_seconds=poll_seconds, sensor=sensor).run()
+        sensor, enforcer = WindowsSensor(), WindowsActions()  # chỉ chặn khi agent gửi lệnh (agent chạy với --enforce)
+    TrayApp(LocalClient(data_dir), poll_seconds=poll_seconds, sensor=sensor, enforcer=enforcer).run()
     return 0

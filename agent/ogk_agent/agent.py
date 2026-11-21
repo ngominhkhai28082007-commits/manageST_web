@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from . import __version__
-from .actions import Actions, LogOnlyActions
+from .actions import Actions
 from .aio import sleep_unless, wait_any
 from .api import ApiError, Revoked, ServerClient, Unauthorized, Unreachable
 from .chime import listen
@@ -23,6 +23,7 @@ from .commands import UnknownCommand, apply_command
 from .config import AgentConfig
 from .policy import EMPTY_POLICY, Decision, evaluate, quota_for, upcoming_lock
 from .sensors import UNKNOWN_APP, Sample, Sensor
+from .sensors.pushed import PushedSensor
 from .store import LocalStore
 from .usage import UsageMeter
 
@@ -69,6 +70,8 @@ class Agent:
         self._tray_seen: float | None = None
         self._waiting_since: float | None = None
         self.paused = False
+        #: Lúc xử lý mẫu trước (đồng hồ đơn điệu), để tính thời gian trôi qua giữa hai mẫu.
+        self._last_tick: float | None = None
         #: Ứng dụng ở lần lấy mẫu gần nhất, và lần đồng bộ gần nhất nói chuyện được với máy chủ: để Tray UI hiện cho trẻ xem.
         self.last_app: str | None = None
         self.last_sync_at: datetime | None = None
@@ -285,7 +288,7 @@ class Agent:
             "currentApp": self.last_app,
             "upcomingLock": {"name": lock["name"], "from": lock["from"]} if lock else None,
             # Lát 1 và 2 chỉ ghi nhật ký. Báo cho trẻ biết để không ai hiểu nhầm rằng máy đang bị khóa thật.
-            "enforcing": not isinstance(self.actions, LogOnlyActions),
+            "enforcing": getattr(self.actions, "enforcing", True),
             "policyExpired": self.policy_expired(now),
             "blockedApp": self.blocked_app,
         }
@@ -441,18 +444,29 @@ class Agent:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
+    def take_sample(self, sample: Sample) -> Decision | None:
+        """Một mẫu, tự lấy hay do Tray gửi tới: kiểm đồng hồ, tính giờ, ra quyết định. Thời gian trôi qua đo bằng đồng hồ đơn điệu từ mẫu trước."""
+        now = self.steady()
+        elapsed = 0.0 if self._last_tick is None else now - self._last_tick
+        self._last_tick = now
+        if not self.tray_ok():  # đang tự dừng thì không nhìn gì; thời gian dừng cũng không bị tính bù khi chạy lại
+            return None
+        self.watch_clock()
+        return self.record_sample(sample, elapsed)
+
     async def _sample_loop(self, stop: asyncio.Event) -> None:
-        last = self.steady()
         self.watch_clock()  # đặt mốc đầu tiên
+        self._last_tick = self.steady()
+        pushed = isinstance(self.sensor, PushedSensor)
         while not await sleep_unless(stop, self.config.sample_seconds):
-            now = self.steady()
             try:
-                if self.tray_ok():  # đang tự dừng thì không nhìn gì; thời gian dừng cũng không bị tính bù khi chạy lại
-                    self.watch_clock()
-                    self.record_sample(self.sensor.sample(), now - last)
+                # Tự dừng thì không nhìn gì cả: kiểm trước khi gọi cảm biến, không phải lấy mẫu rồi mới bỏ (F5.9).
+                if self.tray_ok() and not pushed:
+                    self.take_sample(self.sensor.sample())
+                # Mẫu do Tray gửi được xử lý ngay lúc tới (`take_sample` trong cổng nội bộ), để lệnh chặn quay về Tray trong
+                # cùng phản hồi: hết giờ thì khóa trong vài giây (F1.2).
             except Exception:  # noqa: BLE001 - một lần lấy mẫu lỗi không được làm chết cả agent
                 log.exception("Lấy mẫu lỗi, bỏ qua lần này.")
-            last = now
 
     async def _sync_loop(self, stop: asyncio.Event, wake: asyncio.Event) -> None:
         failures = 0

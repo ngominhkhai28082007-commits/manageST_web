@@ -19,6 +19,7 @@ import secrets
 from pathlib import Path
 
 from . import acl
+from .actions import TrayActions
 from .agent import Agent
 from .api import ApiError, Revoked, Unauthorized, Unreachable
 from .sensors import Sample
@@ -160,9 +161,14 @@ class LocalApi:
             # Lát 4: Tray lấy mẫu trong phiên của trẻ rồi gửi về đây, vì dịch vụ ở session 0 không nhìn thấy cửa sổ.
             if not isinstance(agent.sensor, PushedSensor):
                 raise HttpError(409, "Agent đang tự lấy mẫu, không cần Tray gửi.")
-            if not agent.sensor.push(_sample(body)):
+            sample = _sample(body)
+            if not agent.sensor.push(sample):
                 raise HttpError(422, "Mẫu không khớp tiến trình nào đang chạy.")
-            return 200, {"ok": True}
+            agent.take_sample(sample)  # xử lý ngay để lệnh chặn (nếu có) về Tray trong chính phản hồi này
+            reply: dict = {"ok": True}
+            if isinstance(agent.actions, TrayActions):
+                reply["enforce"] = agent.actions.order
+            return 200, reply
         known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall") or CANCEL_PATH.match(path)
         if not known:
             raise HttpError(404, "Không có đường dẫn này.")

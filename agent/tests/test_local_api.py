@@ -376,3 +376,26 @@ async def test_a_real_sample_from_this_session_passes_the_real_process_check(sto
         assert agent.sensor.sample().app == seen.app
     finally:
         await local.stop()
+
+
+async def test_a_sample_is_judged_at_once_and_the_block_order_comes_back_to_the_tray(store: LocalStore, server: FakeClient, clock: Clock, tmp_path: Path) -> None:
+    """Lát 4: agent (dịch vụ ở session 0) chỉ ra lệnh; lệnh về Tray ngay trong phản hồi của lần gửi mẫu, nên khóa kịp trong vài giây."""
+    from ogk_agent.actions import TrayActions
+    from ogk_agent.sensors.pushed import PushedSensor
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    store.save_policy(1, policy(apps=[{"id": "game", "name": "Game", "group": "Trò chơi", "rule": "block"}]))
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, server, PushedSensor(), TrayActions(), clock)
+    local = LocalApi(agent, tmp_path)
+    await local.start()
+    try:
+        async with http(local) as client:
+            reply = (await client.post("/sample", json={"app": "game", "idleSeconds": 0, "locked": False})).json()
+            assert reply["enforce"] == {
+                "state": "block", "scope": "app", "reason": "Bố mẹ đã chặn ứng dụng này.", "cause": "app", "app": "game", "disguised": False,
+            }
+            assert (await client.get("/status")).json()["enforcing"] is True
+        agent.actions.release()
+        assert agent.actions.order == {"state": "allow", "release": True}
+    finally:
+        await local.stop()

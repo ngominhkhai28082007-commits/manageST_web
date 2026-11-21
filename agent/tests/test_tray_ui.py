@@ -77,7 +77,7 @@ class FakeAgentClient:
 
     def send_sample(self, sample: dict) -> dict:
         self._do("sample", sample)
-        return {"ok": True}
+        return {"ok": True, **({"enforce": self.order} if getattr(self, "order", None) else {})}
 
 
 @pytest.fixture(scope="module")
@@ -377,3 +377,37 @@ def test_the_tray_sends_what_its_sensor_sees_and_stops_when_the_agent_samples_by
     app.client.error = AgentError(409, "Agent đang tự lấy mẫu.")
     assert app.send_sample() is False
     app.sensor = None
+
+
+def test_the_tray_carries_out_the_agents_orders_and_lets_go_when_the_agent_is_gone(app: TrayApp) -> None:
+    """Lát 4: Tray đóng ứng dụng, khóa máy trong phiên của trẻ theo lệnh agent; agent không chạy nữa thì thôi mọi chặn."""
+    from ogk_agent.sensors import Sample
+    from ogk_agent.tray.client import AgentUnavailable
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.applied: list[tuple] = []
+            self.released = 0
+
+        def apply(self, decision, app, *, disguised=False) -> None:  # noqa: ANN001
+            self.applied.append((decision.state, decision.scope, decision.cause, app, disguised))
+
+        def release(self) -> None:
+            self.released += 1
+
+    class OneSensor:
+        def sample(self) -> Sample:
+            return Sample("notepad", 0)
+
+    recorder = Recorder()
+    app.sensor, app.enforcer = OneSensor(), recorder
+    app.client.order = {"state": "block", "scope": "app", "reason": "x", "cause": "app", "app": "notepad", "disguised": True}
+    app.send_sample()
+    assert recorder.applied == [("block", "app", "app", "notepad", True)]
+    app.client.order = {"state": "allow", "release": True}
+    app.send_sample()
+    assert recorder.released == 1
+    app.client.error = AgentUnavailable("agent đã tắt")
+    app.send_sample()
+    assert recorder.released == 2
+    app.sensor = app.enforcer = None

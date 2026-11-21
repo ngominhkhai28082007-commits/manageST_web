@@ -13,17 +13,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import shutil
 import sys
+import threading
 from datetime import timedelta
 from pathlib import Path
 
-from . import __version__
-from .actions import LogOnlyActions
+from . import __version__, acl, service
+from .actions import LogOnlyActions, TrayActions
 from .agent import Agent
 from .api import ApiError, ServerClient, Unreachable
 from .clock import Clock
-from . import acl
-from .config import SYSTEM_DATA_DIR, AgentConfig, default_data_dir
+from .config import SYSTEM_DATA_DIR, AgentConfig, default_data_dir, user_data_dir
 from .enroll import consent_text, is_agreement, pair
 from .local_api import LocalApi
 from .store import LocalStore
@@ -51,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
     sub.add_parser("setup-folder", help="(Cửa sổ quản trị) Tạo thư mục dữ liệu cho cả máy trong ProgramData, chỉ SYSTEM và Administrators ghi được.")
     sub.add_parser("uninstall", help="Gỡ agent khỏi máy này.")
+    i = sub.add_parser("install-service", help="(Cửa sổ quản trị) Cài agent thành dịch vụ Windows dưới SYSTEM, tự khởi động lại khi bị tắt.")
+    i.add_argument("--enforce", action="store_true", help="Chặn thật (Tray khóa máy, đóng ứng dụng theo lệnh của dịch vụ).")
+    sub.add_parser("uninstall-service", help="(Cửa sổ quản trị) Gỡ dịch vụ, biểu tượng tự chạy, và toàn bộ dữ liệu của agent.")
+    s = sub.add_parser("service", help="Chỉ để Windows gọi khi chạy dịch vụ (không chạy tay).")
+    s.add_argument("--enforce", action="store_true")
     return parser
 
 
@@ -92,7 +98,7 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
         store.close()
 
 
-async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
+async def _run(config: AgentConfig, *, enforce: bool = False, external_stop: threading.Event | None = None) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if store.state != "active" or credentials is None:
@@ -107,12 +113,8 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
     from .sensors.windows import WindowsSensor
 
     client = ServerClient(credentials.server_url, credentials.token)
-    if enforce:
-        from .enforce_windows import WindowsActions
-
-        actions = WindowsActions()
-    else:
-        actions = LogOnlyActions()
+    # Chặn thật do Tray làm trong phiên của trẻ (agent có thể là dịch vụ ở session 0, không khóa được màn hình): agent chỉ ra lệnh.
+    actions = TrayActions() if enforce else LogOnlyActions()
     # Lát 4: agent không tự nhìn cửa sổ nữa mà dùng mẫu Tray gửi tới (chuẩn bị chạy thành dịch vụ ở session 0, không thấy màn hình).
     # Vẫn kiểm mã tiến trình Tray báo có khớp tệp chương trình đang chạy không.
     agent = Agent(config, store, client, PushedSensor(verify=WindowsSensor().image_path), actions, Clock(config.timezone))
@@ -123,6 +125,9 @@ async def _run(config: AgentConfig, *, enforce: bool = False) -> int:
     else:
         print("(Chưa chặn thật: chỉ đếm giờ và ghi nhật ký. Chạy với --enforce để chặn thật.)")
     stop = asyncio.Event()
+    if external_stop is not None:  # dịch vụ: Service Control Manager bảo dừng (luồng khác) thì dừng vòng chạy này
+        loop = asyncio.get_running_loop()
+        threading.Thread(target=lambda: (external_stop.wait(), loop.call_soon_threadsafe(stop.set)), daemon=True).start()
     # Cài cho cả máy: Tray chạy dưới tài khoản của trẻ phải đọc được tệp cổng nội bộ (mọi tệp khác trong thư mục thì không).
     api = LocalApi(agent, config.data_dir, share_with_users=config.data_dir == SYSTEM_DATA_DIR)
     await api.start()
@@ -154,6 +159,61 @@ def _setup_folder(folder: Path) -> int:
     acl.lock_down(folder)
     print(f"Đã tạo {folder}: SYSTEM và Administrators toàn quyền; tài khoản thường chỉ xem được danh sách tệp, không đọc được agent.db.")
     print("Từ giờ agent và biểu tượng khay tự dùng thư mục này.")
+    return 0
+
+
+def _install_service(*, enforce: bool) -> int:
+    """Lát 4 (mục 4.1): dịch vụ dưới SYSTEM, thư mục ProgramData có ACL, biểu tượng khay tự chạy khi đăng nhập."""
+    if not acl.is_admin():
+        print("Cần chạy trong cửa sổ quản trị (chuột phải Terminal, chọn Run as administrator).")
+        return 1
+    if _setup_folder(SYSTEM_DATA_DIR) != 0:
+        return 1
+    system_db, user_db = SYSTEM_DATA_DIR / "agent.db", user_data_dir() / "agent.db"
+    if not system_db.exists() and user_db.exists():
+        # Máy đã ghép nối khi chạy thử: chuyển sổ tay sang thư mục có ACL, không để token nằm lại chỗ trẻ đọc được.
+        for suffix in ("", "-wal", "-shm"):
+            source = Path(f"{user_db}{suffix}")
+            if source.exists():
+                shutil.move(str(source), f"{system_db}{suffix}")
+        print(f"Đã chuyển sổ tay đã ghép nối sang {SYSTEM_DATA_DIR}.")
+    if not system_db.exists():
+        print(f"Chưa ghép nối: chạy “python -m ogk_agent --data-dir \"{SYSTEM_DATA_DIR}\" pair --server ...” trong cửa sổ này trước.")
+        return 1
+    python, pythonw, pythonpath = service.interpreter_paths()
+    service.install(python, pythonw, pythonpath, SYSTEM_DATA_DIR, enforce=enforce)
+    print(f"Đã cài dịch vụ “{service.DISPLAY_NAME}” chạy dưới SYSTEM, tự khởi động lại khi bị tắt.")
+    print("Biểu tượng khay sẽ tự mở mỗi khi đăng nhập. Mở ngay bây giờ: python -m ogk_agent tray")
+    return 0
+
+
+def _uninstall_service() -> int:
+    """Gỡ dịch vụ, mục tự chạy, rồi gỡ agent như trẻ tự gỡ (báo máy chủ, xóa dữ liệu) và xóa thư mục ProgramData."""
+    if not acl.is_admin():
+        print("Cần chạy trong cửa sổ quản trị (chuột phải Terminal, chọn Run as administrator).")
+        return 1
+    for note in service.uninstall():
+        log.info("Bỏ qua: %s", note)
+    code = asyncio.run(_uninstall(AgentConfig(data_dir=SYSTEM_DATA_DIR)))
+    if SYSTEM_DATA_DIR.exists():
+        acl.reset(SYSTEM_DATA_DIR)
+        shutil.rmtree(SYSTEM_DATA_DIR, ignore_errors=True)
+    print("Đã gỡ dịch vụ, biểu tượng tự chạy và toàn bộ dữ liệu của Giờ Xanh trên máy này.")
+    return code
+
+
+def _service(config: AgentConfig, *, enforce: bool) -> int:
+    """Windows gọi lệnh này khi chạy dịch vụ: không có cửa sổ dòng lệnh, nên ghi mọi thứ vào service.log (thư mục có ACL)."""
+    config.data_dir.mkdir(parents=True, exist_ok=True)
+    stream = open(config.data_dir / "service.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - mở suốt đời dịch vụ
+    sys.stdout = sys.stderr = stream
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=stream, force=True)
+
+    def body(stop_requested: threading.Event) -> int:
+        asyncio.run(_run(config, enforce=enforce, external_stop=stop_requested))
+        return 0  # dừng bình thường (được bảo dừng, bị thu hồi, chưa ghép nối): Service Recovery không chạy lại
+
+    service.ServiceHost(body).run()
     return 0
 
 
@@ -235,6 +295,12 @@ def main(argv: list[str] | None = None) -> int:
             return _status(config)
         if args.command == "setup-folder":
             return _setup_folder(SYSTEM_DATA_DIR)
+        if args.command == "install-service":
+            return _install_service(enforce=args.enforce)
+        if args.command == "uninstall-service":
+            return _uninstall_service()
+        if args.command == "service":
+            return _service(config, enforce=args.enforce)
         return asyncio.run(_uninstall(config))
     except KeyboardInterrupt:
         print("\nĐã dừng agent.")

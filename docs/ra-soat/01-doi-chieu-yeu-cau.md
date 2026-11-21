@@ -39,7 +39,7 @@ Nên xin thầy bản đầy đủ. Bảng dưới đây chỉ bám các mục 4
 
 Năm điều cần biết:
 
-1. **Agent mới xong lát 1 và 2 trong 5 lát.** Nó đếm giờ, ghi nhật ký và có biểu tượng khay cho trẻ, nhưng **chưa chặn thật** (`LogOnlyActions`), chưa là Windows Service, chưa có DNS proxy. Gần như toàn bộ F2 và phần "khóa thật" của F1 phụ thuộc vào đây. Đây là khoảng trống lớn nhất, và cũng là phần "trọng tâm đánh giá: kỹ thuật hệ thống và mạng" của đề.
+1. **Agent (cập nhật 21/11/2026): lát 1 đến 3 xong, lát 4 có mã nhưng chưa cài thử, lát 5 chưa.** Đã chặn thật khi chạy `--enforce` (đóng ứng dụng, khóa máy), nhận ứng dụng bằng SHA-256, chống chỉnh đồng hồ, ký HMAC chính sách. Lát 4: Tray lấy mẫu và chặn trong phiên của trẻ, dịch vụ dưới SYSTEM (`install-service`, Service Recovery), thư mục ProgramData có ACL; **chưa cài thật** vì cần quyền quản trị. **Chưa có DNS proxy** (lát 5): toàn bộ phần lọc web F2.3 đến F2.7 còn phụ thuộc vào đây, và đây là phần "trọng tâm đánh giá: kỹ thuật hệ thống và mạng" của đề.
 2. **Điểm mạnh nhất là minh bạch và đồng thuận** (F3.3, F3.4, F4.1, F4.4 đạt; ghi nhật ký cả việc phụ huynh xem; trẻ thấy cùng một nguồn dữ liệu; thu hồi đồng thuận không thể từ chối). Nên nói rõ khi vấn đáp.
 3. **Một nhóm lệch nhỏ sửa nhanh** (mỗi việc dưới nửa ngày). **Đã sửa ngày 17/11/2026:** mật khẩu 10 ký tự, khóa 5 lần sai, khớp tên miền con, top 10, từ chối khóa bí mật mặc định, `requirements.txt`, ghi IP vào nhật ký, dữ liệu mẫu cho server. Nhóm này đã xong, gồm cả giá trị cũ → mới cho mọi thay đổi chính sách (F4.4). Xem mục 8.
 4. **Dashboard không dùng được trên điện thoại.** Đã đo: trang có bề rộng tối thiểu 1280 px nên ở màn 390 px bị tràn ngang. Khớp với quyết định ngày 23/10/2026 "chỉ làm bản máy tính", nhưng **lệch đề** (mục 4.2 và mục 8 đều ghi dùng được trên trình duyệt điện thoại).
@@ -207,7 +207,7 @@ Ký hiệu công sức: **S** dưới nửa ngày, **M** từ một đến ba ng
 | # | Việc | Gỡ lỗ hổng |
 |---|---|---|
 | 18 | **Lát 5, DNS proxy** `127.0.0.1:53`: chặn tên miền con, 6 nhóm, SafeSearch, canary DoH | F2.3 đến F2.7, M1, M3, M4 |
-| 19 | **Lát 4, Windows Service** cộng ProgramData cộng ACL cộng ghim chứng chỉ | F5.3, F5.7, M5 |
+| 19 | **Lát 4, Windows Service** cộng ProgramData cộng ACL (**có mã từ 21/11, chưa cài thử**) cộng ghim chứng chỉ (chưa) | F5.3, F5.7, M5 |
 | 20 | Bố cục co giãn cho điện thoại | Mục 8 (`/dashboard`) |
 | 21 | Migration (Alembic); seed đã làm 17/11 | Mục 8 (`/server`) |
 

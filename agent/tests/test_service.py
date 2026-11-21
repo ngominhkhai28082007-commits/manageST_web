@@ -1,0 +1,106 @@
+"""Lát 4 (mục 4.1): agent thành Windows Service dưới SYSTEM, có Service Recovery. Phần cài thật cần quyền quản trị;
+ở đây kiểm các lệnh sẽ chạy, cách dịch vụ trả lời Service Control Manager, và luồng cài trong CLI."""
+
+from __future__ import annotations
+
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from ogk_agent import acl, cli, config, service
+
+windows = pytest.mark.skipif(sys.platform != "win32", reason="Chỉ chạy trên Windows")
+
+
+def test_the_service_is_named_plainly_runs_as_system_restarts_and_brings_the_tray_up() -> None:
+    commands = service.install_commands(r"C:\Python\python.exe", r"D:\agent\.venv\Scripts\pythonw.exe", r"D:\agent\.venv\Lib\site-packages;D:\agent",
+                                        Path(r"C:\ProgramData\OGK-Agent"), enforce=True)
+    create = commands[0]
+    assert create[:3] == ["sc.exe", "create", "GioXanhAgent"]
+    assert create[create.index("obj=") + 1] == "LocalSystem" and create[create.index("start=") + 1] == "auto"
+    assert create[create.index("binPath=") + 1] == r'"C:\Python\python.exe" -X utf8 -m ogk_agent --data-dir "C:\ProgramData\OGK-Agent" service --enforce'
+    assert "Giờ Xanh" in create[create.index("DisplayName=") + 1]  # không ngụy trang tên (Quy định 4)
+    assert ["sc.exe", "failure", "GioXanhAgent", "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/60000"] in commands
+    environment = next(c for c in commands if "Environment" in c)
+    assert environment[environment.index("/d") + 1] == r"PYTHONPATH=D:\agent\.venv\Lib\site-packages;D:\agent"
+    tray = next(c for c in commands if service.TRAY_VALUE in c)
+    assert service.RUN_KEY in tray and tray[tray.index("/d") + 1] == r'"D:\agent\.venv\Scripts\pythonw.exe" -m ogk_agent tray'
+    assert commands[-1] == ["sc.exe", "start", "GioXanhAgent"]  # cài xong là chạy, theo đúng thứ tự
+
+
+def test_uninstall_keeps_going_when_part_of_it_is_already_gone() -> None:
+    ran = []
+
+    def runner(args) -> None:  # noqa: ANN001
+        ran.append(args[1])
+        if args[1] == "stop":
+            raise OSError("dịch vụ chưa chạy")
+
+    assert len(service.uninstall(runner)) == 1
+    assert ran == ["stop", "delete", "delete"]
+
+
+class FakeAdvapi:
+    def __init__(self) -> None:
+        self.states: list[tuple[int, int]] = []
+
+    def RegisterServiceCtrlHandlerExW(self, name, handler, context):  # noqa: ANN001, ANN201, N802
+        return 7
+
+    def SetServiceStatus(self, handle, status) -> bool:  # noqa: ANN001, N802
+        self.states.append((status._obj.dwCurrentState, status._obj.dwWin32ExitCode))
+        return True
+
+
+@windows
+def test_the_service_reports_running_stops_when_asked_and_fails_only_on_errors() -> None:
+    seen: list[threading.Event] = []
+    host = service.ServiceHost(lambda stop: (seen.append(stop), 0)[1])
+    host._advapi = FakeAdvapi()
+    host._service_main(0, None)
+    assert host._advapi.states == [(service.SERVICE_RUNNING, 0), (service.SERVICE_STOPPED, 0)]  # dừng bình thường: không chạy lại
+    assert host._handler(service.SERVICE_CONTROL_STOP, 0, None, None) == service.NO_ERROR and seen[0].is_set()
+    assert host._handler(99, 0, None, None) == service.ERROR_CALL_NOT_IMPLEMENTED
+
+    def crash(_stop: threading.Event) -> int:
+        raise RuntimeError("hỏng")
+
+    broken = service.ServiceHost(crash)
+    broken._advapi = FakeAdvapi()
+    broken._service_main(0, None)
+    assert broken._advapi.states[-1] == (service.SERVICE_STOPPED, 1066)  # lỗi: Service Recovery sẽ khởi động lại
+
+
+@windows
+def test_the_service_entry_refuses_to_run_outside_the_service_manager() -> None:
+    with pytest.raises(OSError):
+        service.ServiceHost(lambda stop: 0).run()
+
+
+def test_install_needs_admin_moves_the_pairing_out_of_the_childs_folder_and_installs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    system_dir, user_dir = tmp_path / "ProgramData" / "OGK-Agent", tmp_path / "LocalAppData" / "OGK-Agent"
+    monkeypatch.setattr(cli, "SYSTEM_DATA_DIR", system_dir)
+    monkeypatch.setattr(cli, "user_data_dir", lambda: user_dir)
+    monkeypatch.setattr(acl, "lock_down", lambda folder: None)
+    installed: list[tuple] = []
+    monkeypatch.setattr(service, "install", lambda *args, **kwargs: installed.append((args, kwargs)))
+
+    monkeypatch.setattr(acl, "is_admin", lambda: False)
+    assert cli._install_service(enforce=True) == 1 and not installed
+
+    monkeypatch.setattr(acl, "is_admin", lambda: True)
+    assert cli._install_service(enforce=True) == 1  # chưa ghép nối ở đâu cả: không cài
+    user_dir.mkdir(parents=True)
+    (user_dir / "agent.db").write_text("so tay")
+    assert cli._install_service(enforce=True) == 0
+    assert (system_dir / "agent.db").read_text() == "so tay" and not (user_dir / "agent.db").exists()  # token không nằm lại chỗ trẻ đọc được
+    assert installed[0][0][3] == system_dir and installed[0][1] == {"enforce": True}
+
+
+def test_the_paths_point_at_the_real_interpreter_not_the_venv_launcher() -> None:
+    python, pythonw, pythonpath = service.interpreter_paths()
+    assert Path(python) == Path(sys._base_executable)  # noqa: SLF001
+    assert pythonw.endswith("pythonw.exe") and str(Path(cli.__file__).resolve().parents[1]) in pythonpath.split(";")
+    assert config.SYSTEM_DATA_DIR.name == "OGK-Agent"

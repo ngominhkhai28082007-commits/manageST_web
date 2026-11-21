@@ -54,6 +54,8 @@ class Session(Protocol):
 class WindowsActions(LogOnlyActions):
     """Vẫn ghi nhật ký như `LogOnlyActions`, thêm việc đóng thật ứng dụng bị chặn và khóa thật cả máy."""
 
+    enforcing = True
+
     def __init__(self, processes: Processes | None = None, steady: Callable[[], float] = time.monotonic, session: Session | None = None) -> None:
         super().__init__()
         self._processes = processes or Win32Processes()
