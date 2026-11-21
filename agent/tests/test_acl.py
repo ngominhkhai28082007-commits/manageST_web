@@ -92,3 +92,37 @@ async def test_the_local_port_file_is_opened_to_users_only_for_a_machine_wide_in
         await api.start()
         await api.stop()
     assert shared == [tmp_path / INFO_FILE]
+
+
+# ---- tài khoản của trẻ không được là quản trị viên (đề F5.7, C5) --------------------------------------------------
+
+
+def test_account_names_are_matched_without_the_machine_name_or_case() -> None:
+    admins = ["Administrator", "Bo Me"]
+    assert acl.is_administrator(r"MAY-NHA\bo me", admins)
+    assert not acl.is_administrator("be-an", admins)
+
+
+@windows
+def test_the_real_administrators_group_can_be_read_without_admin_rights() -> None:
+    admins = acl.administrators()
+    assert admins and all(isinstance(name, str) and name for name in admins)
+    assert isinstance(acl.current_account_is_administrator(), bool)
+
+
+def test_installing_warns_when_the_childs_account_is_an_administrator(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setattr(acl, "administrators", lambda: ["Administrator", "Be An"])
+    cli._warn_child_account("be an")
+    out = capsys.readouterr().out
+    assert "CẢNH BÁO" in out and "Người dùng tiêu chuẩn" in out  # chỉ hướng dẫn, không tự đổi quyền
+    cli._warn_child_account("be-minh")
+    assert "không phải quản trị viên" in capsys.readouterr().out
+    cli._warn_child_account(None)
+    assert "Administrator, Be An" in capsys.readouterr().out
+
+
+def test_check_account_tells_the_child_account_apart(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setattr(acl, "current_account_is_administrator", lambda: True)
+    assert cli._check_account() == 1 and "quản trị viên" in capsys.readouterr().out
+    monkeypatch.setattr(acl, "current_account_is_administrator", lambda: False)
+    assert cli._check_account() == 0

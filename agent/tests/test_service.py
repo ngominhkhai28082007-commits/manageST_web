@@ -84,6 +84,7 @@ def test_install_needs_admin_moves_the_pairing_out_of_the_childs_folder_and_inst
     monkeypatch.setattr(cli, "SYSTEM_DATA_DIR", system_dir)
     monkeypatch.setattr(cli, "user_data_dir", lambda: user_dir)
     monkeypatch.setattr(acl, "lock_down", lambda folder: None)
+    monkeypatch.setattr(acl, "administrators", lambda: ["Administrator"])
     installed: list[tuple] = []
     monkeypatch.setattr(service, "install", lambda *args, **kwargs: installed.append((args, kwargs)))
 

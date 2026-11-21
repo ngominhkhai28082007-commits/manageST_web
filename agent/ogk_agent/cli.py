@@ -56,6 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("uninstall", help="Gỡ agent khỏi máy này.")
     i = sub.add_parser("install-service", help="(Cửa sổ quản trị) Cài agent thành dịch vụ Windows dưới SYSTEM, tự khởi động lại khi bị tắt.")
     i.add_argument("--enforce", action="store_true", help="Chặn thật (Tray khóa máy, đóng ứng dụng theo lệnh của dịch vụ).")
+    i.add_argument("--child-user", help="Tên tài khoản Windows của trẻ, để kiểm tài khoản đó không phải quản trị viên (đề F5.7).")
+    sub.add_parser("check-account", help="Chạy bằng tài khoản của trẻ: kiểm tài khoản này có phải quản trị viên không (đề F5.7).")
     sub.add_parser("uninstall-service", help="(Cửa sổ quản trị) Gỡ dịch vụ, biểu tượng tự chạy, và toàn bộ dữ liệu của agent.")
     s = sub.add_parser("service", help="Chỉ để Windows gọi khi chạy dịch vụ (không chạy tay).")
     s.add_argument("--enforce", action="store_true")
@@ -164,11 +166,45 @@ def _setup_folder(folder: Path) -> int:
     return 0
 
 
-def _install_service(*, enforce: bool) -> int:
+#: Cách đổi tài khoản của trẻ thành người dùng thường. Giờ Xanh chỉ hướng dẫn, không tự đổi quyền tài khoản của ai.
+STANDARD_USER_STEPS = (
+    "Đổi tài khoản của trẻ thành Người dùng tiêu chuẩn: Cài đặt > Tài khoản > Người dùng khác (hoặc Gia đình) > chọn tài khoản của trẻ "
+    "> Thay đổi loại tài khoản > Người dùng tiêu chuẩn. Phụ huynh giữ một tài khoản quản trị riêng, có mật khẩu."
+)
+
+
+def _warn_child_account(child_user: str | None) -> None:
+    """Đề F5.7: tài khoản trẻ không thuộc Administrators. Là quản trị viên thì trẻ gỡ được ACL, tắt dịch vụ, đổi DNS..."""
+    try:
+        admins = acl.administrators()
+    except OSError as error:
+        print(f"Không kiểm được nhóm Administrators ({error}). {STANDARD_USER_STEPS}")
+        return
+    if child_user is None:
+        print(f"Các tài khoản quản trị viên trên máy này: {', '.join(admins)}. Tài khoản của trẻ không được nằm trong danh sách này.")
+        print("(Thêm --child-user <tên> để Giờ Xanh tự kiểm.)")
+    elif acl.is_administrator(child_user, admins):
+        print(f"CẢNH BÁO: tài khoản “{child_user}” đang là quản trị viên, nên các giới hạn của Giờ Xanh có thể bị vượt qua.")
+        print(STANDARD_USER_STEPS)
+    else:
+        print(f"Tốt: tài khoản “{child_user}” không phải quản trị viên.")
+
+
+def _check_account() -> int:
+    """Chạy bằng chính tài khoản của trẻ. Trả về 1 nếu là quản trị viên, để phụ huynh (hay kịch bản cài) biết."""
+    if acl.current_account_is_administrator():
+        print("Tài khoản này đang là quản trị viên. " + STANDARD_USER_STEPS)
+        return 1
+    print("Tài khoản này là người dùng tiêu chuẩn: đúng như đề yêu cầu (F5.7).")
+    return 0
+
+
+def _install_service(*, enforce: bool, child_user: str | None = None) -> int:
     """Lát 4 (mục 4.1): dịch vụ dưới SYSTEM, thư mục ProgramData có ACL, biểu tượng khay tự chạy khi đăng nhập."""
     if not acl.is_admin():
         print("Cần chạy trong cửa sổ quản trị (chuột phải Terminal, chọn Run as administrator).")
         return 1
+    _warn_child_account(child_user)
     if _setup_folder(SYSTEM_DATA_DIR) != 0:
         return 1
     system_db, user_db = SYSTEM_DATA_DIR / "agent.db", user_data_dir() / "agent.db"
@@ -313,7 +349,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "setup-folder":
             return _setup_folder(SYSTEM_DATA_DIR)
         if args.command == "install-service":
-            return _install_service(enforce=args.enforce)
+            return _install_service(enforce=args.enforce, child_user=args.child_user)
+        if args.command == "check-account":
+            return _check_account()
         if args.command == "uninstall-service":
             return _uninstall_service()
         if args.command == "service":

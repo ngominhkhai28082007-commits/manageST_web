@@ -6,6 +6,7 @@ S-1-5-18 là SYSTEM, S-1-5-32-544 là Administrators, S-1-5-32-545 là Users (m�
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -42,3 +43,37 @@ def is_admin() -> bool:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except (AttributeError, OSError):
         return False
+
+
+# ---- tài khoản của trẻ không được là quản trị viên (đề F5.7) ----------------------------------------------------------
+
+ADMINS_SID = "S-1-5-32-544"
+#: Tên nhóm Administrators đổi theo ngôn ngữ Windows: tra từ SID rồi hỏi danh sách thành viên qua ADSI. Không cần quyền quản trị.
+_LIST_ADMINS = (
+    r"$g = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544'))"
+    r".Translate([System.Security.Principal.NTAccount]).Value.Split('\')[-1];"
+    r"([ADSI]('WinNT://./' + $g + ',group')).psbase.Invoke('Members') | "
+    r"ForEach-Object { $_.GetType().InvokeMember('Name', 'GetProperty', $null, $_, $null) }"
+)
+
+
+def administrators() -> list[str]:
+    """Tên các tài khoản (và nhóm) đang thuộc nhóm Administrators của máy này."""
+    result = subprocess.run(["powershell", "-NoProfile", "-Command", _LIST_ADMINS], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise OSError(f"Không đọc được nhóm Administrators: {result.stderr.strip()}")
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+def is_administrator(account: str, admins: list[str]) -> bool:
+    r"""Tên dạng "MAY\An" hay chỉ "an" đều so với tên trong nhóm, không phân biệt hoa thường."""
+    name = account.split("\\")[-1].casefold()
+    return any(member.split("\\")[-1].casefold() == name for member in admins)
+
+
+def current_account_is_administrator() -> bool:
+    """Tài khoản đang chạy có thuộc Administrators không, kể cả khi UAC đang lọc quyền ("Group used for deny only").
+    IsUserAnAdmin thì trả False trong trường hợp đó, nên phải đọc danh sách nhóm của chính phiên đăng nhập."""
+    whoami = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"
+    result = subprocess.run([str(whoami), "/groups", "/fo", "csv"], capture_output=True, text=True, check=False)
+    return ADMINS_SID in result.stdout
