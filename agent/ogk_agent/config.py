@@ -23,6 +23,9 @@ class AgentConfig:
     sample_seconds: float = 3.0
     #: Quá chừng này giây không đụng chuột hay bàn phím thì coi như trẻ đã rời máy, không tính giờ.
     idle_seconds: float = 300.0
+    #: Đề mục 4.3, chính sách hết hạn: mất liên lạc với máy chủ quá chừng này ngày thì chỉ nhắc, không khóa (fail-open có báo).
+    #: Lý do: máy chủ của gia đình hỏng không được làm trẻ mất máy để học; phụ huynh vẫn thấy máy "Ngoại tuyến" trên dashboard.
+    policy_grace_days: float = 7.0
 
     @property
     def db_path(self) -> Path:

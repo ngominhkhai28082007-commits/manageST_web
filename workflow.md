@@ -65,7 +65,8 @@ Ba nguyên tắc xuyên suốt:
 4. **Tải chính sách** nếu cũ: `GET /policy/agent` kèm ETag, chưa đổi thì 304 (`routers/policy.py` → `agent_policy`).
 5. **Gửi sự kiện**: `usage.py` → `flush` đổi giây thành phút tròn, đưa vào hàng đợi `outbox`. `agent.py` → `_upload` gửi lô tối đa 500, tối đa 20 lô mỗi lần. Server bỏ sự kiện trùng nhờ `client_event_id` (`routers/events.py` → `ingest`) và chỉ xóa hàng đợi sau khi gửi xong.
 6. Ứng dụng lạ lần đầu xuất hiện được thêm vào chính sách với nhóm "Chưa phân loại" để phụ huynh phân loại.
-7. **Chuông**: `agent/ogk_agent/chime.py` → `listen` giữ WebSocket tới `/ws/agent` (`server/ogk_server/routers/agent_ws.py`), tự nối lại với thời gian chờ tăng dần tới 60 giây.
+7. **Chính sách hết hạn** (mục 4.3, P5): mỗi lần đồng bộ được, agent ghi lại thời điểm (`store.save_last_contact`). Quá 7 ngày không liên lạc (`config.policy_grace_days`) thì `Agent._soften_if_expired` đổi "khóa" thành "nhắc" và báo cho trẻ; "Khóa ngay" của phụ huynh và chính sách bị sửa tay vẫn khóa.
+8. **Chuông**: `agent/ogk_agent/chime.py` → `listen` giữ WebSocket tới `/ws/agent` (`server/ogk_server/routers/agent_ws.py`), tự nối lại với thời gian chờ tăng dần tới 60 giây.
 
 **Mạng:** heartbeat là một **yêu cầu HTTP POST qua TCP** mỗi 60 giây. HTTP không giữ trạng thái nên mỗi lần đều mang `Authorization: Bearer`. Agent đóng kết nối rảnh sau 1 giây (`keepalive_expiry` trong `api.py`) vì máy chủ thường tự đóng kết nối rảnh sau 2 đến 5 giây; dùng lại đúng lúc đó thì gặp `ReadError` (cuộc đua giữa hai đầu cùng đóng kết nối TCP). Tải chính sách dùng **yêu cầu có điều kiện** (`ETag` và `If-None-Match`, trả `304 Not Modified` với thân rỗng) để tiết kiệm băng thông. Sự kiện gửi **theo lô** và **lũy đẳng** (`client_event_id`): TCP chỉ bảo đảm byte tới đủ *trong một kết nối*; khi kết nối đứt giữa chừng, agent không biết máy chủ đã xử lý lô hay chưa, nên phải gửi lại và máy chủ phải chống đếm trùng. Thử lại dùng **lùi theo cấp số nhân** (`min(60, 5 × 2^lần_lỗi)`) để không dội máy chủ đang gặp sự cố. WebSocket bắt đầu bằng một yêu cầu HTTP `Upgrade: websocket`, máy chủ đáp `101 Switching Protocols`, rồi **cùng kết nối TCP đó** chuyển sang khung WebSocket; `ping` và `pong` định kỳ giữ bảng theo dõi kết nối (NAT) của router khỏi xóa kết nối rảnh, vì router gia đình thường xóa sau vài phút im lặng.
 
@@ -208,6 +209,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 |---|---|---|
 | Lấy mẫu | 3 giây (để khóa trong 5 giây, F1.2) | `agent/ogk_agent/config.py`, `cli.py` (`--sample`) |
 | Heartbeat | 60 giây | `cli.py` (`--heartbeat`) |
+| Chính sách hết hạn (chỉ nhắc, không khóa) | 7 ngày không liên lạc được máy chủ | `agent/ogk_agent/config.py` (`policy_grace_days`) |
 | Một lần lấy mẫu tính tối đa | 3 chu kỳ | `agent.py` (`MAX_GAP_TICKS`) |
 | Lô gửi sự kiện | 500 sự kiện, tối đa 20 lô | `agent.py` (`UPLOAD_BATCH`, `MAX_BATCHES_PER_SYNC`) |
 | Tray hỏi agent | 5 giây (danh sách yêu cầu: 20 giây) | `tray/app.py` (`POLL_SECONDS`, `REQUESTS_EVERY`) |

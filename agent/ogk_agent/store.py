@@ -93,6 +93,14 @@ class LocalStore:
         """Bản đang giữ không đáng tin: coi như chưa có bản nào, để lần đồng bộ sau tải lại bản đúng từ máy chủ."""
         self._set("policy_version", "0")
 
+    def last_contact(self) -> datetime | None:
+        """Lần cuối nói chuyện được với máy chủ, theo giờ thật của agent. Giữ qua các lần khởi động lại."""
+        raw = self._get("last_contact")
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+
+    def save_last_contact(self, moment: datetime) -> None:
+        self._set("last_contact", iso(moment))
+
     def policy_key(self) -> bytes | None:
         raw = self._get("policy_key")
         return base64.b64decode(raw) if raw else None

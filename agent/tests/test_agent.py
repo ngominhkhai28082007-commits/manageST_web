@@ -542,3 +542,65 @@ async def test_a_revoked_device_does_not_watch_the_clock(agent: Agent, client: F
     now.set_system_clock(hours=-3)
     _sample_after(agent, now)
     assert store.clock_changes(10) == []
+
+
+# ---- chính sách hết hạn khi mất liên lạc lâu (mục 4.3, P5: 7 ngày rồi chỉ nhắc) ------------------------------
+
+
+async def _offline_after_using_up_today(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    await agent.sync_once()  # lần cuối nói chuyện được với máy chủ
+    client.heartbeat_error = Unreachable("máy chủ hỏng")
+    store.add_usage(TODAY, "chrome", 121 * 60)
+
+
+async def test_the_last_policy_is_still_enforced_for_7_days_without_the_server(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    await _offline_after_using_up_today(agent, client, store)
+    now.advance(days=6, hours=23)
+    store.add_usage(agent.clock.today().isoformat(), "chrome", 121 * 60)
+    await agent.sync_once()
+    assert agent.decide("chrome").state == "block"
+    assert agent.view()["policyExpired"] is False
+
+
+async def test_after_7_days_without_the_server_blocks_become_reminders_and_the_child_is_told(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    await _offline_after_using_up_today(agent, client, store)
+    now.advance(days=7, minutes=1)
+    store.add_usage(agent.clock.today().isoformat(), "chrome", 121 * 60)  # hôm nay cũng đã dùng hết
+    decision = agent.decide("chrome")
+    assert decision.state == "remind"
+    assert decision.reason.startswith("Bạn đã dùng hết giờ hôm nay.") and "chỉ nhắc, không khóa" in decision.reason
+    assert agent.view()["policyExpired"] is True
+    store.wipe_collected()
+    assert "chỉ nhắc" in agent.decide("chrome").reason  # còn giờ cũng vẫn báo: trẻ biết luật đang tạm nới
+
+    client.heartbeat_error = None  # có mạng lại
+    await agent.sync_once()
+    store.add_usage(agent.clock.today().isoformat(), "chrome", 121 * 60)
+    assert agent.decide("chrome").state == "block"
+
+
+async def test_the_parents_lock_and_a_tampered_policy_still_lock_after_7_days(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    await _offline_after_using_up_today(agent, client, store)
+    now.advance(days=8)
+    store.set_parent_lock(True)
+    assert agent.decide("chrome").state == "block"
+    store.set_parent_lock(False)
+    store.save_policy(1, store.policy() | {"dailyQuota": {d: 1440 for d in DAYS}}, store.policy_signature())
+    assert agent.decide("chrome").reason == TAMPERED_REASON
+
+
+async def test_moving_the_clock_8_days_ahead_does_not_expire_the_policy(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    await _offline_after_using_up_today(agent, client, store)
+    agent.watch_clock()
+    now.set_system_clock(days=8)  # trẻ đẩy đồng hồ tới 8 ngày
+    now.advance(seconds=3)
+    agent.watch_clock()
+    assert agent.decide("chrome").state == "block"
+
+
+def test_the_last_contact_survives_a_restart(store: LocalStore, clock: Clock, now: FakeNow, client: FakeClient, actions: RecordingActions, tmp_path: Path) -> None:
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    store.save_last_contact(now.now)
+    now.advance(days=8)
+    restarted = Agent(AgentConfig(data_dir=tmp_path), store, client, FakeSensor(), actions, clock)
+    assert restarted.policy_expired() is True

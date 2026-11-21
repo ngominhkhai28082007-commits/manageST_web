@@ -30,6 +30,8 @@ log = logging.getLogger("ogk_agent")
 MAX_GAP_TICKS = 3
 UPLOAD_BATCH = 500
 MAX_BATCHES_PER_SYNC = 20
+#: Câu báo cho trẻ khi chính sách đã "hết hạn" vì mất liên lạc quá lâu (đề mục 4.3: fail-open có báo).
+EXPIRED_REASON = "Đã hơn {days} ngày không liên lạc được với máy chủ nên Giờ Xanh chỉ nhắc, không khóa máy. Nối mạng lại để bố mẹ cập nhật."
 #: Lý do hiện cho trẻ khi bản chính sách trong sổ tay không khớp chữ ký (có người sửa tay tệp agent.db).
 TAMPERED_REASON = "Chính sách trên máy đã bị sửa nên không dùng được. Giờ Xanh đang tải lại bản đúng từ máy chủ."
 #: Giữa hai lần lấy mẫu, giờ máy đi khác đồng hồ đơn điệu quá ngần này giây nghĩa là giờ máy vừa bị đổi.
@@ -95,7 +97,7 @@ class Agent:
             return evaluate(EMPTY_POLICY, now=self.clock.local(), used_minutes=0, used_by_app={}, bonus_minutes=0, app=None,
                             parent_locked=self.store.parent_locked())
         now = self.clock.now()
-        return evaluate(
+        decision = evaluate(
             policy,
             now=self.clock.local(now),
             used_minutes=self.meter.used_minutes(),
@@ -105,6 +107,22 @@ class Agent:
             allowed_apps=self.store.allowed_apps(now),
             parent_locked=self.store.parent_locked(),
         )
+        return self._soften_if_expired(decision, now)
+
+    def policy_expired(self, now: datetime | None = None) -> bool:
+        """Đã quá `policy_grace_days` ngày không liên lạc được với máy chủ. Tính bằng giờ thật (F1.5), nên chỉnh đồng hồ
+        tới vài ngày lúc agent đang chạy không làm chính sách hết hạn sớm."""
+        last = self.store.last_contact()
+        return last is not None and ((now or self.clock.now()) - last).total_seconds() > self.config.policy_grace_days * 86400
+
+    def _soften_if_expired(self, decision: Decision, now: datetime) -> Decision:
+        """Chính sách hết hạn: những gì đáng lẽ khóa chỉ còn là nhắc, và luôn báo cho trẻ vì sao. Lệnh "Khóa ngay" của phụ huynh
+        thì giữ nguyên: đó là quyết định có chủ đích, không phải chính sách cũ."""
+        if not self.policy_expired(now) or (decision.state == "block" and self.store.parent_locked()):
+            return decision
+        note = EXPIRED_REASON.format(days=f"{self.config.policy_grace_days:g}")
+        reason = f"{decision.reason} {note}" if decision.reason else note
+        return Decision("remind", None, reason, decision.remaining_minutes, decision.warning if decision.state == "remind" else None)
 
     # ---- chống chỉnh đồng hồ (F1.5) ----------------------------------------------------------
 
@@ -186,6 +204,7 @@ class Agent:
             "upcomingLock": {"name": lock["name"], "from": lock["from"]} if lock else None,
             # Lát 1 và 2 chỉ ghi nhật ký. Báo cho trẻ biết để không ai hiểu nhầm rằng máy đang bị khóa thật.
             "enforcing": not isinstance(self.actions, LogOnlyActions),
+            "policyExpired": self.policy_expired(now),
         }
         return view
 
@@ -244,6 +263,7 @@ class Agent:
             self.meter.flush()
             await self._upload()
             self.last_sync_at = self.clock.now()
+            self.store.save_last_contact(self.last_sync_at)
             return True
         except Revoked:
             self._on_revoked()
