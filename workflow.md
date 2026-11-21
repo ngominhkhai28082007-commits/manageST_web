@@ -135,7 +135,7 @@ Phía agent: gặp **403** → `agent.py` → `_on_revoked` → `store.py` → `
 
 ### 3.10 Luồng DNS proxy: trẻ mở một trang bị chặn (thiết kế, chưa làm)
 
-> **Chưa có trong mã.** Đây là thiết kế cho lát 5 và là nội dung của M1 trong báo cáo kỹ thuật mạng. Phần lý thuyết đúng; số đo sẽ có sau khi làm.
+> **Đang làm (21/11/2026).** Bước chuyển tiếp đã có trong mã: `agent/ogk_agent/dns_proxy.py` nghe `127.0.0.1:53` qua UDP và TCP, tự đọc gói DNS, chuyển lên thượng nguồn, trả SERVFAIL khi mọi thượng nguồn im, FORMERR khi gói hỏng; đã chạy thật `nslookup example.com 127.0.0.1` qua proxy lên 8.8.8.8. Mở cổng 53 không cần quyền quản trị; trên máy thử, dịch vụ ICS của Windows đã nghe `0.0.0.0:53` nhưng `127.0.0.1:53` vẫn mở được. **Chưa có:** bước 3 và 4 (tra chính sách, NXDOMAIN, D2), đặt DNS của card mạng (D3), SafeSearch (D4), sự kiện (D6).
 
 Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trước khi mở kết nối TCP tới cổng 443 của nó. Việc "tên sang IP" do **DNS** làm. Chặn bằng DNS là chặn **trước khi có địa chỉ IP**, nên không có kết nối nào tới trang đó.
 

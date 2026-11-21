@@ -59,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--child-user", help="Tên tài khoản Windows của trẻ, để kiểm tài khoản đó không phải quản trị viên (đề F5.7).")
     sub.add_parser("check-account", help="Chạy bằng tài khoản của trẻ: kiểm tài khoản này có phải quản trị viên không (đề F5.7).")
     sub.add_parser("uninstall-service", help="(Cửa sổ quản trị) Gỡ dịch vụ, biểu tượng tự chạy, và toàn bộ dữ liệu của agent.")
+    d = sub.add_parser("dns-proxy", help="Chạy riêng DNS proxy để thử (lát 5): chuyển tiếp mọi truy vấn, chưa chặn gì.")
+    d.add_argument("--port", type=int, default=53)
+    d.add_argument("--upstream", action="append", default=None, help="Máy DNS thượng nguồn, ví dụ 8.8.8.8 (lặp lại để thêm).")
     s = sub.add_parser("service", help="Chỉ để Windows gọi khi chạy dịch vụ (không chạy tay).")
     s.add_argument("--enforce", action="store_true")
     return parser
@@ -269,6 +272,21 @@ def _remove_installation(data_dir: Path, log_stream: object | None = None) -> No
         shutil.rmtree(data_dir, ignore_errors=True)
 
 
+async def _dns_proxy(port: int, upstreams: list[str]) -> int:
+    """Lát 5 (D1): chạy riêng DNS proxy để thử bằng `nslookup tên-miền 127.0.0.1`. Không ghi tên miền nào, chỉ đếm."""
+    from .dns_proxy import DnsProxy
+
+    proxy = DnsProxy([(host, 53) for host in upstreams], port=port)
+    await proxy.start()
+    print(f"DNS proxy đang nghe 127.0.0.1:{proxy.port} (UDP và TCP), chuyển lên {', '.join(upstreams)}. Nhấn Ctrl+C để dừng.")
+    try:
+        while True:
+            await asyncio.sleep(10)
+            print(f"Đã nhận {proxy.stats['queries']} truy vấn, chuyển tiếp {proxy.stats['forwarded']}, lỗi {proxy.stats['failed']}.")
+    finally:
+        await proxy.stop()
+
+
 def _status(config: AgentConfig) -> int:
     if not config.db_path.exists():  # chưa từng ghép nối: đừng tạo file chỉ để xem
         print("Trạng thái: chưa ghép nối")
@@ -354,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
             return _check_account()
         if args.command == "uninstall-service":
             return _uninstall_service()
+        if args.command == "dns-proxy":
+            return asyncio.run(_dns_proxy(args.port, args.upstream or ["8.8.8.8", "1.1.1.1"]))
         if args.command == "service":
             return _service(config, enforce=args.enforce)
         return asyncio.run(_uninstall(config))

@@ -1,0 +1,208 @@
+"""DNS proxy cục bộ (lát 5, đề F2.3, M1): nghe 127.0.0.1:53 qua UDP và TCP, chuyển truy vấn lên máy DNS thượng nguồn.
+
+Luồng (workflow.md mục 3.10): trình duyệt -> stub resolver của Windows -> proxy này -> (không bị chặn) máy DNS thượng nguồn.
+`decide` là chỗ gắn chính sách (D2): trả về một gói trả lời dựng sẵn (ví dụ NXDOMAIN) thì proxy trả luôn, không hỏi ai.
+
+Tự đọc gói DNS ở mức tối thiểu (RFC 1035): phần đầu 12 byte và một câu hỏi. Không ghi tên miền vào nhật ký (dữ liệu tối thiểu):
+chỉ đếm số truy vấn. Không có bộ đệm riêng: dịch vụ DNS Client của Windows đã đệm theo TTL."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import struct
+from collections.abc import Callable
+from dataclasses import dataclass
+
+log = logging.getLogger("ogk_agent")
+
+HEADER = struct.Struct("!HHHHHH")
+QR, OPCODE_MASK, TC, RD, RA = 0x8000, 0x7800, 0x0200, 0x0100, 0x0080
+NOERROR, FORMERR, SERVFAIL, NXDOMAIN, REFUSED = 0, 1, 2, 3, 5
+MAX_NAME = 255
+UPSTREAM_TIMEOUT = 2.0
+TCP_TIMEOUT = 10.0
+
+
+@dataclass(frozen=True)
+class Query:
+    id: int
+    flags: int
+    #: Tên đã chuẩn hóa: chữ thường, không dấu chấm cuối.
+    name: str
+    qtype: int
+    qclass: int
+    #: Vị trí hết phần câu hỏi trong gói (để chép nguyên câu hỏi vào câu trả lời dựng sẵn).
+    end: int
+
+
+def parse_query(data: bytes) -> Query | None:
+    """Đọc một truy vấn chuẩn có đúng một câu hỏi. Không phải truy vấn chuẩn (là câu trả lời, opcode khác, nhiều câu hỏi, tên hỏng) thì None."""
+    if len(data) < HEADER.size:
+        return None
+    qid, flags, qdcount, _an, _ns, _ar = HEADER.unpack_from(data)
+    if flags & QR or flags & OPCODE_MASK or qdcount != 1:
+        return None
+    labels, pos = [], HEADER.size
+    while True:
+        if pos >= len(data):
+            return None
+        length = data[pos]
+        if length == 0:
+            pos += 1
+            break
+        if length & 0xC0:  # con trỏ nén tên: câu hỏi của truy vấn không bao giờ cần, từ chối cho đơn giản và an toàn
+            return None
+        label = data[pos + 1 : pos + 1 + length]
+        if len(label) != length:
+            return None
+        labels.append(label)
+        pos += 1 + length
+    if pos + 4 > len(data) or sum(len(label) + 1 for label in labels) + 1 > MAX_NAME:
+        return None
+    qtype, qclass = struct.unpack_from("!HH", data, pos)
+    name = b".".join(labels).decode("ascii", errors="replace").lower()
+    return Query(qid, flags, name, qtype, qclass, pos + 4)
+
+
+def reply(query_bytes: bytes, query: Query, rcode: int, answers: bytes = b"", count: int = 0) -> bytes:
+    """Dựng câu trả lời: cùng ID, chép nguyên câu hỏi, cờ QR=1, giữ RD của máy hỏi, RA=1."""
+    flags = QR | (query.flags & RD) | RA | rcode
+    return HEADER.pack(query.id, flags, 1, count, 0, 0) + query_bytes[HEADER.size : query.end] + answers
+
+
+def error_reply(data: bytes, rcode: int) -> bytes | None:
+    """Câu trả lời lỗi cho gói không đọc được câu hỏi; không có cả phần đầu thì không trả lời được (bỏ qua)."""
+    if len(data) < HEADER.size:
+        return None
+    qid, flags = struct.unpack_from("!HH", data)
+    return HEADER.pack(qid, QR | (flags & RD) | RA | rcode, 0, 0, 0, 0)
+
+
+Decide = Callable[[Query, bytes], bytes | None]
+
+
+class DnsProxy:
+    def __init__(self, upstreams: list[tuple[str, int]], *, host: str = "127.0.0.1", port: int = 53, decide: Decide | None = None,
+                 timeout: float = UPSTREAM_TIMEOUT) -> None:
+        if not upstreams:
+            raise ValueError("Cần ít nhất một máy DNS thượng nguồn.")
+        self.upstreams = upstreams
+        self.host, self.port = host, port
+        self.decide = decide
+        self.timeout = timeout
+        #: Chỉ đếm, không ghi tên miền: đủ cho số đo M4 mà không giữ dữ liệu về trẻ.
+        self.stats = {"queries": 0, "answered_locally": 0, "forwarded": 0, "failed": 0}
+        self._udp: asyncio.DatagramTransport | None = None
+        self._tcp: asyncio.AbstractServer | None = None
+
+    # ---- bật, tắt ----------------------------------------------------------------------------------
+
+    async def start(self) -> None:
+        loop = asyncio.get_running_loop()
+        self._udp, _ = await loop.create_datagram_endpoint(lambda: _UdpServer(self), local_addr=(self.host, self.port))
+        self.port = self._udp.get_extra_info("sockname")[1]  # cổng 0 trong test: lấy cổng hệ điều hành cấp
+        self._tcp = await asyncio.start_server(self._serve_tcp, self.host, self.port)
+
+    async def stop(self) -> None:
+        if self._udp is not None:
+            self._udp.close()
+            self._udp = None
+        if self._tcp is not None:
+            self._tcp.close()
+            await self._tcp.wait_closed()
+            self._tcp = None
+
+    # ---- trả lời một truy vấn ----------------------------------------------------------------------
+
+    async def answer(self, data: bytes, *, tcp: bool = False) -> bytes | None:
+        self.stats["queries"] += 1
+        query = parse_query(data)
+        if query is None:
+            return error_reply(data, FORMERR)
+        if self.decide is not None:
+            local = self.decide(query, data)
+            if local is not None:
+                self.stats["answered_locally"] += 1
+                return local
+        for upstream in self.upstreams:
+            try:
+                response = await (self._ask_tcp(upstream, data) if tcp else self._ask_udp(upstream, data))
+            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
+                continue
+            if len(response) >= 2 and response[:2] == data[:2]:  # đúng ID: không nhận câu trả lời lạc của truy vấn khác
+                self.stats["forwarded"] += 1
+                return response
+        self.stats["failed"] += 1
+        return reply(data, query, SERVFAIL)
+
+    async def _ask_udp(self, upstream: tuple[str, int], data: bytes) -> bytes:
+        loop = asyncio.get_running_loop()
+        done: asyncio.Future[bytes] = loop.create_future()
+        transport, _ = await loop.create_datagram_endpoint(lambda: _UdpClient(done), remote_addr=upstream)
+        try:
+            transport.sendto(data)
+            return await asyncio.wait_for(done, self.timeout)
+        finally:
+            transport.close()
+
+    async def _ask_tcp(self, upstream: tuple[str, int], data: bytes) -> bytes:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(*upstream), self.timeout)
+        try:
+            writer.write(struct.pack("!H", len(data)) + data)
+            await writer.drain()
+            (length,) = struct.unpack("!H", await asyncio.wait_for(reader.readexactly(2), self.timeout))
+            return await asyncio.wait_for(reader.readexactly(length), self.timeout)
+        finally:
+            writer.close()
+
+    async def _serve_tcp(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """DNS qua TCP: mỗi gói có 2 byte độ dài phía trước. Một kết nối có thể hỏi nhiều lần."""
+        try:
+            while True:
+                head = await asyncio.wait_for(reader.readexactly(2), TCP_TIMEOUT)
+                (length,) = struct.unpack("!H", head)
+                data = await asyncio.wait_for(reader.readexactly(length), TCP_TIMEOUT)
+                response = await self.answer(data, tcp=True)
+                if response is None:
+                    return
+                writer.write(struct.pack("!H", len(response)) + response)
+                await writer.drain()
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+
+class _UdpServer(asyncio.DatagramProtocol):
+    def __init__(self, proxy: DnsProxy) -> None:
+        self.proxy = proxy
+        self.transport: asyncio.DatagramTransport | None = None
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self.transport = transport  # type: ignore[assignment]
+
+    def datagram_received(self, data: bytes, addr: tuple) -> None:
+        asyncio.ensure_future(self._reply(data, addr))
+
+    async def _reply(self, data: bytes, addr: tuple) -> None:
+        response = await self.proxy.answer(data)
+        if response is not None and self.transport is not None:
+            self.transport.sendto(response, addr)
+
+    def error_received(self, exc: Exception) -> None:  # Windows báo lỗi ICMP của gói trước (máy hỏi đã đóng cổng): bỏ qua
+        log.debug("DNS proxy: %r", exc)
+
+
+class _UdpClient(asyncio.DatagramProtocol):
+    def __init__(self, done: asyncio.Future) -> None:
+        self.done = done
+
+    def datagram_received(self, data: bytes, _addr: tuple) -> None:
+        if not self.done.done():
+            self.done.set_result(data)
+
+    def error_received(self, exc: Exception) -> None:
+        if not self.done.done():
+            self.done.set_exception(exc)
+
