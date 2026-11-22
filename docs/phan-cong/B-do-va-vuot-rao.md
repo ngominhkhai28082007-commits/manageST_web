@@ -61,7 +61,7 @@ Mỗi lần chạy tự ghi thêm vào `docs/ky-thuat-mang/du-lieu-do/f13_sai_so
 Ghi chú: công cụ in sai số so với đồng hồ máy, nên với hai thí nghiệm này, số "sai số" sẽ âm lớn: **đó là điều đúng**, vì agent cố tình không tính phần khóa và rảnh. Hãy ghi số "Agent tính" và so với số phút bạn thực sự dùng máy.
 
 ### 1.5. Cách ghi kết luận
-Viết 3 đến 5 câu: đã đo mấy lần, sai số lớn nhất là bao nhiêu giây mỗi giờ, có nằm trong ±30 giây không, điều kiện đo (máy, hệ điều hành, chu kỳ lấy mẫu 3 giây). **Nếu một lần vượt ±30 giây, ghi nguyên số đó**, đừng bỏ lần đo. Báo nhóm để xem có phải lỗi mã hay do điều kiện đo.
+Viết 3 đến 5 câu: đã đo mấy lần, sai số lớn nhất là bao nhiêu giây mỗi giờ, có nằm trong ±30 giây không, điều kiện đo (máy, hệ điều hành, chu kỳ lấy mẫu 5 giây). **Nếu một lần vượt ±30 giây, ghi nguyên số đó**, đừng bỏ lần đo. Báo nhóm để xem có phải lỗi mã hay do điều kiện đo.
 
 ---
 
@@ -124,7 +124,7 @@ Khởi động lại bình thường để trả máy về trạng thái cũ.
 
 ## Bảng ghi kết quả F1.3
 
-**Máy thử:** ______________ · hệ điều hành ______________ · chu kỳ lấy mẫu 3 giây
+**Máy thử:** ______________ · hệ điều hành ______________ · chu kỳ lấy mẫu 5 giây
 
 | Lần | Điều kiện | Đồng hồ máy (giây) | Đồng hồ điện thoại (phút:giây) | Agent tính (giây) | Sai số quy ra mỗi giờ (giây) | Trong ±30? |
 |---|---|---|---|---|---|---|

@@ -83,7 +83,7 @@ def main() -> int:
         "giayAgentTinh": round(counted, 1),
         "saiSoGiay": round(error, 1),
         "saiSoQuyRaMoiGio": round(error * 3600 / elapsed, 1),
-        "chuKyLayMauGiay": 3.0,
+        "chuKyLayMauGiay": 5.0,
         "ghiChu": args.ghi_chu,
     })
     OUT.parent.mkdir(parents=True, exist_ok=True)

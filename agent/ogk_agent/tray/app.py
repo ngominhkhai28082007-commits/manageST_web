@@ -33,7 +33,7 @@ EYE_BREAK_TEXT = "Đến giờ nghỉ mắt: nhìn một vật ở xa khoảng 6
 PAUSE_STARTED_TEXT = "Bố mẹ cho tạm nghỉ tới {end}: trong lúc này không tính giới hạn thời gian."
 PAUSE_ENDED_TEXT = "Hết tạm nghỉ của bố mẹ: máy tính giờ như cũ."
 #: Cứ chừng này giây gửi agent một mẫu cảm biến (khớp chu kỳ lấy mẫu của agent, A1).
-SAMPLE_SECONDS = 3.0
+SAMPLE_SECONDS = 5.0
 #: Danh sách yêu cầu đi qua máy chủ nên lấy thưa hơn trạng thái: cứ mỗi chừng này nhịp một lần.
 REQUESTS_EVERY = 4
 MUTEX_NAME = "Local\\GioXanhTray"

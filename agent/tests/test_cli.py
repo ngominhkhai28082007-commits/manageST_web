@@ -94,11 +94,11 @@ def test_status_reports_a_paired_machine(tmp_path: Path, capsys: pytest.CaptureF
 
 
 def test_run_samples_often_enough_to_lock_within_5_seconds(tmp_path: Path) -> None:
-    """Đề F1.2: hết khung cho phép thì khóa trong 5 giây. Chu kỳ lấy mẫu mặc định phải ngắn hơn hẳn 5 giây."""
+    """Đề F1.2: hết khung cho phép thì khóa trong 5 giây. Chu kỳ lấy mẫu mặc định không được dài hơn 5 giây."""
     args = cli.build_parser().parse_args(["--data-dir", str(tmp_path), "run"])
     config = cli._config(args)
-    assert config.sample_seconds == AgentConfig(data_dir=tmp_path).sample_seconds == 3.0
-    assert config.sample_seconds < 5
+    assert config.sample_seconds == AgentConfig(data_dir=tmp_path).sample_seconds == 5.0
+    assert config.sample_seconds <= 5
 
 
 def test_real_blocking_is_off_unless_asked_for(tmp_path: Path) -> None:

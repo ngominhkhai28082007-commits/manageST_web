@@ -48,7 +48,7 @@ class LogOnlyActions:
 
 class TrayActions(LogOnlyActions):
     """Lát 4: agent (có thể là dịch vụ ở session 0) không khóa được màn hình hay đóng cửa sổ của trẻ, nên chỉ ghi lại "cần làm gì".
-    Lệnh này đi về Tray trong phản hồi của mỗi lần Tray gửi mẫu (3 giây một lần), và Tray làm trong phiên của trẻ (`WindowsActions`).
+    Lệnh này đi về Tray trong phản hồi của mỗi lần Tray gửi mẫu (5 giây một lần), và Tray làm trong phiên của trẻ (`WindowsActions`).
     Không có Tray thì không ai chặn, nhưng khi đó agent cũng tự dừng (F5.9): không bao giờ có chuyện theo dõi mà không thấy biểu tượng."""
 
     enforcing = True

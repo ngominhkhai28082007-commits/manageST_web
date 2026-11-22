@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fingerprint", help="Dấu vân tay SHA-256 của chứng chỉ máy chủ (bố mẹ chép từ máy chủ), để khỏi phải so bằng mắt.")
     r = sub.add_parser("run", help="Chạy agent.")
     r.add_argument("--heartbeat", type=float, default=60.0, help="Số giây giữa hai lần báo về máy chủ.")
-    r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
+    r.add_argument("--sample", type=float, default=5.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
     r.add_argument("--enforce", action="store_true", help="Chặn thật: đóng ứng dụng bị chặn (mặc định chỉ ghi nhật ký).")
     r.add_argument("--dns", action="store_true", help="Bật DNS proxy ở 127.0.0.1:53 (lát 5): chặn tên miền khi có --enforce.")
     r.add_argument(

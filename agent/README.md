@@ -35,7 +35,7 @@ uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" n�
 ```
 
 `--data-dir` đổi nơi lưu dữ liệu (mặc định `%LOCALAPPDATA%\OGK-Agent`), `--timezone` đổi múi giờ (mặc định `Asia/Ho_Chi_Minh`, phải khớp `OGK_TIMEZONE` của máy chủ).
-`run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 3 giây).
+`run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 5 giây).
 `run --http-proxy [CỔNG]` bật thêm proxy HTTP/HTTPS cục bộ ở `127.0.0.1:8899` (điểm cộng của đề F2): với trang `http://` chặn được theo đường dẫn (danh sách "Đường dẫn bị chặn" của phụ huynh), với `https://` chỉ chặn theo tên miền vì **không giải mã HTTPS** (không cài chứng chỉ gốc giả, không đọc nội dung trang, không ghi đường dẫn nào). Đặt Windows dùng proxy này ở Cài đặt > Mạng và Internet > Proxy > Dùng máy chủ proxy, địa chỉ `127.0.0.1`, cổng `8899`.
 
 `dns-proxy [--port 53] [--upstream 8.8.8.8]` chạy riêng DNS proxy để thử bằng `nslookup tên-miền 127.0.0.1` (lát 5, mới chuyển tiếp, chưa chặn).
@@ -84,7 +84,7 @@ Agent luôn chạy trong cửa sổ hiện rõ, không có chế độ ẩn. Tr�
 ## Luồng chạy
 
 ```
- mỗi 3 giây (sample)                       mỗi 60 giây hoặc khi có chuông (sync)
+ mỗi 5 giây (sample)                       mỗi 60 giây hoặc khi có chuông (sync)
  ┌──────────────────────────┐             ┌────────────────────────────────────────────┐
  │ cảm biến: app đang mở,   │             │ 1. heartbeat  ──►  máy chủ                 │
  │ rảnh tay bao lâu         │             │ 2. làm các lệnh (cộng giờ, cho mở app,     │
@@ -150,7 +150,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 
 **Rủi ro đã biết cho các lát sau:**
 
-- **Session 0 (lát 4) — đã xử lý phần cảm biến (21/11/2026).** Windows Service chạy ở "session 0" và không nhìn thấy cửa sổ của người dùng, nên từ nay **Tray lấy mẫu** (`WindowsSensor`, 3 giây một lần) và gửi `POST /sample` cho agent; agent dùng `PushedSensor` và kiểm mã tiến trình được báo khớp tệp chương trình đang chạy. Vì vậy **phải mở biểu tượng khay thì agent mới tính giờ**. Giới hạn: trẻ rành máy có thể gửi mẫu giả (THREATMODEL T20).
+- **Session 0 (lát 4) — đã xử lý phần cảm biến (21/11/2026).** Windows Service chạy ở "session 0" và không nhìn thấy cửa sổ của người dùng, nên từ nay **Tray lấy mẫu** (`WindowsSensor`, 5 giây một lần) và gửi `POST /sample` cho agent; agent dùng `PushedSensor` và kiểm mã tiến trình được báo khớp tệp chương trình đang chạy. Vì vậy **phải mở biểu tượng khay thì agent mới tính giờ**. Giới hạn: trẻ rành máy có thể gửi mẫu giả (THREATMODEL T20).
 - **Token và sổ tay (lát 4) — có cách cài cho cả máy (21/11/2026).** Chạy `python -m ogk_agent setup-folder` **trong cửa sổ quản trị** để tạo `%ProgramData%\OGK-Agent`: SYSTEM và Administrators toàn quyền, tài khoản thường chỉ xem được danh sách tệp, **không đọc, không ghi** `agent.db`; riêng `local_api.json` thì đọc được để Tray dùng. Có thư mục này rồi thì agent và Tray tự dùng nó. Lưu ý: từ lúc đó agent phải chạy bằng quyền quản trị (hoặc thành dịch vụ ở C3) mới ghi được sổ tay. Chưa cài cho cả máy thì vẫn ở `%LOCALAPPDATA%`, trẻ đọc và ghi được.
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
 - **Dịch vụ Windows (lát 4, 21/11/2026).** Trong cửa sổ quản trị: `python -m ogk_agent install-service --enforce` tạo dịch vụ `GioXanhAgent` (tên hiển thị "Giờ Xanh - đếm giờ dùng máy (trẻ đã đồng ý)") chạy dưới SYSTEM, khởi động tự động, **Service Recovery** chạy lại sau 5 giây khi bị tắt ngang; tạo thư mục ProgramData có ACL (C2), chuyển sổ tay đã ghép nối sang đó, và đặt biểu tượng khay tự chạy khi đăng nhập. Gỡ: `python -m ogk_agent uninstall-service`. Thêm `--child-user <tên tài khoản của trẻ>` để bộ cài kiểm tài khoản đó **không phải quản trị viên** (đề F5.7); là quản trị viên thì in cảnh báo và cách đổi sang Người dùng tiêu chuẩn, không tự đổi quyền. Chạy `python -m ogk_agent check-account` bằng chính tài khoản của trẻ để kiểm lại. Dịch vụ ở session 0 không thấy màn hình, nên **Tray lấy mẫu và Tray chặn** theo lệnh dịch vụ gửi kèm phản hồi mỗi lần lấy mẫu (3 giây). Chưa thử cài thật (cần quyền quản trị). **Trẻ không phải quản trị viên vẫn tự gỡ được** (Quy định 4): bấm "Gỡ Giờ Xanh" ở biểu tượng khay, dịch vụ (quyền SYSTEM) báo máy chủ, xóa dữ liệu, rồi tự xóa đăng ký dịch vụ, mục tự chạy và thư mục ProgramData. Tệp chương trình (thư mục `agent`) vẫn nằm lại nhưng không còn chạy gì.
