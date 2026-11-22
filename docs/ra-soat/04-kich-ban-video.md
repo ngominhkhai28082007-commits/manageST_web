@@ -11,7 +11,7 @@
 | Độ dài | 5 đến 7 phút. Kịch bản dưới đây dài khoảng **6 phút 55 giây**: rất sát. Xem mục 6 để biết cắt gì nếu vượt |
 | Ngôn ngữ | Thuyết minh tiếng Việt, hoặc phụ đề tiếng Việt (nên có cả hai) |
 | Phạm vi | Mọi tính năng của **web**: 64 mục ở checklist (mục 4) |
-| Trung thực | Nói rõ: tab "máy trẻ" của web **mô phỏng** agent. **Không** nói agent đã khóa máy hay đã có DNS proxy (mục 7) |
+| Trung thực | Nói rõ: tab "máy trẻ" của web **mô phỏng** agent. Agent thật đã có chặn thật và DNS proxy trong mã, nhưng chỉ nói "đã chạy thử" những phần thành viên A đã kiểm trên máy thật (mục 7) |
 | Tệp nộp | `demo/video.mp4` |
 
 ## 2. Chuẩn bị trước khi quay
@@ -158,11 +158,11 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 ### S11. Máy chủ thật, agent, test và kết luận (6:20 đến 6:55) · Ưu 2 · phủ W63
 
 1. **Máy chủ thật** (đã chuẩn bị ở mục 2): đăng ký tài khoản mới, thêm thiết bị, ghép nối ở tab thứ hai, "Công cụ demo" bấm **Cộng 15 phút sử dụng**, ở máy trẻ **Xin thêm giờ**, phụ huynh **Duyệt**: máy trẻ nhận **sau khoảng một giây** nhờ WebSocket. (Tab nền có thể chậm tới ~10 giây: để tab đang quay ở phía trước.)
-2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay".
+2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay". Nếu A đã cài dịch vụ xong: chiếu thêm `sc query GioXanhAgent` (RUNNING) và ảnh `nslookup` tên bị chặn ra `Non-existent domain` (xem mục 7).
 3. **Test:** chiếu ba dòng tổng kết `204 passed`, `186 passed`, `400 passed` (tổng 790).
-4. **Kết luận thẳng thắn** (đọc to): "Phần chưa làm: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."
+4. **Kết luận thẳng thắn** (đọc to, chọn câu đúng với thực tế lúc quay): nếu **chưa** thử trên máy thật: "Agent đã có mã chặn thật, dịch vụ Windows và DNS proxy, nhưng nhóm chưa thử trên máy thật." Nếu **đã** thử: "Nhóm đã thử trên máy thật; giới hạn còn lại là ..." (nêu giới hạn từ phần A và B).
 
-**Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows đã làm lát một và hai: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, biểu tượng ở khay. Nhóm có bốn trăm bốn mươi hai test đều đạt. Phần chưa làm, nhóm nói thẳng: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."
+**Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows có đủ năm lát: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, chặn thật, dịch vụ Windows và DNS proxy. Nhóm có bảy trăm chín mươi test đều đạt. Phần nhóm nói thẳng: [điền theo thực tế đã thử trên máy thật, xem câu kết luận ở bước 4]."
 
 ## 4. Checklist tính năng của web, từ trên xuống dưới
 
@@ -288,11 +288,11 @@ Không cắt S1, S3, S4, S5, S7, S8, S9: đó là phần chứng minh đồng th
 
 | Không nói | Vì sao |
 |---|---|
-| "Agent khóa được máy" hoặc "chặn được ứng dụng" | Agent **chưa chặn thật**; chỉ ghi nhật ký và báo cho trẻ. Phần khóa và chặn ở video là **mô phỏng trên web** |
-| "Có DNS proxy", "chặn website thật", "SafeSearch" | **Chưa có**. Chặn website trong video là mô phỏng |
-| "Chạy được trên điện thoại" | Trang rộng tối thiểu 1280 px, ở màn 390 px bị tràn ngang |
+| "Agent khóa được máy" hoặc "chặn được ứng dụng" khi chưa quay cảnh thật | Mã có chặn thật (`run --enforce`) nhưng cảnh khóa và chặn ở tab "máy trẻ" của web là **mô phỏng**. Chỉ nói "agent thật khóa và chặn" nếu video có cảnh quay agent thật làm việc đó |
+| "DNS proxy chặn trên máy thật", "SafeSearch" khi chưa quay cảnh thật | DNS proxy có trong mã và đã đo độ trễ trên cổng cao; chạy ở cổng 53 chỉ được nói sau khi thành viên A kiểm xong. Chặn website ở tab web là mô phỏng |
+| "Chạy được trên điện thoại" | **Nói được** (từ 22/11/2026 dashboard dùng được ở 390 px), nhưng chỉ khi video có cảnh thu nhỏ cửa sổ hoặc dùng chế độ thiết bị của Chrome |
 | "Đăng nhập Google thật", "gửi SMS thật" | Cả hai đang giả lập |
-| Con số độ trễ, CPU, RAM, sai số đếm giờ | Chỉ nói số **đã đo thật** trong báo cáo kỹ thuật mạng (agent rảnh 0,05% một lõi và 39 MB RAM; chính sách tới máy trẻ 0,375 giây khi có chuông; đo trên loopback, một máy). **Không** nói "sai số ±30 giây mỗi giờ đã đạt": chưa bấm giờ một giờ liên tục |
+| Con số độ trễ, CPU, RAM, sai số đếm giờ | Chỉ nói số **đã đo thật** trong báo cáo kỹ thuật mạng (agent rảnh 0,05% một lõi và 39 MB RAM; chính sách tới máy trẻ 0,375 giây khi có chuông; DNS qua proxy thật thêm khoảng 1,5 ms ở p50; đo trên một máy). **Không** nói "sai số ±30 giây mỗi giờ đã đạt" cho tới khi thành viên B hoàn thành phép bấm giờ một giờ |
 | Bất kỳ thông tin cá nhân thật nào trên màn hình | Chỉ dùng tài khoản mẫu `an.me`; che email, số điện thoại thật |
 
 ## 8. Phụ đề, xuất file và kiểm tra cuối
