@@ -65,7 +65,7 @@ Mở file bằng Word. Điền (tìm các chỗ trống, ngoặc vuông, hoặc 
   - Ghi **đóng góp ngoài mã**: dựng môi trường và kiểm tra thật (A), đo đạc và thử vượt rào (B), tài liệu, duyệt và video (C), thiết kế, kiểm thử.
   - Ghi rõ phần mã nguồn do AI viết và nhóm đã **đọc, kiểm tra, chạy** (liên kết với `AI_USAGE.md`).
 - [ ] Nếu cần số trang: mẫu của Khoa là 20 đến 30 trang, bản nháp hiện 30 trang. Sau khi chèn nội dung, kiểm tra không vượt quá.
-- [ ] Đọc lại từ đầu một lần, tìm số liệu cũ (ví dụ số test cũ). **Số hiện tại là 790 test** (web 204, server 186, agent 400; 22 kịch bản e2e). Nếu thấy số khác thì ghi lại để nhờ AI sửa.
+- [ ] Đọc lại từ đầu một lần, tìm số liệu cũ (ví dụ số test cũ). **Số hiện tại là 798 test** (web 211, server 186, agent 401; 22 kịch bản e2e). Nếu thấy số khác thì ghi lại để nhờ AI sửa.
 
 **Báo cáo kỹ thuật mạng** (`docs/ky-thuat-mang/BaoCaoKyThuatMang.docx`): đã cập nhật số đo DNS. Sau khi A và B gửi ảnh và số liệu, nhờ AI chèn vào. Việc của bạn là kiểm tra bố cục sau khi chèn.
 
@@ -116,7 +116,7 @@ Phần này **phụ thuộc kết quả của A và B**:
 
 Xem `docs/ra-soat/02-danh-sach-nop-bai.md`, mục 5 và 6.
 
-- [ ] Dọn kho: **không nộp** `.claude/`, `.playwright-mcp/`, `design/logo/phac-thao/`.
+- [ ] Dọn kho: **không nộp** `.claude/` (`.playwright-mcp/` và `design/logo/phac-thao/` đã xóa ngày 22/11/2026).
 - [ ] Quyết định có nộp `workflow.md`, `HUONG-DAN-GIT.md` hay không. Lưu ý: `CLAUDE.md` có liên quan tới `AI_USAGE.md`.
 - [ ] Chụp ảnh kết quả test (mục 3 của `02-danh-sach-nop-bai.md`).
 - [ ] Dựng thư mục nộp đúng cấu trúc của đề (mục 6 của file đó).

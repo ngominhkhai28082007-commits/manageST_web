@@ -77,11 +77,11 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 204 test giao diện và logic
+cd web && npm test          # 211 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
 cd server && .venv/Scripts/python.exe -m pytest     # 186 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 400 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
+cd agent && .venv/Scripts/python.exe -m pytest      # 401 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 
 ## Cấu trúc thư mục

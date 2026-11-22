@@ -41,6 +41,93 @@ export function isScheduleActive(s: Schedule, nowIso: string): boolean {
   return windowsOf(s).some(([start, end]) => m >= start && m < end)
 }
 
+// ---- ma trận 7×48 (đề F1.2): 7 ngày × 48 ô nửa giờ ----------------------------------------------------
+
+export const GRID_CELLS = 48
+const CELL_MINUTES = MINUTES_PER_DAY / GRID_CELLS
+/** Một ô tính là bị phủ khi khung giờ phủ ít nhất nửa ô. */
+const HALF_CELL = CELL_MINUTES / 2
+
+/** Hàng = một ngày theo thứ tự DAY_KEYS (T2 đến CN), cột = ô nửa giờ từ 00:00. */
+export type Grid = boolean[][]
+
+function coveredGrid(schedules: Schedule[]): Grid {
+  return DAY_KEYS.map((day) => {
+    const covered = new Array<number>(GRID_CELLS).fill(0)
+    for (const s of schedules.filter((x) => x.days.includes(day))) {
+      for (const [start, end] of windowsOf(s)) {
+        for (let cell = 0; cell < GRID_CELLS; cell += 1) {
+          const overlap = Math.min(end, (cell + 1) * CELL_MINUTES) - Math.max(start, cell * CELL_MINUTES)
+          if (overlap > 0) covered[cell] = (covered[cell] ?? 0) + overlap
+        }
+      }
+    }
+    return covered.map((minutes) => minutes >= HALF_CELL)
+  })
+}
+
+/** Những ô máy bị khóa (các khung `lock`). */
+export const lockGrid = (schedules: Schedule[]): Grid => coveredGrid(schedules.filter((s) => s.kind === 'lock'))
+
+/** Những ô đang chặn trò chơi (các khung `block-games`), chỉ để vẽ. */
+export const studyGrid = (schedules: Schedule[]): Grid => coveredGrid(schedules.filter((s) => s.kind === 'block-games'))
+
+const clock = (cell: number): string => {
+  const minutes = (cell % GRID_CELLS) * CELL_MINUTES
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+/** Các đoạn ô liền nhau của một ngày, dạng [từ ô, tới ô) */
+function cellRuns(row: boolean[]): [number, number][] {
+  const runs: [number, number][] = []
+  for (let cell = 0; cell < GRID_CELLS; cell += 1) {
+    if (!row[cell]) continue
+    const last = runs.at(-1)
+    if (last && last[1] === cell) last[1] = cell + 1
+    else runs.push([cell, cell + 1])
+  }
+  return runs
+}
+
+/**
+ * Một ngày thành các khung (từ ô, tới ô). Đoạn tối chạm nửa đêm và đoạn sáng sớm của cùng ngày gộp thành một khung qua nửa đêm
+ * (21:00 → 07:00), đúng cách `windowsOf` hiểu. Cả ngày bị khóa thì tách đôi, vì giờ bắt đầu và giờ kết thúc không được giống nhau.
+ */
+function dayWindows(row: boolean[]): [number, number][] {
+  const runs = cellRuns(row)
+  if (runs.length === 1 && runs[0]![0] === 0 && runs[0]![1] === GRID_CELLS) return [[0, GRID_CELLS / 2], [GRID_CELLS / 2, GRID_CELLS]]
+  const first = runs[0]
+  const last = runs.at(-1)
+  if (runs.length >= 2 && first![0] === 0 && last![1] === GRID_CELLS) return [[last![0], first![1]], ...runs.slice(1, -1)]
+  return runs
+}
+
+/**
+ * Dựng lại các khung `lock` từ ma trận: ngày nào có cùng khung giờ thì gộp thành một khung. Khung nào trùng giờ với khung cũ
+ * thì giữ tên và mã cũ, để sửa vài ô không làm mất "Giờ ngủ ngày thường". Độ phân giải là nửa giờ (cột 48 ô của đề).
+ */
+export function lockSchedulesFromGrid(grid: Grid, existing: Schedule[]): Schedule[] {
+  const byWindow = new Map<string, Schedule>()
+  grid.forEach((row, dayIndex) => {
+    for (const [from, to] of dayWindows(row)) {
+      const key = `${clock(from)}-${clock(to)}`
+      const day = DAY_KEYS[dayIndex]!
+      const found = byWindow.get(key)
+      if (found) found.days.push(day)
+      else byWindow.set(key, { id: '', name: '', kind: 'lock', from: clock(from), to: clock(to), days: [day] })
+    }
+  })
+  const olds = existing.filter((s) => s.kind === 'lock')
+  return [...byWindow.values()]
+    .map((s) => {
+      const old = olds.find((o) => o.from === s.from && o.to === s.to)
+      return old
+        ? { ...s, id: old.id, name: old.name }
+        : { ...s, id: `khoa-${s.from.replace(':', '')}-${s.to.replace(':', '')}`, name: `Khóa ${s.from} đến ${s.to}` }
+    })
+    .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
+}
+
 export type RunKind = 'free' | 'lock' | 'study'
 export type Run = { kind: RunKind; start: number; end: number; label: string }
 

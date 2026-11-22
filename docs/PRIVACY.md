@@ -78,7 +78,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 | `subject` | Mã ứng dụng, hoặc **tên miền cấp hai** (`www.lop5.hoc.edu.vn` lưu thành `hoc.edu.vn`); không bao giờ là địa chỉ đầy đủ |
 | `duration_sec` | Độ dài quãng dùng (`app_stop`, `domain_query`) hoặc số giờ xin/được cho; 0 với các loại còn lại |
 | `policy_id` | Bản chính sách đang áp dụng lúc đó, để biết sự kiện xảy ra theo quy tắc nào |
-| *(không dùng `app_start`)* | Agent không gửi từng lần chuyển cửa sổ: `app_stop` kèm thời lượng đã đủ để tính giờ, còn từng lần chuyển cửa sổ là dòng thời gian chi tiết hơn mức cần (dữ liệu tối thiểu). Loại này vẫn nằm trong 9 loại máy chủ hiểu |
+| `app_start` (có từ 22/11/2026) | Gửi khi trẻ bắt đầu dùng một ứng dụng (đổi ứng dụng, hoặc quay lại sau khi rời máy hay khóa máy): chỉ có **tên ứng dụng**, không có tiêu đề cửa sổ hay nội dung. Dùng để biết ứng dụng mới xuất hiện trên máy trẻ và đối chiếu với `app_stop`. Lưu 90 ngày như các sự kiện khác; hiện chưa có màn nào hiển thị riêng loại này, nên phụ huynh và trẻ thấy cùng một dữ liệu |
 | `client_event_id` (kỹ thuật) | Mã agent tự đặt cho mỗi sự kiện: gửi lại khi mất mạng thì không bị đếm hai lần |
 | `local_date` (kỹ thuật) | Ngày theo múi giờ của gia đình, để gom báo cáo theo ngày mà không phải đổi múi giờ mỗi lần |
 

@@ -101,6 +101,8 @@ class Agent:
         #: Chỉ nằm trong bộ nhớ, không lưu và không gửi đi.
         self._continuous_seconds = 0.0
         self.eye_breaks = 0
+        #: Ứng dụng đã gửi app_start cho đợt dùng hiện tại; None khi trẻ rời máy hay máy khóa (lần sau là một lần bắt đầu mới).
+        self._started: str | None = None
         #: Mốc cảnh báo đã gửi sự kiện quota_warning (lý do, mốc), để mỗi mốc chỉ gửi một lần.
         self._warning_mark: tuple | None = None
 
@@ -115,9 +117,13 @@ class Agent:
         self.last_app = None if sample.locked else app
         if sample.locked or sample.idle_seconds >= self.config.idle_seconds:
             self._continuous_seconds = 0.0  # đã rời máy hoặc khóa máy: mắt được nghỉ
+            self._started = None
         if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
             seconds = min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS)
             self.meter.record(app or UNKNOWN_APP, seconds)
+            if (app or UNKNOWN_APP) != self._started:  # đề F3.1: app_start mỗi khi trẻ bắt đầu dùng một ứng dụng (đổi ứng dụng, hay quay lại sau khi rời máy)
+                self._started = app or UNKNOWN_APP
+                self._queue("app_start", self._started)
             self._continuous_seconds += seconds
             if self._continuous_seconds >= EYE_BREAK_SECONDS:
                 self.eye_breaks += 1

@@ -421,7 +421,8 @@ async def test_offline_agent_keeps_counting_and_catches_up_later(agent: Agent, c
     agent.meter.record("chrome", 117)
     client.heartbeat_error = None
     await agent.sync_once()
-    assert client.received[0]["durationSec"] == 240
+    minutes = [e for e in client.received if e["type"] == "app_stop"]
+    assert [e["durationSec"] for e in minutes] == [240]
 
 
 # ---- bị thu hồi / mất quyền -------------------------------------------------------------------------
@@ -765,6 +766,19 @@ async def test_each_block_is_sent_once_and_carries_no_minutes(agent: Agent, clie
     blocks = [(e["type"], e["subject"], e["durationSec"]) for e in client.received]
     assert blocks == [("blocked_app", "game", 0), ("blocked_app", "game", 0), ("locked", "parent", 0)]  # subject là mã ngắn (đề F3.1)
     assert all(e["policyId"] == 1 for e in client.received)  # bản chính sách đang áp dụng lúc đó
+
+
+async def test_app_start_is_sent_when_the_child_begins_using_an_app_not_on_every_sample(agent: Agent, client: FakeClient) -> None:
+    """Đề F3.1: app_start, subject là tên ứng dụng. Chỉ khi trẻ đang dùng thật (không rảnh tay, không khóa) và ứng dụng đổi."""
+    await agent.sync_once()
+    plan = [("chrome", 0), ("chrome", 0), ("word", 0), ("word", 301), ("word", 0), ("chrome", 0)]
+    for app, idle in plan:  # rảnh tay quá 5 phút rồi quay lại là một lần bắt đầu mới
+        agent.record_sample(Sample(app, idle), 3)
+    agent.record_sample(Sample(None, 0, locked=True), 3)  # khóa máy rồi mở lại cũng vậy
+    agent.record_sample(Sample("chrome", 0), 3)
+    await agent.sync_once()
+    starts = [(e["type"], e["subject"], e["durationSec"]) for e in client.received if e["type"] == "app_start"]
+    assert starts == [("app_start", name, 0) for name in ("chrome", "word", "word", "chrome", "chrome")]
 
 
 async def test_each_warning_milestone_is_sent_once_as_a_quota_warning(agent: Agent, client: FakeClient, store: LocalStore) -> None:

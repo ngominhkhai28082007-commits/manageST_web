@@ -23,6 +23,7 @@ import { useDraftPolicy } from '../useDraftPolicy.tsx'
 import { DayDots } from './DayDots.tsx'
 import { DayTimeline } from './DayTimeline.tsx'
 import { ScheduleEditor } from './ScheduleEditor.tsx'
+import { WeekGrid } from './WeekGrid.tsx'
 
 /** Phần của chính sách mà màn này sửa. Ứng dụng và tên miền do màn khác lo, nên không nằm trong bản nháp. */
 type Draft = Pick<Policy, 'quotaMode' | 'dailyQuota' | 'reminderMinutes' | 'schedules' | 'groupBudgets' | 'quotaFreeGroups'>
@@ -290,6 +291,14 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
           <Button size="sm" icon={Plus} className="ml-auto" onClick={() => setEditing('new')}>
             Thêm khung giờ
           </Button>
+        </div>
+
+        <div className="border-t border-line pt-3.5">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <b className="text-sm">Ma trận cả tuần (mỗi ô là 30 phút)</b>
+            <span className="text-xs text-faint">Bấm một ô để khóa hoặc mở; kéo chuột để tô nhiều ô. Danh sách khung giờ bên dưới tự cập nhật.</span>
+          </div>
+          <WeekGrid schedules={view.schedules} onChange={(next) => patch({ schedules: next })} />
         </div>
 
         {view.schedules.length === 0 ? (
