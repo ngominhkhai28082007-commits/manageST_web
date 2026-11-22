@@ -54,7 +54,7 @@ export function CommandProgress({ command, onCancel, onRetry, deviceOffline = fa
 
   return (
     <div className="flex flex-col gap-2">
-      <ol className="grid min-w-[290px] grid-cols-[auto_minmax(24px,1fr)_auto_minmax(24px,1fr)_auto] items-start">
+      <ol className="grid min-w-0 grid-cols-[auto_minmax(12px,1fr)_auto_minmax(12px,1fr)_auto] items-start sm:min-w-[290px] sm:grid-cols-[auto_minmax(24px,1fr)_auto_minmax(24px,1fr)_auto]">
         {STEPS.map((label, i) => {
           const done = i < reached
           const isFailedNode = failed && i === STEPS.length - 1
@@ -71,7 +71,7 @@ export function CommandProgress({ command, onCancel, onRetry, deviceOffline = fa
               )}
               <span
                 className={cn(
-                  'flex min-w-[76px] flex-col items-center gap-1.5 text-center text-xs',
+                  'flex min-w-[60px] flex-col items-center gap-1.5 text-center text-xs sm:min-w-[76px]',
                   i === reached - 1 || isFailedNode ? 'font-bold text-ink' : 'text-muted',
                 )}
               >

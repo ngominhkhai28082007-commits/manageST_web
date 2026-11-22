@@ -107,6 +107,7 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         )
 
     used = sum(by_app.get(today, {}).values())
+    counted = policy_service.minutes_toward_quota(policy.data, by_app.get(today, {}))
     quota = policy_service.quota_on(policy, today)
     device = device_service.primary_device(db, child.id)
 
@@ -140,7 +141,7 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
     return {
         "used": used,
         "quota": quota,
-        "remaining": max(0, quota - used),
+        "remaining": max(0, quota - counted),
         "topApps": top_over(1, by_app, TOP_LIMIT, True),
         "topDomains": top_over(1, by_domain, TOP_LIMIT, False),
         "topApps7d": top_over(7, by_app, TOP_LIMIT, True),

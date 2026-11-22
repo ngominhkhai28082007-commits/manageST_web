@@ -92,7 +92,28 @@ def _app_block(
     limit = entry.get("limitMinutes")
     if entry["rule"] == "limit" and limit is not None and used_by_app.get(app, 0) >= limit:
         return f"Bạn đã dùng hết {limit} phút hôm nay cho ứng dụng này."
+    budget = policy.get("groupBudgets", {}).get(entry["group"])
+    if budget is not None and group_minutes(policy, entry["group"], used_by_app) >= budget:
+        return f"Bạn đã dùng hết {budget} phút hôm nay cho nhóm {entry['group']}."
     return None
+
+
+def _group_of(policy: Mapping, app: str | None) -> str | None:
+    return next((a["group"] for a in policy.get("apps", ()) if a["id"] == app), None)
+
+
+def group_minutes(policy: Mapping, group: str, used_by_app: Mapping[str, float]) -> float:
+    """Bộ đếm riêng của một nhóm ứng dụng hôm nay (đề F1.6), độc lập với quota chung."""
+    members = {a["id"] for a in policy.get("apps", ()) if a["group"] == group}
+    return sum(minutes for app, minutes in used_by_app.items() if app in members)
+
+
+def minutes_toward_quota(policy: Mapping, used_minutes: float, used_by_app: Mapping[str, float]) -> float:
+    """Phút tính vào quota chung: bỏ các nhóm "không tính vào quota" (vd học tập). Giống máy chủ (`policy.minutes_toward_quota`) và web."""
+    free = set(policy.get("quotaFreeGroups", ()))
+    if not free:
+        return used_minutes
+    return used_minutes - sum(m for app, m in used_by_app.items() if _group_of(policy, app) in free)
 
 
 def quota_for(policy: Mapping, now: datetime, bonus_minutes: int = 0) -> int:
@@ -108,6 +129,21 @@ def upcoming_lock(policy: Mapping, now: datetime) -> Mapping | None:
     return min(later, key=lambda s: _minutes(s["from"]), default=None)
 
 
+def _paused(policy: Mapping, now: datetime, until: datetime, app: str | None, allowed_apps: Collection[str], remaining: int) -> Decision:
+    """Tạm nghỉ của phụ huynh: bỏ mọi giới hạn **thời gian** (quota, giờ khóa, giới hạn từng ứng dụng, ngân sách nhóm). Ứng dụng bị
+    chặn hẳn vẫn bị chặn (trang web bị chặn cũng vậy, ở DNS proxy): tạm nghỉ là cho chơi thêm, không phải mở mọi thứ."""
+    entry = next((a for a in policy["apps"] if a["id"] == app), None)
+    if entry is not None and entry["rule"] == "block" and app not in allowed_apps:
+        return Decision("block", "app", "Bố mẹ đã chặn ứng dụng này.", remaining, cause="app")
+    end = until.strftime("%H:%M")
+    left = (until - now).total_seconds() / 60
+    mark = _milestone(left, policy["reminderMinutes"])
+    if mark is not None:
+        return Decision("remind", None, f"Còn {math.ceil(left)} phút là hết tạm nghỉ của bố mẹ ({end}), sau đó máy tính giờ như cũ.",
+                        remaining, mark, cause="pause")
+    return Decision("allow", None, f"Bố mẹ cho tạm nghỉ tới {end}: không tính giới hạn thời gian.", remaining, cause="pause")
+
+
 def evaluate(
     policy: Mapping,
     *,
@@ -118,19 +154,27 @@ def evaluate(
     app: str | None,
     allowed_apps: Collection[str] = (),
     parent_locked: bool = False,
+    paused_until: datetime | None = None,
 ) -> Decision:
     """`now` là giờ địa phương của gia đình (có múi giờ). `allowed_apps` là các ứng dụng phụ huynh vừa duyệt cho mở tạm.
-    `parent_locked`: phụ huynh vừa bấm "Khóa ngay"."""
+    `parent_locked`: phụ huynh vừa bấm "Khóa ngay". `paused_until`: đang "tạm nghỉ của phụ huynh" tới lúc này (cùng múi giờ với `now`)."""
     quota = quota_for(policy, now, bonus_minutes)
+    used_minutes = minutes_toward_quota(policy, used_minutes, used_by_app)
     remaining = max(0, math.ceil(quota - used_minutes))
+    group = _group_of(policy, app)
+    quota_free = group is not None and group in policy.get("quotaFreeGroups", ())
 
     # Lệnh khẩn của phụ huynh thắng mọi thứ và không có ân hạn: đề F4.2 đòi có hiệu lực trong 5 giây.
     if parent_locked:
         return Decision("block", "device", "Bố mẹ đã khóa máy. Máy mở lại khi bố mẹ mở khóa.", remaining, cause="parent")
+    if paused_until is not None and now < paused_until:
+        return _paused(policy, now, paused_until, app, allowed_apps, remaining)
 
     # Hết quota được xét trước khung giờ khóa, giống web: lý do "hết giờ" nói rõ hơn "đang giờ ngủ".
     left = quota - used_minutes
-    if left <= 0:
+    if left <= 0 and quota_free:
+        pass  # hết quota chung nhưng đang dùng nhóm không tính vào quota (vd học tập): vẫn dùng được, xét tiếp giờ khóa và quy tắc nhóm
+    elif left <= 0:
         # Ân hạn tính bằng thời gian dùng máy thật sau khi hết quota: 60 giây lưu bài, sau đó mới khóa.
         # Ngày quota 0 thì không có gì để lưu: khóa luôn.
         grace = GRACE_SECONDS + left * 60
@@ -158,9 +202,15 @@ def evaluate(
         mark = _milestone(until, reminder)
         if mark is not None:
             warnings.append((until, mark, f"Sắp tới giờ khóa máy: {upcoming['name']} lúc {upcoming['from']}.", "schedule"))
-    mark = _milestone(left, reminder)
+    mark = None if quota_free else _milestone(left, reminder)
     if mark is not None:
         warnings.append((left, mark, f"Còn {remaining} phút là hết giờ hôm nay.", "quota"))
+    budget = policy.get("groupBudgets", {}).get(group) if group is not None and app not in allowed_apps else None
+    if budget is not None:
+        group_left = budget - group_minutes(policy, group, used_by_app)
+        mark = _milestone(group_left, reminder)
+        if mark is not None:
+            warnings.append((group_left, mark, f"Còn {max(0, math.ceil(group_left))} phút cho nhóm {group} hôm nay.", "group"))
     if warnings:
         _, mark, reason, cause = min(warnings)
         return Decision("remind", None, reason, remaining, mark, cause=cause)

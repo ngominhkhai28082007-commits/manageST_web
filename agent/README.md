@@ -17,7 +17,7 @@ Agent là **bảo vệ tòa nhà** đặt trên máy của trẻ:
 
 ## Chạy thử
 
-Cần máy chủ đang chạy (xem `server/README.md`) và phụ huynh đã bấm "Tôi đồng ý, tạo mã ghép nối" trên web để có mã 6 số.
+Cần máy chủ đang chạy (xem `server/README.md`) và phụ huynh đã bấm "Tôi đồng ý, tạo mã ghép nối" trên web để có mã 8 ký tự (máy gửi kèm dấu vân tay: băm của mã máy Windows).
 
 ```bash
 cd agent
@@ -36,6 +36,8 @@ uv pip install --python .venv/Scripts/python.exe -e ".[dev]"      # ".[tray]" n�
 
 `--data-dir` đổi nơi lưu dữ liệu (mặc định `%LOCALAPPDATA%\OGK-Agent`), `--timezone` đổi múi giờ (mặc định `Asia/Ho_Chi_Minh`, phải khớp `OGK_TIMEZONE` của máy chủ).
 `run --heartbeat 5 --sample 2` rút ngắn chu kỳ để thử nhanh (mặc định 60 và 3 giây).
+`run --http-proxy [CỔNG]` bật thêm proxy HTTP/HTTPS cục bộ ở `127.0.0.1:8899` (điểm cộng của đề F2): với trang `http://` chặn được theo đường dẫn (danh sách "Đường dẫn bị chặn" của phụ huynh), với `https://` chỉ chặn theo tên miền vì **không giải mã HTTPS** (không cài chứng chỉ gốc giả, không đọc nội dung trang, không ghi đường dẫn nào). Đặt Windows dùng proxy này ở Cài đặt > Mạng và Internet > Proxy > Dùng máy chủ proxy, địa chỉ `127.0.0.1`, cổng `8899`.
+
 `dns-proxy [--port 53] [--upstream 8.8.8.8]` chạy riêng DNS proxy để thử bằng `nslookup tên-miền 127.0.0.1` (lát 5, mới chuyển tiếp, chưa chặn).
 `run --enforce` bật **chặn thật**: ứng dụng bị chặn được yêu cầu đóng êm (như bấm X, kịp lưu bài), quá 5 giây vẫn chạy thì bị đóng hẳn, và biểu tượng khay mở cửa sổ nói rõ lý do. Hết giờ, tới giờ ngủ hay bố mẹ bấm "Khóa ngay" thì máy khóa như Win+L; mở khóa mà vẫn bị chặn thì có 20 giây đọc lý do (cửa sổ Đồng hồ tự mở) rồi máy khóa lại. Không có `--enforce` thì agent chỉ ghi nhật ký. Không bao giờ đóng Explorer, Task Manager, màn hình khóa, terminal hay chính Giờ Xanh (`enforce_windows.PROTECTED`).
 

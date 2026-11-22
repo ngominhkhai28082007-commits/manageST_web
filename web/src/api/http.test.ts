@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, deviceAccessToken } from './http.ts'
+import { totpStepOf } from '../auth/authApi.ts'
+import { ApiError, api, deviceAccessToken } from './http.ts'
+import { PARENT_SESSION } from './session.ts'
 
 type Call = { path: string; auth: string | null }
 
@@ -55,5 +57,41 @@ describe('cặp token của máy trẻ (đề F5.4)', () => {
     expect(first).toMatch(/^ogka_/)
     expect(await deviceAccessToken('ogk_ba')).toBe(first)
     expect(await deviceAccessToken('ogk_ba', true)).not.toBe(first)
+  })
+})
+
+describe('phiên phụ huynh bằng cookie (đề F5.2)', () => {
+  it('không gửi token nào, luôn kèm cookie, và thao tác ghi mang mã chống CSRF', async () => {
+    const seen: { auth: string | null; csrf: string | null; credentials: RequestCredentials | undefined; method: string }[] = []
+    vi.stubGlobal('document', { cookie: 'gio=1; ogk_csrf=ma-chong-csrf' })
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const headers = init.headers as Record<string, string>
+      seen.push({ auth: headers['Authorization'] ?? null, csrf: headers['X-CSRF-Token'] ?? null, credentials: init.credentials, method: init.method! })
+      return new Response('{}', { status: 200 })
+    })
+    await api('GET', '/sync/parent', { token: PARENT_SESSION })
+    await api('POST', '/requests/r1/approve', { token: PARENT_SESSION, body: {} })
+    expect(seen).toEqual([
+      { auth: null, csrf: null, credentials: 'include', method: 'GET' },
+      { auth: null, csrf: 'ma-chong-csrf', credentials: 'include', method: 'POST' },
+    ])
+  })
+})
+
+describe('lỗi có mã cho máy đọc (xác thực hai bước, đề F5.1)', () => {
+  it('máy chủ đòi mã TOTP: web biết đó là bước nhập mã, và vẫn có câu tiếng Việt để hiện', async () => {
+    const detail = { code: 'totp_required', message: 'Nhập mã 6 số trong ứng dụng xác thực trên điện thoại.' }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ detail }), { status: 401 }))
+    const error = await api('POST', '/auth/login', { body: { id: 'an.me', password: 'x' } }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(totpStepOf(error)).toBe('required')
+    expect((error as ApiError).message).toBe(detail.message)
+  })
+
+  it('lỗi thường không bị hiểu nhầm là bước nhập mã', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ detail: 'Thông tin đăng nhập không đúng.' }), { status: 401 }))
+    const error = await api('POST', '/auth/login', { body: {} }).catch((e: unknown) => e)
+    expect(totpStepOf(error)).toBeUndefined()
+    expect((error as ApiError).code).toBeUndefined()
   })
 })

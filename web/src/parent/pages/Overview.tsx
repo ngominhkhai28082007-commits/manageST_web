@@ -120,7 +120,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
       </dl>
 
       <div className="flex flex-wrap items-stretch gap-4">
-        <div className="flex flex-[2_1_440px] flex-col [&>*]:flex-1">
+        <div className="flex min-w-0 flex-[2_1_440px] flex-col [&>*]:flex-1">
           <RequestsCard childId={childId} />
         </div>
         <Card title="Quota hôm nay" className="flex-[1_1_300px]">

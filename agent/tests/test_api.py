@@ -186,3 +186,33 @@ async def test_server_errors_and_dead_networks_are_retryable() -> None:
 def test_websocket_url_follows_the_http_scheme() -> None:
     assert ws_url("http://192.168.1.5:8000") == "ws://192.168.1.5:8000/ws/agent"
     assert ws_url("https://ogk.example/") == "wss://ogk.example/ws/agent"
+
+
+# ---- dấu vân tay của máy (E3, đề mục 4.3 P1) ----------------------------------------------------------------
+
+
+async def test_the_fingerprint_goes_with_the_code_and_with_every_refresh() -> None:
+    bodies: list[tuple[str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append((request.url.path, json.loads(request.content or b"{}")))
+        if request.url.path == "/enroll/refresh":
+            return httpx.Response(200, json={"accessToken": "ogka_1", "expiresIn": 900})
+        return httpx.Response(200, json={"claimToken": "c"})
+
+    fp = "f" * 64
+    await ServerClient("http://server", transport=httpx.MockTransport(handler), fingerprint=fp).claim("ABCD2345")
+    await ServerClient("http://server", "ogk_tok", transport=httpx.MockTransport(handler), fingerprint=fp).ack("c1", "applied")
+    assert bodies[0] == ("/enroll/claim", {"code": "ABCD2345", "deviceFingerprint": fp})
+    assert bodies[1] == ("/enroll/refresh", {"refreshToken": "ogk_tok", "deviceFingerprint": fp})
+
+
+def test_the_fingerprint_is_a_salted_hash_of_the_machine_id_not_the_id_itself() -> None:
+    from ogk_agent.fingerprint import from_machine_id, machine_fingerprint
+
+    guid = "5f1d3c2a-0000-4b6e-9a7d-123456789abc"
+    fp = from_machine_id(guid)
+    assert len(fp) == 64 and guid not in fp and fp == from_machine_id(guid.upper())  # cùng máy thì cùng dấu
+    assert from_machine_id(guid) != from_machine_id("another-machine")
+    current = machine_fingerprint()
+    assert current is None or (len(current) == 64 and current == machine_fingerprint())  # ổn định giữa các lần đọc

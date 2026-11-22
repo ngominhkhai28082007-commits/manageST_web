@@ -22,7 +22,7 @@ from .. import audit, categories
 from ..clock import aware
 from ..context import AppContext
 from ..deps import active_device, current_account, current_device, get_ctx, get_db
-from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Pairing, Policy, Request, UsageEvent
+from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Mission, Pairing, Policy, Request, UsageEvent
 from ..services import devices as device_service
 from ..services import policy as policy_service
 from ..services import reports as report_service
@@ -60,6 +60,7 @@ def _device(ctx: AppContext, device: Device) -> dict:
         "lastSeen": local_iso(ctx, device.last_seen) or "",
         "consent": _compact({"parentAt": local_iso(ctx, device.parent_consent_at), "childAt": local_iso(ctx, device.child_consent_at)}),
         "parentLocked": bool(device.parent_locked),
+        **_compact({"pausedUntil": local_iso(ctx, device_service.paused_until(ctx, device))}),
     }
 
 
@@ -165,6 +166,9 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         db.scalars(select(AuditEntry).where(AuditEntry.child_id.in_(child_ids)).order_by(AuditEntry.id.desc()).limit(MAX_AUDIT))
     )
     deletions = db.scalars(select(Deletion).where(Deletion.child_id.in_(child_ids)).order_by(Deletion.started_at))
+    missions = db.scalars(
+        select(Mission).where(Mission.child_id.in_(child_ids), Mission.status != "cancelled").order_by(Mission.created_at.desc(), Mission.id.desc()).limit(MAX_REQUESTS)
+    )
 
     return {
         "version": 1,
@@ -179,6 +183,16 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         "usage": _usage(db, ctx, child_ids, usage_days),
         "requests": [_request(ctx, r) for r in requests],
         "commands": [_command(ctx, c) for c in commands],
+        # Nhiệm vụ có thưởng giờ (đề F1, điểm cộng): trẻ và phụ huynh thấy cùng một danh sách.
+        "missions": [
+            _compact(
+                {
+                    "id": m.id, "childId": m.child_id, "title": m.title, "minutes": m.minutes, "status": m.status,
+                    "createdAt": local_iso(ctx, m.created_at), "doneAt": local_iso(ctx, m.done_at), "decidedAt": local_iso(ctx, m.decided_at),
+                }
+            )
+            for m in missions
+        ],
         # Giao diện đọc nhật ký theo thứ tự cũ -> mới. IP chỉ đi cùng gói của phụ huynh (Quy định 4: máy trẻ không nhận IP).
         "audit": [
             _compact({"id": str(e.id), "at": local_iso(ctx, e.at), "actor": e.actor, "childId": e.child_id, "action": e.action, "detail": e.detail, "ip": e.ip if parent_view else None})

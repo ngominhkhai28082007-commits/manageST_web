@@ -1,4 +1,4 @@
-import { CircleCheck, Clock, Laptop, Lock, LockOpen, Monitor, Plus, Trash2, X } from 'lucide-react'
+import { CircleCheck, Clock, Coffee, Laptop, Lock, LockOpen, Monitor, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Avatar } from '../../components/ui/Avatar.tsx'
@@ -22,6 +22,14 @@ import { EditChildDialog } from './EditChildDialog.tsx'
 
 const AVATAR_TONES = ['pink', 'yellow', 'blue'] as const
 
+/** Câu hiện trong lúc lệnh khẩn đang tới máy. */
+const URGENT_TEXT: Record<string, string> = {
+  'lock-now': 'Đang gửi lệnh khóa',
+  unlock: 'Đang gửi lệnh mở khóa',
+  pause: 'Đang gửi lệnh tạm nghỉ 2 giờ',
+  resume: 'Đang gửi lệnh kết thúc tạm nghỉ',
+}
+
 const STATUS: Record<DeviceStatus, { tone: BadgeTone; label: string; dot: boolean; tile: string }> = {
   online: { tone: 'accent', label: 'Đang kết nối', dot: true, tile: 'bg-accent-soft text-accent' },
   offline: { tone: 'warning', label: 'Ngoại tuyến', dot: true, tile: 'bg-warning-soft text-warning' },
@@ -30,7 +38,7 @@ const STATUS: Record<DeviceStatus, { tone: BadgeTone; label: string; dot: boolea
   revoked: { tone: 'neutral', label: 'Đã thu hồi', dot: false, tile: 'bg-gray-soft text-muted' },
 }
 
-const ROW = 'grid grid-cols-[minmax(0,1.3fr)_100px_minmax(0,1.4fr)_minmax(0,1.4fr)_200px] items-center gap-3'
+const ROW = 'grid min-w-[880px] grid-cols-[minmax(0,1.3fr)_100px_minmax(0,1.4fr)_minmax(0,1.4fr)_350px] items-center gap-3'
 
 export default function ChildrenDevices() {
   const { state } = useStore()
@@ -85,6 +93,7 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [removing, setRemoving] = useState<Device | null>(null)
   const [locking, setLocking] = useState<Device | null>(null)
+  const [pausing, setPausing] = useState<Device | null>(null)
 
   const devices = state.devices.filter((d) => d.childId === child.id)
   const dash = getChildDashboard(state, child.id)
@@ -96,9 +105,9 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
   const inFlight = deletionCommand?.state === 'sent' || deletionCommand?.state === 'received'
   const deletionDevice = deletionCommand ? state.devices.find((d) => d.id === deletionCommand.deviceId) : undefined
 
-  // Lệnh "Khóa ngay" / "Mở khóa" mới nhất còn đang trên đường tới máy: hiện tiến trình để phụ huynh biết máy đã nhận chưa.
+  // Lệnh khẩn (khóa, mở khóa, tạm nghỉ) mới nhất còn đang trên đường tới máy: hiện tiến trình để phụ huynh biết máy đã nhận chưa.
   const deviceIds = new Set(devices.map((d) => d.id))
-  const urgent = state.commands.filter((c) => deviceIds.has(c.deviceId) && (c.kind === 'lock-now' || c.kind === 'unlock')).at(-1)
+  const urgent = state.commands.filter((c) => deviceIds.has(c.deviceId) && c.kind in URGENT_TEXT).at(-1)
   const urgentInFlight = urgent?.state === 'sent' || urgent?.state === 'received'
   const urgentDevice = urgent ? state.devices.find((d) => d.id === urgent.deviceId) : undefined
 
@@ -151,7 +160,7 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
             </b>
             <span className="mt-0.5 block text-xs text-warning">Máy chủ đã xóa. Máy của trẻ sẽ xóa khi nhận lệnh.</span>
           </div>
-          <div className="min-w-[300px] flex-[0_1_400px]">
+          <div className="min-w-0 flex-[1_1_100%] sm:min-w-[300px] sm:flex-[0_1_400px]">
             <CommandProgress
               command={deletionCommand}
               deviceOffline={deletionDevice?.status === 'offline'}
@@ -186,7 +195,7 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
         </div>
       )}
 
-      <div role="table" aria-label={`Thiết bị của ${child.name}`}>
+      <div role="table" aria-label={`Thiết bị của ${child.name}`} className="relative max-lg:overflow-x-auto">
         <div role="row" className={cn(ROW, 'pb-2 text-xs font-semibold text-faint')}>
           <span role="columnheader">Thiết bị</span>
           <span role="columnheader">Hệ điều hành</span>
@@ -204,6 +213,8 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
             onRemove={() => setRemoving(d)}
             onLock={() => setLocking(d)}
             onUnlock={() => dispatch({ type: 'unlockDevice', deviceId: d.id })}
+            onPause={() => setPausing(d)}
+            onResume={() => dispatch({ type: 'resumeDevice', deviceId: d.id })}
           />
         ))}
       </div>
@@ -211,9 +222,9 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
       {urgentInFlight && urgent && (
         <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-gray-soft px-[18px] py-4">
           <b className="min-w-[230px] flex-1 text-sm">
-            {urgent.kind === 'lock-now' ? 'Đang gửi lệnh khóa' : 'Đang gửi lệnh mở khóa'} tới “{urgentDevice?.name}”
+            {URGENT_TEXT[urgent.kind]} tới “{urgentDevice?.name}”
           </b>
-          <div className="min-w-[300px] flex-[0_1_400px]">
+          <div className="min-w-0 flex-[1_1_100%] sm:min-w-[300px] sm:flex-[0_1_400px]">
             <CommandProgress
               command={urgent}
               deviceOffline={urgentDevice?.status === 'offline'}
@@ -289,6 +300,29 @@ function ChildCard({ child, tone, showDone, onDeleted, onDismissDone }: CardProp
         Màn hình minh bạch.
       </Dialog>
       <Dialog
+        open={pausing !== null}
+        onClose={() => setPausing(null)}
+        title={`Cho “${pausing?.name}” tạm nghỉ 2 giờ?`}
+        footer={
+          <>
+            <Button onClick={() => setPausing(null)}>Để sau</Button>
+            <Button
+              variant="primary"
+              icon={Coffee}
+              onClick={() => {
+                if (pausing) dispatch({ type: 'pauseDevice', deviceId: pausing.id })
+                setPausing(null)
+              }}
+            >
+              Tạm nghỉ 2 giờ
+            </Button>
+          </>
+        }
+      >
+        Trong 2 giờ, máy không tính quota, giờ khóa và giới hạn ứng dụng. Ứng dụng và trang web bị chặn vẫn bị chặn, và thời gian dùng vẫn được ghi.
+        Hết 2 giờ máy tự tính lại như cũ; bạn kết thúc sớm được. {child.name} sẽ thấy thông báo trên máy và thấy việc này trong Màn hình minh bạch.
+      </Dialog>
+      <Dialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
         title="Xóa máy này khỏi danh sách?"
@@ -321,9 +355,12 @@ type RowProps = {
   onRemove: () => void
   onLock: () => void
   onUnlock: () => void
+  onPause: () => void
+  onResume: () => void
 }
 
-function DeviceRow({ device: d, now, busy, onRemove, onLock, onUnlock }: RowProps) {
+function DeviceRow({ device: d, now, busy, onRemove, onLock, onUnlock, onPause, onResume }: RowProps) {
+  const paused = d.pausedUntil !== undefined && d.pausedUntil > now ? d.pausedUntil : null
   const status = STATUS[d.status]
   const Icon = d.name.toLowerCase().includes('laptop') ? Laptop : Monitor
   const consent =
@@ -361,6 +398,12 @@ function DeviceRow({ device: d, now, busy, onRemove, onLock, onUnlock }: RowProp
             Đang khóa
           </Badge>
         )}
+        {paused && (d.status === 'online' || d.status === 'offline') && (
+          <Badge tone="accent">
+            <Coffee className="size-3.5" aria-hidden />
+            Tạm nghỉ tới {formatClock(paused)}
+          </Badge>
+        )}
         {seenLabel && <span className="text-xs text-faint">{seenLabel}</span>}
       </div>
       <span role="cell" className={cn('text-[13px]', d.consent.parentAt ? 'text-muted' : 'text-faint')}>
@@ -377,6 +420,15 @@ function DeviceRow({ device: d, now, busy, onRemove, onLock, onUnlock }: RowProp
           </button>
         ) : (
           <div className="flex items-center justify-end gap-3">
+            {paused ? (
+              <Button size="sm" disabled={busy} onClick={onResume}>
+                Kết thúc tạm nghỉ
+              </Button>
+            ) : (
+              <Button size="sm" icon={Coffee} disabled={busy} onClick={onPause}>
+                Tạm nghỉ 2 giờ
+              </Button>
+            )}
             {d.parentLocked ? (
               <Button size="sm" icon={LockOpen} disabled={busy} onClick={onUnlock}>
                 Mở khóa
@@ -386,7 +438,7 @@ function DeviceRow({ device: d, now, busy, onRemove, onLock, onUnlock }: RowProp
                 Khóa ngay
               </Button>
             )}
-            <Link to="/phu-huynh/chinh-sach" className="text-[13px] font-semibold text-primary underline underline-offset-4">
+            <Link to="/phu-huynh/chinh-sach" className="text-[13px] font-semibold whitespace-nowrap text-primary underline underline-offset-4">
               Chi tiết
             </Link>
           </div>

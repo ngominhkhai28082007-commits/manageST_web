@@ -53,7 +53,7 @@ export function PairingStep({ deviceId, onCancel }: Props) {
   const expired = left <= 0
   const fraction = Math.min(Math.max(left / CODE_LIFETIME_MIN, 0), 1)
   const circumference = 2 * Math.PI * 16
-  const code = `${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}`
+  const code = `${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`
   const declined = pairing.state === 'child-declined'
   const codeEntered = pairing.state === 'code-entered'
 
@@ -93,7 +93,7 @@ export function PairingStep({ deviceId, onCancel }: Props) {
             role="img"
             aria-label={`Mã ghép nối ${code}`}
             className={cn(
-              'rounded-card border px-3 py-[22px] text-center text-[54px] leading-[1.1] font-bold tracking-[0.06em] tabular-nums transition-colors duration-200',
+              'rounded-card border px-3 py-[22px] text-center text-[clamp(30px,10vw,54px)] leading-[1.1] whitespace-nowrap font-bold tracking-[0.06em] tabular-nums transition-colors duration-200',
               expired ? 'border-line bg-gray-soft text-faint line-through' : 'border-blue-light/60 bg-primary-soft',
             )}
           >

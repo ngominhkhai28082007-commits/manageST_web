@@ -207,6 +207,14 @@ class LocalStore:
     def set_parent_lock(self, locked: bool) -> None:
         self._set("parent_lock", "1" if locked else "0")
 
+    def paused_until(self) -> datetime | None:
+        """"Tạm nghỉ của phụ huynh" kéo tới lúc nào (giờ thật, UTC). Nằm trong sổ tay nên tắt mở agent không làm mất hay kéo dài."""
+        raw = self._get("paused_until")
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+
+    def set_paused_until(self, until: datetime | None) -> None:
+        self._set("paused_until", iso(until) if until else "")
+
     def mark_applied(self, command_id: str) -> None:
         """Nhớ lệnh nào đã áp dụng xong. Agent sập trước khi kịp báo "đã áp dụng" thì lệnh quay lại, nhưng không được cộng giờ lần nữa."""
         with self._db:

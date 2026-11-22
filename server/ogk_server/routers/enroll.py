@@ -16,16 +16,16 @@ from ..context import AppContext
 from ..deps import ACTIVE, current_account, get_ctx, get_db, owned_device
 from ..models import Account, Child, Device, Pairing
 from ..schemas import AccessOut, ClaimIn, ClaimOut, ConsentIn, ConsentOut, EnrollStartIn, PairingOut, RefreshIn
-from ..security import DEVICE_REFRESH_PREFIX, hash_secret, make_device_access_token, new_claim_token, new_device_token, new_six_digits
+from ..security import DEVICE_REFRESH_PREFIX, hash_secret, make_device_access_token, new_claim_token, new_device_token, new_pairing_code
 from ..services import policy as policy_service
 
 router = APIRouter(prefix="/enroll", tags=["enroll"])
 
 
 def _fresh_code(db: Session) -> str:
-    """Mã 6 số chưa có pairing nào đang dùng (để một mã chỉ ứng với một máy)."""
+    """Mã 8 ký tự chưa có pairing nào đang dùng (để một mã chỉ ứng với một máy)."""
     while True:
-        code = new_six_digits()
+        code = new_pairing_code()
         if db.scalars(select(Pairing).where(Pairing.code == code, Pairing.state.in_(("waiting", "code-entered")))).first() is None:
             return code
 
@@ -111,19 +111,21 @@ def cancel(
 
 @router.post("/claim", response_model=ClaimOut)
 def claim(body: ClaimIn, request: Request, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> ClaimOut:
-    """Trẻ nhập mã 6 số. Đúng thì nhận về nội dung đồng thuận để đọc, và một claim_token dùng cho bước đồng ý."""
+    """Trẻ nhập mã 8 ký tự (agent gửi kèm dấu vân tay máy). Đúng thì nhận về nội dung đồng thuận để đọc, và một claim_token
+    dùng cho bước đồng ý."""
     client = request.client.host if request.client else "unknown"
     if not ctx.claim_attempts.hit(client):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Nhập mã sai quá nhiều lần. Hãy thử lại sau một phút.")
     pairing = db.scalars(select(Pairing).where(Pairing.code == body.code, Pairing.state.in_(("waiting", "code-entered")))).first()
     if pairing is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mã chưa đúng. Kiểm tra lại 6 số.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mã chưa đúng. Kiểm tra lại 8 ký tự.")
     if aware(pairing.expires_at) < ctx.clock.now():
         raise HTTPException(status.HTTP_410_GONE, "Mã đã hết hạn. Nhờ bố mẹ tạo mã mới.")
     claim_token = new_claim_token()
     pairing.state = "code-entered"
     pairing.claim_token_hash = hash_secret(claim_token)
     device = pairing.device
+    device.fingerprint = body.device_fingerprint
     return ClaimOut(
         claim_token=claim_token,
         device_name=device.name,
@@ -177,6 +179,9 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db), ctx: AppContext = De
     )
     if device is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token làm mới không hợp lệ.")
+    if device.fingerprint and body.device_fingerprint != device.fingerprint:
+        # Token làm mới bị chép sang máy khác (hoặc sổ tay của máy khác): không cấp. Agent sẽ coi như chưa ghép nối.
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token này thuộc về một máy khác.")
     if device.status not in ACTIVE:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Thiết bị này đã ngừng được quản lý (thu hồi đồng thuận hoặc đã gỡ). Hãy ngừng ghi dữ liệu."

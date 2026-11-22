@@ -39,16 +39,16 @@ Ba nguyên tắc xuyên suốt:
 
 ### 3.1 Ghép nối có đồng ý của trẻ
 
-1. Phụ huynh đọc chính sách, tạo mã 6 số (hết hạn sau 10 phút): `server/ogk_server/routers/enroll.py` → `start`. Máy ở trạng thái `pending`.
+1. Phụ huynh đọc chính sách, tạo mã 8 ký tự (chữ in hoa và số, bỏ 0/O, 1/I/L, U) (hết hạn sau 10 phút): `server/ogk_server/routers/enroll.py` → `start`. Máy ở trạng thái `pending`.
    Trước khi nói gì với máy chủ, agent chọn chứng chỉ để **ghim** (E1, `agent/ogk_agent/tls.py`, `cli._certificate_to_pin`): CA của gia đình (`--ca`), hoặc chứng chỉ máy chủ đang trình mà dấu vân tay SHA-256 khớp `--fingerprint` hay được bố mẹ xác nhận bằng mắt. `http://` tới máy khác bị từ chối.
-2. Trẻ nhập mã: `enroll.py` → `claim`. Giới hạn 10 lần mỗi phút mỗi IP. Server trả nội dung đồng thuận (`content.py`) và một `claim_token`.
+2. Trẻ nhập mã (agent gửi kèm **dấu vân tay**: SHA-256 có muối của `MachineGuid`, `agent/ogk_agent/fingerprint.py`): `enroll.py` → `claim`. Giới hạn 10 lần mỗi phút mỗi IP. Server trả nội dung đồng thuận (`content.py`) và một `claim_token`.
 3. Trẻ **tự gõ "đồng ý"**: `agent/ogk_agent/enroll.py` → `is_agreement`, `pair`. Gõ gì khác hoặc để trống đều là không đồng ý.
 4. Server nhận `consent`: `enroll.py` → `consent`. Đồng ý thì cấp **cặp token** (E2): token làm mới `ogk_...` trả **một lần** (chỉ lưu bản băm SHA-256) và token truy cập `ogka_...` hạn 15 phút; máy thành `online`. Không đồng ý vẫn được báo lên và ghi nhật ký.
    Từ đó mọi API và kênh chuông dùng token truy cập; còn dưới 60 giây hay bị 401 thì agent gọi `POST /enroll/refresh` bằng token làm mới để lấy cái mới (`api.ServerClient.access_token`). Máy đã thu hồi thì `refresh` trả 403.
 5. Agent lưu token (mã hóa DPAPI) và chứng chỉ đã ghim vào sổ tay, `state = active`: `agent/ogk_agent/store.py` → `save_credentials`.
 6. Lệnh: `agent/ogk_agent/cli.py` → `_pair`. Tab trẻ giả lập trên web: `web/src/child/RemotePairingFlow.tsx`.
 
-**Mạng:** mọi bước là HTTP chạy trên TCP (cổng 8000 khi thử; 443 hoặc 8443 khi bật TLS). Agent là bên **chủ động gọi ra** (kết nối *outbound*): máy trẻ thường nằm sau NAT của router nhà nên máy chủ không gọi vào được, và nhờ vậy máy trẻ không phải mở cổng nào. Mã 6 số chỉ an toàn nhờ **giới hạn tần suất ở tầng ứng dụng** (10 lần mỗi phút mỗi IP, `ratelimit.py`), vì ai gọi được `/enroll/claim` cũng thử mã được. `claim_token` và token thiết bị là *bearer token* (ai cầm cũng dùng được) nên ngoài môi trường thử bắt buộc đi qua TLS: TLS chống nghe lén, chống sửa giữa đường và cho agent biết mình đang nói chuyện với đúng máy chủ. Agent không tin kho CA của Windows mà chỉ tin chứng chỉ đã ghim, và việc kiểm nằm trong bắt tay TLS (OpenSSL so chuỗi chứng chỉ với neo trước khi bắt tay xong), nên máy chủ giả mạo bị cắt trước khi agent gửi byte HTTP đầu tiên (dòng `Authorization: Bearer ...`). Cùng neo dùng cho kênh chuông `wss://`.
+**Mạng:** mọi bước là HTTP chạy trên TCP (cổng 8000 khi thử; 443 hoặc 8443 khi bật TLS). Agent là bên **chủ động gọi ra** (kết nối *outbound*): máy trẻ thường nằm sau NAT của router nhà nên máy chủ không gọi vào được, và nhờ vậy máy trẻ không phải mở cổng nào. Mã 8 ký tự (khoảng 6,6 × 10^11 khả năng) vẫn cần nhờ **giới hạn tần suất ở tầng ứng dụng** (10 lần mỗi phút mỗi IP, `ratelimit.py`), vì ai gọi được `/enroll/claim` cũng thử mã được. `claim_token` và token thiết bị là *bearer token* (ai cầm cũng dùng được) nên ngoài môi trường thử bắt buộc đi qua TLS: TLS chống nghe lén, chống sửa giữa đường và cho agent biết mình đang nói chuyện với đúng máy chủ. Agent không tin kho CA của Windows mà chỉ tin chứng chỉ đã ghim, và việc kiểm nằm trong bắt tay TLS (OpenSSL so chuỗi chứng chỉ với neo trước khi bắt tay xong), nên máy chủ giả mạo bị cắt trước khi agent gửi byte HTTP đầu tiên (dòng `Authorization: Bearer ...`). Cùng neo dùng cho kênh chuông `wss://`.
 
 ### 3.2 Đếm giờ (mỗi 3 giây)
 
@@ -172,7 +172,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 **Đề cho hai lựa chọn: "chứng minh vẫn bị chặn hoặc giải thích giới hạn".**
 
 - **Giải thích giới hạn** (làm được ngay): đoạn trên, cộng bảng bên dưới.
-- **Chứng minh vẫn bị chặn** (cần DNS proxy và quy tắc tường lửa): làm theo thứ tự ① bật proxy và quy tắc chặn cổng 53; ② bằng quyền quản trị, đặt DNS card mạng thành `8.8.8.8`; ③ chạy `nslookup tenmien-bi-chan.example 8.8.8.8` rồi mở trang bằng trình duyệt: truy vấn **hết thời gian chờ** vì gói bị loại, trang không mở được (kết quả là "mất DNS" chứ không phải "lách được"); ④ quan sát agent phát hiện DNS khác `127.0.0.1`, đặt lại và ghi sự kiện; ⑤ chụp Wireshark gói UDP 53 đi tới `8.8.8.8` không có phản hồi. Nếu **không** có quy tắc tường lửa thì ghi nhận đúng là vượt được và nêu đây là giới hạn.
+- **Chứng minh vẫn bị chặn** (cần DNS proxy và quy tắc tường lửa, **mã đã có từ 22/11/2026**: `install-service --enforce` thêm luật chặn UDP/TCP 53 và TCP 853 đi ra cho người dùng đăng nhập, agent chạy dưới SYSTEM không bị chặn; `service.FIREWALL_RULES`): làm theo thứ tự ① bật proxy và quy tắc chặn cổng 53; ② bằng quyền quản trị, đặt DNS card mạng thành `8.8.8.8`; ③ chạy `nslookup tenmien-bi-chan.example 8.8.8.8` rồi mở trang bằng trình duyệt: truy vấn **hết thời gian chờ** vì gói bị loại, trang không mở được (kết quả là "mất DNS" chứ không phải "lách được"); ④ quan sát agent phát hiện DNS khác `127.0.0.1`, đặt lại và ghi sự kiện; ⑤ chụp Wireshark gói UDP 53 đi tới `8.8.8.8` không có phản hồi. Nếu **không** có quy tắc tường lửa thì ghi nhận đúng là vượt được và nêu đây là giới hạn.
 
 **Biện pháp theo tầng, từ rẻ đến đắt:**
 
@@ -185,7 +185,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 
 | Cách | Vì sao qua được | Đối phó | Còn lại |
 |---|---|---|---|
-| **DNS-over-HTTPS** trong trình duyệt (Chrome, Edge, Firefox) | Truy vấn đi trong HTTPS cổng 443 tới máy chủ DoH, hòa lẫn với lưu lượng web, không dùng cổng 53 | Chặn tên miền DoH phổ biến (`docs/du-lieu-kiem-thu/doh-diem-cuoi.csv`); trả `NXDOMAIN` cho tên canary `use-application-dns.net` (Firefox hiểu "mạng có bộ lọc" và tự tắt DoH); đặt chính sách máy tắt DoH cho Chrome và Edge (khóa `DnsOverHttpsMode`) | Máy chủ DoH lạ hoặc địa chỉ IP trực tiếp |
+| **DNS-over-HTTPS** trong trình duyệt (Chrome, Edge, Firefox) | Truy vấn đi trong HTTPS cổng 443 tới máy chủ DoH, hòa lẫn với lưu lượng web, không dùng cổng 53 | Chặn tên miền DoH phổ biến (`docs/du-lieu-kiem-thu/doh-diem-cuoi.csv`); trả `NXDOMAIN` cho tên canary `use-application-dns.net` (Firefox hiểu "mạng có bộ lọc" và tự tắt DoH); đặt chính sách máy tắt DoH cho Chrome, Edge, Brave (khóa `DnsOverHttpsMode`) và Firefox (`DNSOverHTTPS`). **Đã có mã từ 22/11/2026** (`agent/ogk_agent/doh.py`, `service.DOH_POLICIES`) | Máy chủ DoH lạ hoặc địa chỉ IP trực tiếp |
 | **DNS-over-TLS** | Cổng 853 | Chặn TCP 853 đi ra | Ít trình duyệt dùng |
 | **VPN, proxy công cộng, Tor** | Toàn bộ lưu lượng, kể cả DNS, vào đường hầm mã hóa | Ghi nhận cài đặt VPN và card mạng ảo mới | Không chặn triệt để ở tầng mạng; dựa vào đồng thuận |
 | **Truy cập bằng địa chỉ IP** | Không qua DNS | Chặn theo IP bằng WFP | Danh sách IP của một tên miền đổi liên tục (cuộc chạy đua) |

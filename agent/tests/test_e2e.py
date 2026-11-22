@@ -26,7 +26,7 @@ from ogk_agent.actions import LogOnlyActions  # noqa: E402
 from ogk_agent.agent import Agent  # noqa: E402
 from ogk_agent.api import Revoked, ServerClient  # noqa: E402
 from ogk_agent.chime import listen  # noqa: E402
-from ogk_agent.clock import Clock, utcnow  # noqa: E402
+from ogk_agent.clock import Clock, parse_iso, utcnow  # noqa: E402
 from ogk_agent.config import AgentConfig  # noqa: E402
 from ogk_agent.enroll import pair  # noqa: E402
 from ogk_agent.local_api import LocalApi  # noqa: E402
@@ -319,6 +319,21 @@ async def test_extra_time_from_the_parent_is_applied_on_both_sides(world: World)
     assert world.agent.decide(None).remaining_minutes == server_view["quotaToday"]
 
 
+async def test_a_parents_two_hour_pause_reaches_the_agent_and_both_sides_see_when_it_ends(world: World) -> None:
+    """Đề F4 (điểm cộng): tạm nghỉ của phụ huynh 2 giờ, có ghi log, trẻ thấy."""
+    await world.agent.sync_once()
+    device_id = world.parent.get("/devices", params={"childId": world.child_id}).json()[0]["id"]
+    assert world.parent.post(f"/devices/{device_id}/pause").status_code == 201
+    await world.agent.sync_once()
+    agent_end = world.agent.view()["pausedUntil"]
+    server_end = world.parent.get("/devices", params={"childId": world.child_id}).json()[0]["pausedUntil"]
+    assert agent_end and server_end
+    assert abs((parse_iso(agent_end) - parse_iso(server_end)).total_seconds()) < 5  # cùng một mốc ở hai nơi
+    assert world.agent.decide(None).cause == "pause"
+    seen = [v["action"] for v in (await world.client.transparency())["parentViews"]]
+    assert "Tạm nghỉ kiểm soát 2 giờ" in seen
+
+
 async def test_deleting_all_data_beats_minutes_that_were_still_waiting_to_be_sent(world: World) -> None:
     await world.agent.sync_once()
     world.agent.meter.record("chrome", 300)  # 5 phút chưa kịp gửi
@@ -391,6 +406,26 @@ async def test_the_child_asks_for_time_through_the_tray_port_and_the_parents_ans
         assert today["bonusMinutes"] == 30 and today["quotaMinutes"] == before + 30
         mine = await asyncio.to_thread(tray.my_requests)
         assert mine[0]["id"] == asked["id"] and mine[0]["status"] == "approved"
+    finally:
+        await api.stop()
+
+
+async def test_a_mission_reported_done_on_the_tray_and_approved_by_the_parent_adds_time(world: World, tmp_path: Path) -> None:
+    """Đề F1 (điểm cộng): phụ huynh giao nhiệm vụ, trẻ bấm "Xong rồi" trên Tray, phụ huynh duyệt thì agent cộng giờ."""
+    await world.agent.sync_once()
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        tray = LocalClient(tmp_path)
+        before = (await asyncio.to_thread(tray.status))["today"]["quotaMinutes"]
+        given = world.parent.post(f"/children/{world.child_id}/missions", json={"title": "Dọn góc học tập", "minutes": 20}).json()
+        [seen] = await asyncio.to_thread(tray.my_missions)
+        assert seen["id"] == given["id"] and seen["status"] == "open"
+        assert (await asyncio.to_thread(tray.mission_done, given["id"]))["status"] == "done"
+        assert world.parent.post(f"/missions/{given['id']}/approve").status_code == 200
+        await world.agent.sync_once()  # lệnh cộng giờ tới agent
+        assert (await asyncio.to_thread(tray.status))["today"]["quotaMinutes"] == before + 20
+        assert (await asyncio.to_thread(tray.my_missions))[0]["status"] == "approved"
     finally:
         await api.stop()
 

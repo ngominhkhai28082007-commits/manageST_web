@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button.tsx'
+import { OtpInput } from '../../components/ui/OtpInput.tsx'
 import { PasswordField } from '../../components/ui/PasswordField.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
 import { useAuthApi } from '../authApi.ts'
@@ -23,6 +24,9 @@ export default function Login() {
   const [failure, setFailure] = useState<{ title?: string; message: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [googleOpen, setGoogleOpen] = useState(false)
+  // Mật khẩu đúng và tài khoản bật xác thực hai bước: bước thứ hai là nhập mã 6 số.
+  const [totpStep, setTotpStep] = useState(false)
+  const [code, setCode] = useState('')
   // Rời màn hình khi đang chờ máy chủ thì đừng cập nhật gì nữa.
   const mounted = useRef(true)
   useEffect(() => {
@@ -51,7 +55,61 @@ export default function Login() {
       return
     }
     setLoading(false)
+    if (result.totp) {
+      setTotpStep(true)
+      return
+    }
     setFailure({ title: result.title, message: result.message })
+  }
+
+  const submitCode = async (e: FormEvent) => {
+    e.preventDefault()
+    if (loading) return
+    if (code.length < 6) {
+      setFailure({ title: 'Mã chưa đủ 6 số.', message: 'Nhập đủ 6 số đang hiện trong ứng dụng xác thực.' })
+      return
+    }
+    setLoading(true)
+    setFailure(null)
+    const result = await auth.login(id, password, code)
+    if (!mounted.current) return
+    if (result.ok) {
+      navigate(routeState?.from ?? '/phu-huynh/tong-quan', { replace: true })
+      return
+    }
+    setLoading(false)
+    setCode('')
+    setFailure({ title: result.totp ? 'Mã chưa đúng.' : result.title, message: result.message })
+  }
+
+  if (totpStep) {
+    return (
+      <AuthLayout title="Xác thực hai bước" subtitle="Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Giờ Xanh.">
+        {failure && (
+          <Notice tone="error" title={failure.title ?? 'Chưa đăng nhập được.'}>
+            {failure.message}
+          </Notice>
+        )}
+        <form className="flex flex-col gap-4" onSubmit={submitCode} noValidate>
+          <OtpInput label="Mã xác thực 6 số" value={code} onChange={setCode} invalid={failure !== null} autoFocus />
+          <p className="text-[13px] text-muted">Mã đổi mỗi 30 giây. Nếu vừa đổi, nhập mã mới đang hiện.</p>
+          <Button type="submit" variant="primary" className="h-12 w-full" loading={loading}>
+            {loading ? 'Đang kiểm tra…' : 'Đăng nhập'}
+          </Button>
+        </form>
+        <button
+          type="button"
+          onClick={() => {
+            setTotpStep(false)
+            setCode('')
+            setFailure(null)
+          }}
+          className="self-center rounded-md text-sm font-semibold text-primary underline underline-offset-4"
+        >
+          Quay lại
+        </button>
+      </AuthLayout>
+    )
   }
 
   return (

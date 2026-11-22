@@ -140,7 +140,7 @@ Khi trình bày, nên chạy máy chủ với `OGK_OFFLINE_AFTER_SECONDS` nhỏ 
 ### 3.8. Kịch bản trình bày gợi ý (chế độ máy chủ thật)
 
 1. Đăng ký tài khoản phụ huynh.
-2. Thêm thiết bị: nhập thông tin trẻ, đọc và đồng ý, nhận mã 6 số.
+2. Thêm thiết bị: nhập thông tin trẻ, đọc và đồng ý, nhận mã 8 ký tự.
 3. Ở tab thứ hai, nhập mã, đọc, đồng ý. Tab phụ huynh tự chuyển sang "Đã ghép nối thành công" mà không cần tải lại.
 4. Ở tab máy trẻ, mở Công cụ demo, bấm "Cộng 15 phút sử dụng" vài lần. Tab phụ huynh thấy "Đã dùng hôm nay" tăng và biểu đồ có số liệu.
 5. Máy trẻ bấm "Xin thêm giờ". Tab phụ huynh thấy yêu cầu, bấm "Duyệt". Chỉ khoảng một giây sau, lệnh tới máy trẻ (nhờ WebSocket) và đã áp dụng.
@@ -182,7 +182,7 @@ Lấy ví dụ phụ huynh bấm "Duyệt 30 phút":
 6. Xong, kho **hỏi lại trạng thái từ máy chủ** và thay bản lạc quan bằng bản thật. Nếu máy chủ từ chối (ví dụ yêu cầu đã được xử lý ở nơi khác), bản của máy chủ thắng, giao diện tự trở về đúng, và hiện một dòng báo lỗi dễ hiểu bằng tiếng Việt.
 7. Trong lúc có thay đổi đang gửi, các lần hỏi định kỳ bị bỏ qua để màn hình không giật lùi.
 
-Hai nhóm hành động **không** cập nhật lạc quan, vì kết quả do máy chủ quyết định: tạo mã ghép nối (mã 6 số do máy chủ sinh) và các nút số liệu của Công cụ demo (tên ứng dụng mới do máy chủ nhận diện).
+Hai nhóm hành động **không** cập nhật lạc quan, vì kết quả do máy chủ quyết định: tạo mã ghép nối (mã 8 ký tự do máy chủ sinh) và các nút số liệu của Công cụ demo (tên ứng dụng mới do máy chủ nhận diện).
 
 ### 4.4. Luồng bên máy chủ cho một yêu cầu
 
@@ -285,7 +285,7 @@ Toàn bộ dữ liệu thật nằm trong **một file SQLite** (`ogk.db`). SQLi
 | `otp_codes` | Mã OTP quên mật khẩu: **bản băm** của mã, hạn dùng, số lần nhập sai, đã dùng chưa |
 | `children` | Trẻ: tên, năm sinh, thuộc tài khoản nào |
 | `devices` | Thiết bị: tên, hệ điều hành, trạng thái, lần cuối báo về, **bản băm** token thiết bị, thời điểm hai bên đồng ý |
-| `pairings` | Mã ghép nối 6 số, hạn, trạng thái (đang chờ, đã nhập mã, trẻ đồng ý, trẻ từ chối) |
+| `pairings` | Mã ghép nối 8 ký tự, hạn, trạng thái (đang chờ, đã nhập mã, trẻ đồng ý, trẻ từ chối) |
 | `policies` | Chính sách của mỗi trẻ (quota, lịch, ứng dụng, tên miền) lưu dạng JSON, kèm số phiên bản và số phút cho thêm hôm nay |
 | `usage_events` | Sự kiện sử dụng: chỉ có **tên ứng dụng hoặc tên miền**, số phút, thời điểm |
 | `requests` | Yêu cầu của trẻ và quyết định của phụ huynh |
@@ -303,7 +303,7 @@ Toàn bộ dữ liệu thật nằm trong **một file SQLite** (`ogk.db`). SQLi
 
 | Nơi | Khóa | Chứa gì | Sống bao lâu |
 |---|---|---|---|
-| `localStorage` | `gio-xanh:token` | Token đăng nhập của phụ huynh | Tới khi đăng xuất hoặc hết hạn |
+| Cookie (HttpOnly) | `ogk_session`, `ogk_csrf` | Phiên đăng nhập của phụ huynh và mã chống CSRF; `localStorage` `gio-xanh:token` chỉ còn dấu "cookie" | 12 giờ hoặc tới khi đăng xuất |
 | `localStorage` | `gio-xanh:device` | Token thiết bị và mã thiết bị (nhận **một lần** lúc trẻ đồng ý) | Tới khi gỡ app hoặc quên máy |
 | `localStorage` | `gio-xanh:child` | Trẻ đang được chọn ở dashboard (chỉ là lựa chọn giao diện) | Lâu dài |
 | `localStorage` | `gio-xanh:v1` | **Chỉ ở chế độ bấm thử:** toàn bộ kho dữ liệu giả | Lâu dài |
@@ -465,8 +465,8 @@ Token đăng nhập là một **JWT** (JSON Web Token) ký bằng **HS256** (thu
 
 ### 9.4. Lưu token ở trình duyệt và đăng xuất
 
-- Web lưu token trong `localStorage` và gắn vào header `Authorization` mỗi lần gọi. Lưu ở `localStorage` đơn giản và chịu được tải lại trang, nhưng nếu trang bị chèn mã độc (XSS) thì mã đó đọc được token. Cách an toàn hơn là cookie `HttpOnly` kèm biện pháp chống CSRF; đây là điểm cần cân nhắc khi chạy thật.
-- **Đăng xuất:** web xóa token khỏi `localStorage`. Vì token không lưu phía máy chủ, token cũ vẫn "hợp lệ" tới khi hết hạn (hoặc tới khi đổi mật khẩu làm tăng epoch). Đây là đánh đổi của kiểu token không lưu trạng thái.
+- **Từ 22/11/2026 (đề F5.2):** máy chủ đặt cookie phiên `ogk_session` **HttpOnly** (JavaScript không đọc được, nên mã độc chèn vào trang không lấy được phiên), SameSite=Lax, Secure khi chạy thật; web gọi API cùng nguồn qua proxy `/api` để cookie đi kèm, và gửi header `X-CSRF-Token` (lấy từ cookie `ogk_csrf`) cho mọi thao tác ghi. Trình duyệt chỉ nhớ dấu "đang đăng nhập bằng cookie", không giữ token.
+- **Đăng xuất:** web gọi `POST /auth/logout`, máy chủ xóa phiên khỏi cơ sở dữ liệu và xóa cookie: mã phiên cũ, kể cả bản đã bị chép, không dùng được nữa.
 - **Nhiều tab:** tab nào đăng nhập hoặc đăng xuất thì các tab khác nhận biết nhờ sự kiện `storage` của trình duyệt và tự theo.
 - **Trước khi vào trang phụ huynh,** web chờ lần tải trạng thái đầu tiên xong, nên không bị nháy ra trang Đăng nhập khi tải lại trang.
 
@@ -494,7 +494,7 @@ Với Google, quy tắc là: nếu email đã có tài khoản thì đăng nhậ
 | Token đăng nhập (JWT) | Phụ huynh | Đăng nhập, đăng ký | 12 giờ | Không lưu (chỉ lưu số epoch của tài khoản) |
 | Mã OTP | Phụ huynh | Quên mật khẩu | 5 phút, 5 lần thử | Bản băm scrypt |
 | Reset token (JWT) | Phụ huynh | Nhập đúng OTP | 10 phút, dùng một lần | Không lưu |
-| Mã ghép nối 6 số | Phụ huynh đọc cho trẻ | Thêm thiết bị | 10 phút | Nguyên văn (cần cho phụ huynh xem lại, sống ngắn) |
+| Mã ghép nối 8 ký tự | Phụ huynh đọc cho trẻ | Thêm thiết bị | 10 phút | Nguyên văn (cần cho phụ huynh xem lại, sống ngắn) |
 | Claim token | Máy trẻ | Nhập đúng mã ghép nối | Trong hạn mã ghép nối | Bản băm SHA-256 |
 | Token thiết bị | Máy trẻ | Trẻ đồng ý | Tới khi thu hồi hoặc gỡ | Bản băm SHA-256 |
 
@@ -626,7 +626,7 @@ Ghi rõ để không ai hiểu nhầm:
 | **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Mới xong lát 1 và 2 trong 5** (thư mục `agent/`): ghép nối có đồng ý của trẻ, heartbeat, tải chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, nhận lệnh qua WebSocket, ngừng ghi khi bị thu hồi. Lát 2 thêm biểu tượng ở khay hệ thống cho trẻ (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ). Chạy bằng dòng lệnh và **chưa chặn thật** (chỉ ghi nhật ký và báo cho trẻ). Còn: chặn thật, Windows Service, DNS Proxy. Chi tiết ở `agent/README.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
 | Gửi SMS OTP | **Chưa nối cổng SMS.** Có chế độ phát triển trả mã trong phản hồi. Phần còn lại của luồng OTP đã làm và kiểm thử |
 | Đăng nhập Google | **Giả lập.** Máy chủ tin email gửi lên, chưa kiểm tra `id_token` do Google ký |
-| Token lưu ở `localStorage` | Chấp nhận được khi thử; chạy thật nên cân nhắc cookie `HttpOnly` |
+| Phiên phụ huynh | **Đã làm 22/11/2026:** cookie HttpOnly, chống CSRF, đăng xuất hủy phiên phía máy chủ |
 | Token WebSocket đặt trên địa chỉ | Do trình duyệt không cho gắn header; chạy thật nên dùng vé ngắn hạn dùng một lần |
 | Giới hạn tần suất nằm trong bộ nhớ | Chỉ đúng khi chạy một tiến trình. Chạy nhiều tiến trình phải chuyển bộ đếm sang nơi dùng chung |
 | Giới hạn xin mã OTP theo số điện thoại | Mới có giới hạn chung theo IP; nên bổ sung giới hạn riêng khi nối SMS thật |
@@ -635,7 +635,7 @@ Ghi rõ để không ai hiểu nhầm:
 | Di chuyển cơ sở dữ liệu (migration) | Chưa có công cụ như Alembic; bảng được tạo tự động khi khởi động, cột thêm sau (`audit.ip`) được thêm bằng `ALTER TABLE` |
 | Khóa bí mật mặc định | Chỉ để chạy thử. **Bắt buộc đặt `OGK_SECRET_KEY` riêng khi chạy thật** |
 | HTTPS | Máy chủ hỗ trợ (cờ TLS hoặc reverse proxy) nhưng phải tự bật và tự có chứng chỉ |
-| Giao diện điện thoại | Theo quyết định ngày 23/10/2026: chỉ làm bản máy tính |
+| Giao diện điện thoại | **Đã làm 22/11/2026:** dashboard co giãn từ 390 px, menu thành ngăn kéo dưới 768 px. Màn "máy của trẻ" giả lập vẫn là màn hình máy tính (vì agent chạy trên Windows) |
 | Công cụ demo "nhảy giờ" | Chỉ có ở chế độ bấm thử (đồng hồ giả). Với máy chủ thật, thời gian là thời gian thật |
 
 ---

@@ -163,14 +163,14 @@ export default function AddDevice() {
       {phase === 'consent' && (
         <>
           <div className="flex flex-wrap items-stretch gap-4">
-            <Card title="Dữ liệu mà app thu thập" className="flex-[1.9_1_520px]">
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] gap-3 pb-2 text-xs font-semibold text-faint">
+            <Card title="Dữ liệu mà app thu thập" className="relative flex-[1.9_1_520px] max-lg:overflow-x-auto">
+              <div className="grid min-w-[480px] grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] gap-3 pb-2 text-xs font-semibold text-faint">
                 <span>Dữ liệu</span>
                 <span>Dùng để làm gì</span>
                 <span>Ai xem được</span>
               </div>
               {COLLECTED.map((item) => (
-                <div key={item.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] items-center gap-3 border-t border-line py-2.5 text-sm">
+                <div key={item.name} className="grid min-w-[480px] grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] items-center gap-3 border-t border-line py-2.5 text-sm">
                   <span className="font-medium">{item.name}</span>
                   <span className="text-muted">{item.purpose}</span>
                   <span>

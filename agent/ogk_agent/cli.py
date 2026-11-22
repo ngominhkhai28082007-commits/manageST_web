@@ -26,6 +26,7 @@ from .api import ApiError, ServerClient, Unreachable
 from .clock import Clock
 from .config import SYSTEM_DATA_DIR, AgentConfig, default_data_dir, user_data_dir
 from .enroll import consent_text, is_agreement, pair
+from .fingerprint import machine_fingerprint
 from .local_api import LocalApi
 from .store import LocalStore
 from .tls import InsecureServer, fetch_certificate, fingerprint, require_https
@@ -45,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("pair", help="Ghép nối máy này với tài khoản của bố mẹ.")
     p.add_argument("--server", required=True, help="Địa chỉ máy chủ, ví dụ https://192.168.1.5:8443 (http:// chỉ khi máy chủ chạy trên chính máy này).")
-    p.add_argument("--code", help="Mã 6 số bố mẹ đọc cho bạn (không có thì sẽ hỏi).")
+    p.add_argument("--code", help="Mã 8 ký tự bố mẹ đọc cho bạn (không có thì sẽ hỏi).")
     p.add_argument("--ca", type=Path, help="Tệp chứng chỉ CA của gia đình (PEM) để ghim; không có thì ghim chứng chỉ máy chủ đang dùng.")
     p.add_argument("--fingerprint", help="Dấu vân tay SHA-256 của chứng chỉ máy chủ (bố mẹ chép từ máy chủ), để khỏi phải so bằng mắt.")
     r = sub.add_parser("run", help="Chạy agent.")
@@ -53,6 +54,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--sample", type=float, default=3.0, help="Số giây giữa hai lần xem đang mở ứng dụng nào.")
     r.add_argument("--enforce", action="store_true", help="Chặn thật: đóng ứng dụng bị chặn (mặc định chỉ ghi nhật ký).")
     r.add_argument("--dns", action="store_true", help="Bật DNS proxy ở 127.0.0.1:53 (lát 5): chặn tên miền khi có --enforce.")
+    r.add_argument(
+        "--http-proxy", type=int, nargs="?", const=8899, default=None, metavar="CỔNG",
+        help="Bật proxy HTTP/HTTPS cục bộ ở 127.0.0.1 (mặc định cổng 8899): chặn theo đường dẫn với trang http://, theo tên miền với https://.",
+    )
     t = sub.add_parser("tray", help="Mở biểu tượng Giờ Xanh ở khay hệ thống (cần agent đang chạy bằng “run”).")
     t.add_argument("--poll", type=float, default=5.0, help="Số giây giữa hai lần hỏi agent.")
     sub.add_parser("status", help="Xem agent đang ở trạng thái nào.")
@@ -130,9 +135,9 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
         print("Máy này đã được ghép nối. Muốn ghép lại, hãy chạy “uninstall” trước.")
         store.close()
         return 1
-    client = ServerClient(args.server, server_cert=pem)
+    client = ServerClient(args.server, server_cert=pem, fingerprint=machine_fingerprint())
     try:
-        code = (args.code or input("Nhập mã 6 số bố mẹ đọc cho bạn: ")).strip()
+        code = (args.code or input("Nhập mã 8 ký tự bố mẹ đọc cho bạn (chữ thường hay có gạch cũng được): ")).strip()
         if await pair(client, store, code, _ask_child):
             print("Đã ghép nối. Chạy “python -m ogk_agent run” để bắt đầu.")
             return 0
@@ -151,6 +156,7 @@ async def _pair(config: AgentConfig, args: argparse.Namespace) -> int:
 
 async def _run(
     config: AgentConfig, *, enforce: bool = False, dns: bool = False, own_dns: bool = False, external_stop: threading.Event | None = None,
+    http_proxy: int | None = None,
 ) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
@@ -165,7 +171,7 @@ async def _run(
     from .sensors.pushed import PushedSensor
     from .sensors.windows import WindowsSensor
 
-    client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert)
+    client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert, fingerprint=machine_fingerprint())
     # Chặn thật do Tray làm trong phiên của trẻ (agent có thể là dịch vụ ở session 0, không khóa được màn hình): agent chỉ ra lệnh.
     actions = TrayActions() if enforce else LogOnlyActions()
     # Lát 4: agent không tự nhìn cửa sổ nữa mà dùng mẫu Tray gửi tới (chuẩn bị chạy thành dịch vụ ở session 0, không thấy màn hình).
@@ -187,6 +193,17 @@ async def _run(
     print("Cổng nội bộ cho biểu tượng khay đang mở. Mở biểu tượng bằng: python -m ogk_agent tray")
     print("Không thấy biểu tượng quá 60 giây thì agent tự dừng (không ghi gì) cho tới khi biểu tượng chạy lại.")
     proxies = await _start_dns(config, agent, enforce=enforce, own_dns=own_dns) if dns else []
+    if http_proxy is not None:
+        from .http_proxy import HttpProxy
+
+        web = HttpProxy(agent.dns_filter().reason_for, port=http_proxy)
+        try:
+            await web.start()
+            proxies.append(web)
+            print(f"Proxy HTTP/HTTPS đang nghe 127.0.0.1:{web.port}. Đặt trình duyệt hoặc Windows dùng proxy này"
+                  " (Cài đặt > Mạng > Proxy). Không giải mã HTTPS, không ghi đường dẫn nào.")
+        except OSError as error:
+            print(f"Không mở được proxy HTTP ở cổng {http_proxy} ({error}).")
     try:
         await agent.run(stop)
         if store.state != "active":
@@ -276,6 +293,9 @@ def _install_service(*, enforce: bool, child_user: str | None = None) -> int:
     service.install(python, pythonw, pythonpath, SYSTEM_DATA_DIR, enforce=enforce)
     print(f"Đã cài dịch vụ “{service.DISPLAY_NAME}” chạy dưới SYSTEM, tự khởi động lại khi bị tắt.")
     print("Biểu tượng khay sẽ tự mở mỗi khi đăng nhập. Mở ngay bây giờ: python -m ogk_agent tray")
+    if enforce:
+        print("Chặn thật: trình duyệt tắt DNS-over-HTTPS (Chrome, Edge, Brave, Firefox hiện \"do tổ chức quản lý\"); tường lửa chặn DNS đi thẳng"
+              " ra ngoài (cổng 53, 853) cho người dùng đăng nhập, luật tên \"Gio Xanh: ...\". Gỡ dịch vụ là gỡ hết.")
     return 0
 
 
@@ -413,7 +433,7 @@ async def _uninstall(config: AgentConfig) -> int:
     store = LocalStore(config.db_path)
     credentials = store.credentials()
     if credentials is not None and store.state == "active":
-        client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert)
+        client = ServerClient(credentials.server_url, credentials.token, server_cert=credentials.server_cert, fingerprint=machine_fingerprint())
         try:
             await client.uninstall_self()
             print("Đã báo cho máy chủ: máy này ngừng được quản lý.")
@@ -457,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pair":
             return asyncio.run(_pair(config, args))
         if args.command == "run":
-            code = asyncio.run(_run(config, enforce=args.enforce, dns=args.dns))
+            code = asyncio.run(_run(config, enforce=args.enforce, dns=args.dns, http_proxy=args.http_proxy))
             return 0 if code == UNINSTALLED else code
         if args.command == "tray":
             return _tray(config, args)

@@ -26,6 +26,8 @@ export type Device = {
   consent: { parentAt?: string; childAt?: string }
   /** Phụ huynh đã bấm "Khóa ngay" và máy đã áp dụng. Hết khi máy áp dụng lệnh "Mở khóa". */
   parentLocked?: boolean
+  /** "Tạm nghỉ của phụ huynh": tới lúc này máy không tính giới hạn thời gian. Đặt khi máy áp dụng lệnh "pause". */
+  pausedUntil?: string
 }
 
 // ---- Chính sách của phụ huynh --------------------------------------------
@@ -93,7 +95,13 @@ export type Policy = {
   categoryRules: Record<DomainCategory, CategoryRule>
   /** Ngoại lệ: luôn cho phép dù nhóm của nó bị chặn (vd trang phụ huynh vừa duyệt cho mở). */
   allowDomains: string[]
+  /** Chặn theo đường dẫn ở proxy HTTP cục bộ (đề F2, điểm cộng), dạng "tên-miền/đường-dẫn". Chỉ có tác dụng với trang http://. */
+  blockedPaths?: string[]
   notifyNewApps: boolean
+  /** Ngân sách riêng của từng nhóm ứng dụng mỗi ngày, phút (đề F1.6, vd trò chơi 45 phút). Bộ đếm độc lập với quota chung. */
+  groupBudgets?: Partial<Record<AppGroup, number>>
+  /** Nhóm không tính vào quota chung, vẫn dùng được khi đã hết giờ (vd học tập). Giờ khóa máy vẫn áp dụng. */
+  quotaFreeGroups?: AppGroup[]
 }
 
 // ---- Dữ liệu sử dụng ------------------------------------------------------
@@ -132,7 +140,7 @@ export type ChildRequest = {
   commandId?: string
 }
 
-export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke' | 'lock-now' | 'unlock'
+export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke' | 'lock-now' | 'unlock' | 'pause' | 'resume'
 export type CommandState = 'sent' | 'received' | 'applied' | 'failed' | 'cancelled'
 
 /** Lệnh đi từ phụ huynh xuống máy của trẻ: Đã gửi, Máy trẻ đã nhận, Đã áp dụng. */
@@ -163,7 +171,7 @@ export type AuditEntry = {
 }
 
 export type Pairing = {
-  /** 6 chữ số, không có dấu cách. */
+  /** 8 ký tự chữ in hoa và số (`PAIRING_ALPHABET`), không có dấu cách. */
   code: string
   expiresAt: string
   childId: string
@@ -188,6 +196,19 @@ export type Deletion = {
   commandId?: string
 }
 
+/** Nhiệm vụ có thưởng giờ (đề F1, điểm cộng): phụ huynh giao, trẻ báo xong, phụ huynh duyệt thì cộng giờ. */
+export type Mission = {
+  id: string
+  childId: string
+  title: string
+  /** Số phút thưởng khi được duyệt. */
+  minutes: number
+  status: 'open' | 'done' | 'approved' | 'cancelled'
+  createdAt: string
+  doneAt?: string
+  decidedAt?: string
+}
+
 export type AppState = {
   version: 1
   /** Giờ giả lập hiện tại (không có Z). */
@@ -206,4 +227,6 @@ export type AppState = {
   audit: AuditEntry[]
   pairing?: Pairing
   deletions: Deletion[]
+  /** Không có ở dữ liệu lưu từ trước khi có nhiệm vụ: coi như rỗng. */
+  missions?: Mission[]
 }

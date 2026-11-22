@@ -73,7 +73,7 @@ export default function Policy() {
       </p>
 
       <div className="flex items-start gap-4">
-        <Card title="Mục lục" className="sticky top-4 w-[220px] shrink-0">
+        <Card title="Mục lục" className="sticky top-4 hidden w-[220px] shrink-0 lg:block">
           <nav aria-label="Mục lục chính sách" className="flex flex-col gap-0.5">
             {SECTIONS.map((s) => (
               <button
@@ -94,14 +94,14 @@ export default function Policy() {
 
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <Section id="thu-thap" title="Dữ liệu thu thập">
-            <div role="table" aria-label="Dữ liệu thu thập">
-              <div role="row" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] gap-3 pb-2 text-xs font-semibold text-faint">
+            <div role="table" aria-label="Dữ liệu thu thập" className="relative max-lg:overflow-x-auto">
+              <div role="row" className="grid min-w-[480px] grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] gap-3 pb-2 text-xs font-semibold text-faint">
                 <span role="columnheader">Dữ liệu</span>
                 <span role="columnheader">Dùng để làm gì</span>
                 <span role="columnheader">Ai xem được</span>
               </div>
               {COLLECTED.map((item) => (
-                <div key={item.name} role="row" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] items-center gap-3 border-t border-line py-2.5 text-sm">
+                <div key={item.name} role="row" className="grid min-w-[480px] grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_150px] items-center gap-3 border-t border-line py-2.5 text-sm">
                   <span role="cell" className="font-medium">{item.name}</span>
                   <span role="cell" className="text-muted">{item.purpose}</span>
                   <span role="cell">
@@ -148,11 +148,11 @@ export default function Policy() {
                 <ul className="mt-2 flex flex-col gap-2">
                   {manageable.map((d) => (
                     <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line px-4 py-3">
-                      <span className="min-w-[180px] flex-1 text-sm font-semibold">
+                      <span className="min-w-0 flex-[1_1_180px] text-sm font-semibold">
                         {d.name}
                         <span className="ml-2 text-xs font-normal text-faint">{d.os}</span>
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button size="sm" disabled={!isDeviceActive(d)} onClick={() => setConfirm({ kind: 'revoke', device: d })}>
                           Thu hồi đồng thuận
                         </Button>
@@ -179,7 +179,7 @@ export default function Policy() {
                   .filter((x): x is { at: string; text: string } => Boolean(x))
                   .sort((a, b) => a.at.localeCompare(b.at))
                   .map((x) => (
-                    <li key={x.at + x.text} className="flex items-center gap-3 border-t border-line py-2.5 text-sm first:border-t-0">
+                    <li key={x.at + x.text} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2.5 text-sm first:border-t-0">
                       <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-white">
                         <Check className="size-3.5" strokeWidth={3} aria-hidden />
                       </span>

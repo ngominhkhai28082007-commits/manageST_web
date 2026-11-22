@@ -75,6 +75,12 @@ class LocalClient:
     def cancel_request(self, request_id: str) -> dict:
         return self._call("POST", f"/requests/{request_id}/cancel")
 
+    def my_missions(self) -> list[dict]:
+        return self._call("GET", "/missions/mine")
+
+    def mission_done(self, mission_id: str) -> dict:
+        return self._call("POST", f"/missions/{mission_id}/done")
+
     def uninstall(self) -> dict:
         return self._call("POST", "/uninstall")
 

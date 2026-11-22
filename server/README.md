@@ -31,6 +31,27 @@ OGK_DEV_MODE=1 .venv/Scripts/python.exe -m ogk_server.seed     # cùng thư mụ
 
 Tạo tài khoản `an.me` / `matkhau123`, trẻ Bé An với chính sách đầy đủ và 7 ngày số liệu. Chạy lại không tạo trùng. **Chỉ chạy khi bật `OGK_DEV_MODE`** (từ chối nếu không), và không bao giờ tự chạy lúc khởi động: tài khoản có mật khẩu công khai không được nằm trên máy chủ thật.
 
+### Lệnh khẩn và tạm nghỉ
+
+`POST /devices/{id}/lock` và `/unlock` (đề F4.2), `POST /devices/{id}/pause` (tạm nghỉ 2 giờ: bỏ giới hạn thời gian, ứng dụng và trang web bị chặn vẫn bị chặn) và `/resume` (kết thúc sớm). Mỗi lệnh ghi một dòng nhật ký trẻ đọc được và rung chuông để agent áp dụng trong vài giây.
+
+### Nhiệm vụ có thưởng giờ
+
+Phụ huynh: `POST /children/{id}/missions` `{title, minutes}`, `POST /missions/{id}/approve` (gửi lệnh `grant-time`), `POST /missions/{id}/return`, `DELETE /missions/{id}`. Máy trẻ: `GET /missions/mine`, `POST /missions/{id}/done`. Cả hai bên thấy cùng danh sách trong `/sync/*` (`missions`).
+
+### Xác thực hai bước (TOTP)
+
+`POST /auth/totp/setup` (tạo khóa, trả `secret` và `uri` otpauth), `POST /auth/totp/enable` `{code}` (bật khi mã đúng), `POST /auth/totp/disable` `{code}`. Khi đã bật, `POST /auth/login` và `/auth/google` cần thêm `totpCode`; thiếu thì trả 401 với `detail.code = "totp_required"`, sai thì `"totp_wrong"`. Viết bằng thư viện chuẩn theo RFC 6238 (`ogk_server/totp.py`).
+
+### Quản trị viên (đề F5.6)
+
+Vai trò `admin` chỉ xem được danh sách tài khoản kèm số trẻ, số máy (`GET /admin/accounts`), **không** xem dữ liệu của trẻ. Cấp hoặc bỏ quyền bằng dòng lệnh trên chính máy chủ, cùng `OGK_DATABASE_URL`:
+
+```bash
+.venv/Scripts/python.exe -m ogk_server.routers.admin an.me        # cấp quyền admin
+.venv/Scripts/python.exe -m ogk_server.routers.admin an.me --bo   # bỏ quyền
+```
+
 ### Bật TLS (bắt buộc khi chạy thật trong LAN hoặc VPS, đề F5.3)
 
 Agent **không ghép nối qua `http://`** tới máy khác (chỉ cho phép `http://127.0.0.1` lúc phát triển), và **ghim chứng chỉ** lúc ghép nối: từ
@@ -74,6 +95,7 @@ ghim chứng chỉ của reverse proxy (gia hạn chứng chỉ là phải ghép
 | `OGK_SECRET_KEY` | giá trị thử | Khóa ký token phụ huynh. **Bắt buộc đổi khi chạy thật**: nếu không bật `OGK_DEV_MODE` mà vẫn dùng khóa mặc định thì server từ chối khởi động |
 | `OGK_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ gia đình: quyết định "hôm nay", khung giờ ngủ |
 | `OGK_RETENTION_DAYS` | `90` | Dữ liệu sử dụng tự xóa sau ngần này ngày |
+| `OGK_DATA_KEY` | dẫn xuất từ `OGK_SECRET_KEY` | Khóa AES-256-GCM (base64 của 32 byte) mã hóa số điện thoại, email, tên phụ huynh, tên trẻ, tên máy trong cơ sở dữ liệu. **Chạy thật hãy đặt riêng và giữ kỹ: mất hay đổi khóa là mất các trường này** |
 | `OGK_TOKEN_HOURS` | `12` | Hạn token đăng nhập |
 | `OGK_DEVICE_ACCESS_MINUTES` | `15` | Hạn token truy cập của máy trẻ (đề F5.4); token làm mới sống tới khi thu hồi hoặc gỡ |
 | `OGK_PAIRING_MINUTES` | `10` | Hạn mã ghép nối |
@@ -84,7 +106,7 @@ ghim chứng chỉ của reverse proxy (gia hạn chứng chỉ là phải ghép
 
 ## Các nhóm API
 
-Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng nhập (`Authorization: Bearer <jwt>`); agent trên máy trẻ dùng token truy cập 15 phút (`Bearer ogka_...`), xin bằng token làm mới qua `POST /enroll/refresh` `{"refreshToken": "ogk_..."}`.
+Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng phiên phía máy chủ: web gửi cookie HttpOnly `ogk_session` (kèm header `X-CSRF-Token` khi ghi), công cụ gửi `Authorization: Bearer <mã phiên>`; `POST /auth/logout` hủy phiên; agent trên máy trẻ dùng token truy cập 15 phút (`Bearer ogka_...`), xin bằng token làm mới qua `POST /enroll/refresh` `{"refreshToken": "ogk_..."}`.
 
 | Nhóm | Endpoint chính | Ai gọi |
 |---|---|---|
@@ -115,6 +137,7 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng token đăng 
 ## Bảo mật
 
 - Mật khẩu (ít nhất 10 ký tự khi đặt) băm bằng scrypt; token phụ huynh là JWT HS256 có hạn, tự mất hiệu lực khi đổi mật khẩu (`token_epoch`).
+- Số điện thoại, email, tên phụ huynh, tên trẻ và tên máy mã hóa AES-256-GCM khi lưu (`field_crypto.py`).
 - Token làm mới của thiết bị là chuỗi ngẫu nhiên dài, chỉ lưu bản băm SHA-256; token truy cập là JWT 15 phút ký bằng khóa riêng cho thiết bị; mã OTP chỉ lưu bản băm và khóa sau 5 lần sai.
 - Đăng nhập sai và "quên mật khẩu" trả cùng một thông điệp dù tài khoản có tồn tại hay không.
 - Chống đoán: giới hạn 5 lần đăng nhập sai mỗi 15 phút cho mỗi chuỗi định danh gõ vào (tên đăng nhập hoặc số điện thoại), 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.

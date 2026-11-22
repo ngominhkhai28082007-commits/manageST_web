@@ -12,9 +12,11 @@ import type { RegisterErrors, RegisterForm } from '../data/validation.ts'
 const FAKE_DELAY_MS = 700
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
-export type LoginResult = { ok: true } | { ok: false; message: string; title?: string }
+/** Tài khoản bật xác thực hai bước: "required" là chưa gửi mã, "wrong" là mã sai hoặc đã dùng. */
+export type TotpStep = 'required' | 'wrong'
+export type LoginResult = { ok: true } | { ok: false; message: string; title?: string; totp?: TotpStep }
 export type RegisterResult = { ok: true } | { ok: false; errors?: RegisterErrors; failure?: string }
-export type GoogleResult = 'ok' | 'not-found' | { error: string }
+export type GoogleResult = 'ok' | 'not-found' | { error: string; totp?: TotpStep }
 export type ForgotResult = { ok: true; devCode?: string } | { ok: false; message: string }
 export type VerifyResult = { ok: true; resetToken?: string } | { ok: false; message: string }
 export type ResetResult = { ok: true } | { ok: false; message: string }
@@ -24,15 +26,17 @@ export type ResetResult = { ok: true } | { ok: false; message: string }
  * "máy chủ giả" (trong trình duyệt) và máy chủ thật (gọi /auth/...), nên các màn đăng nhập không cần biết đang chạy bản nào.
  */
 export type AuthApi = {
-  login: (id: string, password: string) => Promise<LoginResult>
+  /** `totpCode`: mã 6 số của ứng dụng xác thực, chỉ khi máy chủ đã báo tài khoản bật xác thực hai bước. */
+  login: (id: string, password: string, totpCode?: string) => Promise<LoginResult>
   register: (form: RegisterForm) => Promise<RegisterResult>
-  google: (email: string, create: boolean) => Promise<GoogleResult>
+  google: (email: string, create: boolean, totpCode?: string) => Promise<GoogleResult>
   forgot: (id: string) => Promise<ForgotResult>
   verifyCode: (id: string, code: string) => Promise<VerifyResult>
   resetPassword: (id: string, resetToken: string | undefined, password: string) => Promise<ResetResult>
 }
 
-type TokenReply = { token: string }
+/** Máy chủ đặt cookie phiên HttpOnly; thân trả về có mã phiên cho công cụ, web không giữ nó (đề F5.2). */
+type TokenReply = { csrfToken: string }
 
 function localAuth({ state, dispatch }: Store): AuthApi {
   return {
@@ -84,14 +88,22 @@ function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Không thực hiện được. Hãy thử lại.'
 }
 
+/** Máy chủ đòi (hoặc từ chối) mã xác thực hai bước: trả bước tương ứng, không thì undefined. */
+export function totpStepOf(error: unknown): TotpStep | undefined {
+  if (!(error instanceof ApiError)) return undefined
+  return error.code === 'totp_required' ? 'required' : error.code === 'totp_wrong' ? 'wrong' : undefined
+}
+
 function remoteAuth(remote: Remote): AuthApi {
   return {
-    async login(id, password) {
+    async login(id, password, totpCode) {
       try {
-        const reply = await api<TokenReply>('POST', '/auth/login', { body: { id, password } })
-        await remote.signIn(reply.token)
+        await api<TokenReply>('POST', '/auth/login', { body: { id, password, ...(totpCode ? { totpCode } : {}) } })
+        await remote.signIn()
         return { ok: true }
       } catch (error) {
+        const totp = totpStepOf(error)
+        if (totp) return { ok: false, totp, message: messageOf(error) }
         if (error instanceof ApiError && error.status === 401) {
           return { ok: false, message: 'Kiểm tra lại số điện thoại / tên đăng nhập và mật khẩu.' }
         }
@@ -100,10 +112,10 @@ function remoteAuth(remote: Remote): AuthApi {
     },
     async register(form) {
       try {
-        const reply = await api<TokenReply>('POST', '/auth/register', {
+        await api<TokenReply>('POST', '/auth/register', {
           body: { phone: form.phone, username: form.username.trim(), password: form.password },
         })
-        await remote.signIn(reply.token)
+        await remote.signIn()
         return { ok: true }
       } catch (error) {
         const message = messageOf(error)
@@ -114,14 +126,14 @@ function remoteAuth(remote: Remote): AuthApi {
         return { ok: false, failure: message }
       }
     },
-    async google(email, create) {
+    async google(email, create, totpCode) {
       try {
-        const reply = await api<TokenReply>('POST', '/auth/google', { body: { email, create } })
-        await remote.signIn(reply.token)
+        await api<TokenReply>('POST', '/auth/google', { body: { email, create, ...(totpCode ? { totpCode } : {}) } })
+        await remote.signIn()
         return 'ok'
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return 'not-found'
-        return { error: messageOf(error) }
+        return { error: messageOf(error), totp: totpStepOf(error) }
       }
     },
     async forgot(id) {

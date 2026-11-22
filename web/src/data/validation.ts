@@ -5,6 +5,21 @@ export { isScheduleOverlap } from './schedule.ts'
 
 // Mỗi hàm trả về câu báo lỗi dễ hiểu bằng tiếng Việt, hoặc null nếu giá trị hợp lệ.
 
+/** Nhiệm vụ: tên ngắn và số phút thưởng, giống máy chủ (`MissionIn`). */
+export const MISSION_TITLE_MAX = 80
+export const MISSION_MIN_MINUTES = 5
+export const MISSION_MAX_MINUTES = 120
+
+export function validateMission(title: string, minutes: number): string | null {
+  const t = title.trim()
+  if (!t) return 'Viết việc cần làm, ví dụ "Dọn góc học tập".'
+  if (t.length > MISSION_TITLE_MAX) return `Tên nhiệm vụ tối đa ${MISSION_TITLE_MAX} ký tự.`
+  if (!Number.isInteger(minutes) || minutes < MISSION_MIN_MINUTES || minutes > MISSION_MAX_MINUTES) {
+    return `Phút thưởng từ ${MISSION_MIN_MINUTES} đến ${MISSION_MAX_MINUTES}.`
+  }
+  return null
+}
+
 export const MIN_GRANT = 1
 export const MAX_GRANT = 240
 
@@ -47,8 +62,19 @@ export function validatePasswordConfirm(password: string, confirm: string): stri
   return password === confirm ? null : 'Mật khẩu nhập lại chưa khớp.'
 }
 
+/** Mã ghép nối 8 ký tự (đề mục 4.3 P1), giống máy chủ: chữ in hoa và số, bỏ 0/O, 1/I/L, U để đọc qua điện thoại không nhầm. */
+export const PAIRING_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
+export const PAIRING_LENGTH = 8
+
+/** "abcd-efgh", "ABCD EFGH" đều là một mã: viết hoa, bỏ gạch và khoảng trắng. */
+export function normalizePairingCode(value: string): string {
+  return value.toUpperCase().replace(/[\s-]/g, '')
+}
+
 export function validatePairingCode(value: string): string | null {
-  return digitsOnly(value).length === 6 ? null : 'Nhập đủ 6 số.'
+  const code = normalizePairingCode(value)
+  if (code.length !== PAIRING_LENGTH) return 'Nhập đủ 8 ký tự.'
+  return [...code].every((ch) => PAIRING_ALPHABET.includes(ch)) ? null : 'Mã chỉ gồm chữ in hoa và số, không có 0, O, 1, I, L, U.'
 }
 
 export function validateChildName(value: string): string | null {
@@ -109,6 +135,26 @@ export function validateDomain(value: string, existing: readonly string[]): stri
   if (!domain) return 'Nhập tên miền.'
   if (!DOMAIN_PATTERN.test(domain)) return 'Tên miền không hợp lệ.'
   if (existing.includes(domain)) return 'Tên miền đã có trong danh sách.'
+  return null
+}
+
+/** "https://www.YouTube.com/shorts/?x" thành "www.youtube.com/shorts": giống máy chủ (`schemas.validate_path_rule`). */
+export function normalizePathRule(value: string): string {
+  const text = value.trim().replace(/^https?:\/\//i, '')
+  const slash = text.indexOf('/')
+  if (slash < 0) return normalizeDomain(text)
+  const path = text.slice(slash).split(/[?#]/)[0]!.replace(/\/+$/, '')
+  return normalizeDomain(text.slice(0, slash)) + path
+}
+
+export function validatePathRule(value: string, existing: readonly string[]): string | null {
+  const rule = normalizePathRule(value)
+  const slash = rule.indexOf('/')
+  if (!rule) return 'Nhập tên miền và đường dẫn, ví dụ youtube.com/shorts.'
+  if (slash < 0) return 'Cần có phần sau tên miền, ví dụ youtube.com/shorts. Muốn chặn cả trang thì thêm vào danh sách tên miền.'
+  if (!DOMAIN_PATTERN.test(rule.slice(0, slash))) return 'Tên miền không hợp lệ.'
+  if (rule.length > 200) return 'Tối đa 200 ký tự.'
+  if (existing.includes(rule)) return 'Đường dẫn đã có trong danh sách.'
   return null
 }
 

@@ -168,3 +168,37 @@ def test_the_filter_reads_groups_from_the_signed_policy() -> None:
               "domainCategories": {"facebook.com": "mang_xa_hoi"}}
     data = build_query(7, "m.facebook.com")
     assert DomainFilter(lambda: policy)(parse_query(data), data) is not None
+
+
+# ---- DNS-over-HTTPS (D7, đề F2.6) ------------------------------------------------------------------------------------
+
+
+def test_doh_endpoints_and_the_firefox_canary_get_nxdomain_only_while_blocking_for_real() -> None:
+    import csv
+    from pathlib import Path
+
+    from ogk_agent.doh import is_doh
+    from ogk_agent.dns_proxy import parse_query
+
+    from .test_dns_proxy import build_query
+
+    dataset = Path(__file__).resolve().parents[2] / "docs" / "du-lieu-kiem-thu" / "doh-diem-cuoi.csv"
+    with dataset.open(encoding="utf-8-sig", newline="") as f:
+        listed = {row["ten_mien"] for row in csv.DictReader(f)}
+    assert all(is_doh(name) for name in listed)  # bộ dữ liệu nộp kèm đều bị nhận ra (kể cả tên miền con)
+
+    blocks: list[str] = []
+    enforcing = [True]
+    rule = DomainFilter(lambda: {"domainMode": "allowlist", "domains": ["dns.google"]}, enforcing=lambda: enforcing[0], on_block=blocks.append)
+
+    def ask(name: str) -> bytes | None:
+        data = build_query(1, name)
+        return rule(parse_query(data), data)
+
+    for name in ("dns.google", "chrome.cloudflare-dns.com", "mozilla.cloudflare-dns.com", "use-application-dns.net", "Dns.Quad9.Net"):
+        reply = ask(name)
+        assert reply is not None and reply[3] & 0x0F == 3, name  # NXDOMAIN, kể cả khi phụ huynh lỡ cho phép trong danh sách
+    assert blocks == []  # không phải trang trẻ mở: không ghi "bị chặn"
+    assert ask("google.com") is not None  # ngoài danh sách "chỉ cho phép" thì vẫn chặn như thường (và ghi lại)
+    enforcing[0] = False
+    assert ask("dns.google") is None  # chưa --enforce: không chặn gì

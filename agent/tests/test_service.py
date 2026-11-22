@@ -39,7 +39,8 @@ def test_uninstall_keeps_going_when_part_of_it_is_already_gone() -> None:
             raise OSError("dịch vụ chưa chạy")
 
     assert len(service.uninstall(runner)) == 1
-    assert ran == ["stop", "delete", "delete"]
+    # cả chính sách tắt DoH (F2.6) và luật tường lửa (F2.7)
+    assert ran == ["stop", "delete", "delete"] + ["delete"] * len(service.DOH_POLICIES) + ["-NoProfile"] * len(service.FIREWALL_RULES)
 
 
 class FakeAdvapi:
@@ -113,7 +114,8 @@ def test_the_paths_point_at_the_real_interpreter_not_the_venv_launcher() -> None
 def test_the_service_removes_itself_without_trying_to_stop_itself() -> None:
     ran = []
     assert service.remove_self(lambda args: ran.append(args)) == []
-    assert ran == [["sc.exe", "delete", "GioXanhAgent"], ["reg", "delete", service.RUN_KEY, "/v", service.TRAY_VALUE, "/f"]]
+    assert ran == [["sc.exe", "delete", "GioXanhAgent"], ["reg", "delete", service.RUN_KEY, "/v", service.TRAY_VALUE, "/f"], *service.doh_policy_removals(),
+                   *service.firewall_remove_commands()]
 
 
 def test_after_the_child_uninstalls_the_service_wipes_its_folder_and_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,3 +137,30 @@ def test_after_the_child_uninstalls_the_service_wipes_its_folder_and_registratio
 
 def test_a_child_uninstall_is_the_only_thing_that_makes_the_service_remove_itself() -> None:
     assert cli.UNINSTALLED not in (0, 1)  # 0: dừng bình thường hay bị thu hồi; 1: chưa ghép nối (vừa cài xong mà chưa có gì thì không tự gỡ)
+
+
+def test_blocking_for_real_turns_off_dns_over_https_in_the_browsers_and_uninstall_takes_it_back() -> None:
+    """Đề F2.6: Chrome, Edge, Brave DnsOverHttpsMode=off; Firefox khóa DNSOverHTTPS. Chỉ khi --enforce; gỡ thì xóa đúng các giá trị đó."""
+    plain = service.install_commands("py", "pyw", "p", Path("d"), enforce=False)
+    real = service.install_commands("py", "pyw", "p", Path("d"), enforce=True)
+    added = [c for c in real if c not in plain and c[:2] == ["reg", "add"]]
+    assert ["reg", "add", r"HKLM\SOFTWARE\Policies\Google\Chrome", "/v", "DnsOverHttpsMode", "/t", "REG_SZ", "/d", "off", "/f"] in added
+    assert ["reg", "add", r"HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS", "/v", "Enabled", "/t", "REG_DWORD", "/d", "0", "/f"] in added
+    assert len(added) == len(service.DOH_POLICIES) and real[-1][:2] == ["sc.exe", "start"]  # đặt chính sách trước khi chạy dịch vụ
+    removed = {(c[2], c[4]) for c in service.uninstall_commands() if c[:2] == ["reg", "delete"] and c[2] != service.RUN_KEY}
+    assert removed == {(key, name) for key, name, _k, _v in service.DOH_POLICIES}
+
+
+def test_blocking_for_real_stops_dns_that_skips_the_proxy_for_the_signed_in_user_only() -> None:
+    """Đề F2.7: chặn UDP/TCP 53 và DoT 853 đi ra cho tiến trình của người dùng đăng nhập; agent (SYSTEM) vẫn hỏi được thượng nguồn."""
+    plain = service.install_commands("py", "pyw", "p", Path("d"), enforce=False)
+    real = service.install_commands("py", "pyw", "p", Path("d"), enforce=True)
+    rules = [c[-1] for c in real if "New-NetFirewallRule" in c[-1]]
+    assert not any("NetFirewallRule" in c[-1] for c in plain)  # chưa --enforce: không đụng tường lửa
+    assert len(rules) == 3 and all("-Direction Outbound -Action Block" in r and "-LocalUser 'D:(A;;CC;;;IU)'" in r for r in rules)
+    assert {r.split("-RemotePort ")[1].split()[0] for r in rules} == {"53", "853"}
+    assert all("Gio Xanh" in r for r in rules)  # ai mở tường lửa cũng thấy luật của ai
+    first_rule = next(i for i, c in enumerate(real) if "New-NetFirewallRule" in c[-1])
+    assert all("SilentlyContinue" in c[-1] for c in real[first_rule - 3:first_rule])  # cài lại không trùng luật
+    removed = [c[-1] for c in service.uninstall_commands() if "Remove-NetFirewallRule" in c[-1]]
+    assert {r.split("'")[1] for r in removed} == {name for name, *_ in service.FIREWALL_RULES}

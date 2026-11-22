@@ -5,7 +5,8 @@ import type { DeviceCreds } from '../../api/session.ts'
 export type Remote = {
   kind: 'parent' | 'device'
   /** Phụ huynh: nhận token sau khi đăng nhập, và chỉ trả về khi dữ liệu đã tải xong (để màn sau không bật ngược ra Đăng nhập). */
-  signIn: (token: string) => Promise<void>
+  /** Máy chủ vừa đặt cookie phiên (đăng nhập, đăng ký, Google): đọc trạng thái bằng cookie đó. */
+  signIn: () => Promise<void>
   signOut: () => void
   /** Máy trẻ: lưu token thiết bị vừa nhận được sau khi trẻ đồng ý, rồi tải dữ liệu. */
   pair: (creds: DeviceCreds) => Promise<void>

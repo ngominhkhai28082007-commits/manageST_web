@@ -83,6 +83,9 @@
   --animate-arc: arc-grow 640ms var(--ease-out-strong) both;
   --animate-dlg-in: dlg-in 200ms var(--ease-out-strong) both;
   --animate-menu-in: menu-in 150ms var(--ease-out-strong) both;
+  /* Ngăn kéo menu trên điện thoại: trượt từ mép trái, đường cong kiểu ngăn kéo iOS. */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-drawer-in: drawer-in 260ms var(--ease-drawer) both;
   --animate-pop: pop-in 220ms var(--ease-out-strong) both;
   --animate-wait: wait-spin 4s linear infinite;
 
@@ -130,6 +133,12 @@
       transform: scale(0.96);
     }
   }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+
   @keyframes menu-in {
     from {
       opacity: 0;
@@ -145,7 +154,7 @@
 
   body {
     margin: 0;
-    min-width: 1280px;
+    min-width: 320px;
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -252,5 +261,16 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* In báo cáo hoặc lưu thành PDF (đề F3.6): nền trắng, không cắt đôi một thẻ giữa hai trang. Menu và nút đã ẩn bằng print:hidden. */
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+  section {
+    break-inside: avoid;
   }
 }

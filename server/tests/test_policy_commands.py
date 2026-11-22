@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from sqlalchemy import select
+
+from ogk_server.models import UsageEvent
+
 from .helpers import bearer, enroll, full_policy, register
 
 
@@ -215,6 +219,47 @@ def test_a_parent_cannot_lock_someone_elses_device(client):
     fam = family(client)
     other = register(client, username="nguoi.khac", phone="0987654321")
     assert client.post(f"/devices/{fam.device_id}/lock", headers=other).status_code == 404
+    assert fam.dget("/commands/pending").json() == []
+
+
+# ---- tạm nghỉ của phụ huynh 2 giờ (đề F4, điểm cộng) ---------------------------------------------------------
+
+
+def _paused_until(fam) -> str | None:  # noqa: ANN001
+    [device] = [d for d in fam.get("/devices", params={"childId": fam.child_id}).json() if d["id"] == fam.device_id]
+    [synced] = [d for d in fam.dget("/sync/device").json()["devices"] if d["id"] == fam.device_id]
+    assert (device["pausedUntil"] is None) == ("pausedUntil" not in synced)  # trẻ thấy đúng điều phụ huynh thấy
+    return synced.get("pausedUntil")
+
+
+def test_a_two_hour_pause_starts_when_the_device_applies_it_and_ends_by_itself(client, clock):
+    fam = family(client)
+    pause = fam.post(f"/devices/{fam.device_id}/pause")
+    assert pause.status_code == 201 and pause.json()["kind"] == "pause" and pause.json()["payload"] == {"minutes": 120}
+    assert _paused_until(fam) is None  # máy chưa áp dụng thì chưa nói là đang tạm nghỉ
+    _apply(fam, pause.json()["id"])
+    assert _paused_until(fam) == "2026-10-22T22:30:00"  # giờ Việt Nam, 2 giờ sau lúc máy áp dụng
+    clock.advance(minutes=121)  # token máy (15 phút) đã hết hạn: xem bằng tài khoản phụ huynh
+    [device] = [d for d in fam.get("/sync/parent").json()["devices"] if d["id"] == fam.device_id]
+    assert "pausedUntil" not in device
+
+
+def test_ending_the_pause_early_and_both_steps_are_in_the_childs_log(client, app):
+    fam = family(client)
+    _apply(fam, fam.post(f"/devices/{fam.device_id}/pause").json()["id"])
+    _apply(fam, fam.post(f"/devices/{fam.device_id}/resume").json()["id"])
+    assert _paused_until(fam) is None
+    seen = [v["action"] for v in fam.dget("/transparency").json()["parentViews"]]
+    assert "Tạm nghỉ kiểm soát 2 giờ" in seen and "Kết thúc tạm nghỉ" in seen
+    with app.state.ctx.session_factory() as db:  # đề F3.1: phụ huynh cho vượt quy tắc là một sự kiện override_granted
+        granted = db.execute(select(UsageEvent.subject, UsageEvent.duration_sec).where(UsageEvent.type == "override_granted")).all()
+    assert [tuple(g) for g in granted] == [("device", 7200)]
+
+
+def test_a_parent_cannot_pause_someone_elses_device(client):
+    fam = family(client)
+    other = register(client, username="nguoi.khac", phone="0987654321")
+    assert client.post(f"/devices/{fam.device_id}/pause", headers=other).status_code == 404
     assert fam.dget("/commands/pending").json() == []
 
 

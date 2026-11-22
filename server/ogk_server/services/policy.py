@@ -26,6 +26,9 @@ def default_policy() -> dict:
         "categoryRules": dict(categories.DEFAULT_RULES),
         "allowDomains": [],
         "notifyNewApps": True,
+        "groupBudgets": {},
+        "quotaFreeGroups": [],
+        "blockedPaths": [],
     }
 
 
@@ -38,7 +41,19 @@ def ensure(db: Session, child: Child) -> Policy:
     elif "categoryRules" not in policy.data:
         # Chính sách lưu từ trước khi có nhóm tên miền: thêm nhóm "cho phép hết", không đổi luật đang áp dụng (nên không tăng số bản).
         policy.data = {**policy.data, "categoryRules": dict(categories.ALL_ALLOW), "allowDomains": []}
+    if "groupBudgets" not in policy.data:
+        # Từ trước khi có ngân sách nhóm (F1.6): không ngân sách nào, mọi nhóm tính vào quota như cũ.
+        policy.data = {**policy.data, "groupBudgets": {}, "quotaFreeGroups": []}
+    if "blockedPaths" not in policy.data:
+        policy.data = {**policy.data, "blockedPaths": []}  # từ trước khi có proxy HTTP: chưa chặn đường dẫn nào
     return policy
+
+
+def minutes_toward_quota(policy: dict, used_by_app: dict[str, float]) -> float:
+    """Số phút tính vào quota chung: bỏ các ứng dụng thuộc nhóm "không tính vào quota" (F1.6). Giống agent và web."""
+    free = set(policy.get("quotaFreeGroups", ()))
+    group_of = {a["id"]: a["group"] for a in policy.get("apps", ())}
+    return sum(minutes for app, minutes in used_by_app.items() if group_of.get(app) not in free)
 
 
 def open_site(data: dict, domain: str) -> dict:
@@ -137,6 +152,8 @@ def audit_changes(db: Session, clock: Clock, child: Child, old: dict, new: dict)
         ("Đổi quy tắc ứng dụng", ("apps", "notifyNewApps"), _app_changes),
         ("Đổi danh sách tên miền", ("domainMode", "domains"), _domain_changes),
         ("Đổi nhóm tên miền", ("categoryRules", "allowDomains"), _category_changes),
+        ("Đổi ngân sách nhóm ứng dụng", ("groupBudgets", "quotaFreeGroups"), _budget_changes),
+        ("Đổi danh sách đường dẫn", ("blockedPaths",), _path_changes),
     )
     for action, keys, describe in groups:
         if any(old[k] != new[k] for k in keys):
@@ -261,6 +278,28 @@ def _category_changes(old: dict, new: dict) -> list[str]:
         parts.append("Luôn cho phép thêm: " + ", ".join(added))
     if removed:
         parts.append("Bỏ khỏi luôn cho phép: " + ", ".join(removed))
+    return parts
+
+
+def _path_changes(old: dict, new: dict) -> list[str]:
+    added = [p for p in new["blockedPaths"] if p not in old["blockedPaths"]]
+    removed = [p for p in old["blockedPaths"] if p not in new["blockedPaths"]]
+    return [*(["Thêm: " + ", ".join(added)] if added else []), *(["Bỏ: " + ", ".join(removed)] if removed else [])]
+
+
+def _budget_changes(old: dict, new: dict) -> list[str]:
+    parts = []
+    for group in sorted(set(old["groupBudgets"]) | set(new["groupBudgets"])):
+        before, after = old["groupBudgets"].get(group), new["groupBudgets"].get(group)
+        if before != after:
+            fmt = lambda m: "không giới hạn riêng" if m is None else _duration(m)  # noqa: E731
+            parts.append(f"{group}: {fmt(before)} → {fmt(after)}")
+    for group in new["quotaFreeGroups"]:
+        if group not in old["quotaFreeGroups"]:
+            parts.append(f"{group}: không tính vào quota")
+    for group in old["quotaFreeGroups"]:
+        if group not in new["quotaFreeGroups"]:
+            parts.append(f"{group}: tính lại vào quota")
     return parts
 
 

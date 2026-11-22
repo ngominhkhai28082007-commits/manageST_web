@@ -152,8 +152,11 @@ class ClockWindow(BaseWindow):
         row.pack(anchor="w", pady=(14, 0))
         button(row, "Xin thêm giờ", self.app.open_request, f, primary=True).pack(side="left")
         button(row, "Màn hình minh bạch", self.app.open_transparency, f).pack(side="left", padx=(8, 0))
+        self.missions_link = tk.Label(b, text="Nhiệm vụ của bạn", font=f.bold, fg=PRIMARY, bg=WHITE, cursor="hand2")
+        self.missions_link.pack(anchor="w", pady=(10, 0))
+        self.missions_link.bind("<Button-1>", lambda _e: self.app.open_missions())
         link = tk.Label(b, text="Cài đặt và đồng thuận", font=f.body, fg=PRIMARY, bg=WHITE, cursor="hand2")
-        link.pack(anchor="w", pady=(10, 0))
+        link.pack(anchor="w", pady=(6, 0))
         link.bind("<Button-1>", lambda _e: self.app.open_settings())
 
     def refresh(self) -> None:
@@ -182,6 +185,9 @@ class ClockWindow(BaseWindow):
             message, tone = "Máy này đã ngừng được quản lý. Giờ Xanh không ghi gì nữa.", "offline"
         elif remaining is None:
             message, tone = "Đang chờ bố mẹ đặt chính sách. Chưa có giờ nào bị giới hạn.", "offline"
+        elif view.get("pausedUntil") and decision.get("state") == "allow":
+            message, tone = decision["reason"], "offline"  # tạm nghỉ của bố mẹ: báo bình thường, không phải cảnh báo
+            note = "Thời gian vẫn được ghi như mọi khi. Ứng dụng và trang web bị chặn vẫn bị chặn."
         elif decision.get("state") in ("remind", "block"):
             message, tone = decision["reason"], decision["state"]
             if decision["state"] == "block" and not view.get("enforcing"):
@@ -190,6 +196,8 @@ class ClockWindow(BaseWindow):
                 note = "Máy sẽ tự khóa lại sau ít giây. Bạn vẫn xin thêm giờ được ở nút bên dưới."
         self._set_notice(message, note, tone)
 
+        todo = [m for m in text.open_missions(self.app.missions) if m["status"] == "open"]
+        self.missions_link.config(text=f"Nhiệm vụ của bạn ({len(todo)} việc đang chờ)" if todo else "Nhiệm vụ của bạn")
         lock = (view or {}).get("upcomingLock")
         self.upcoming.config(text=f"Sắp tới: {lock['name']} từ {lock['from']}." if lock else "")
         pending = text.pending_time_request(self.app.requests)
@@ -219,6 +227,54 @@ class ClockWindow(BaseWindow):
             self.notice_note.pack(anchor="w", pady=(4, 0))
         self.notice_text.pack(anchor="w")
         self.notice.pack(anchor="w", fill="x", pady=(12, 0), before=self.info)
+
+
+# ---- Nhiệm vụ (đề F1, điểm cộng) ---------------------------------------------------------------------------
+
+
+class MissionsWindow(BaseWindow):
+    """Danh sách nhiệm vụ bố mẹ giao. Làm xong thì bấm "Xong rồi"; bố mẹ duyệt là được cộng giờ."""
+
+    title = "Nhiệm vụ"
+
+    def build(self) -> None:
+        f = self.fonts
+        label(self.body, "Làm xong nhiệm vụ bố mẹ giao để được thêm giờ.", font=f.body, colour=MUTED, wrap=320)
+        self.list = tk.Frame(self.body, bg=WHITE)
+        self.list.pack(anchor="w", fill="x", pady=(8, 0))
+        self.error = label(self.body, "", font=f.body, colour=DANGER, wrap=320)
+        self.error.pack_forget()
+        self._shown: list[tuple] = []
+        self.app.refresh_missions()
+
+    def refresh(self) -> None:
+        missions = text.open_missions(self.app.missions)
+        shown = [(m["id"], m["status"]) for m in missions]
+        if shown == self._shown:
+            return  # không vẽ lại khi không đổi: nút đang bấm dở không bị mất
+        self._shown = shown
+        for child in self.list.winfo_children():
+            child.destroy()
+        if not missions:
+            label(self.list, "Chưa có nhiệm vụ nào.", font=self.fonts.body, colour=MUTED)
+        for mission in missions:
+            row = tk.Frame(self.list, bg=GRAY_SOFT, padx=12, pady=10)
+            row.pack(anchor="w", fill="x", pady=(0, 6))
+            label(row, mission["title"], font=self.fonts.bold, wrap=300, bg=GRAY_SOFT)
+            label(row, f"+{mission['minutes']} phút · {text.MISSION_STATUS.get(mission['status'], '')}", font=self.fonts.small, colour=MUTED, bg=GRAY_SOFT)
+            if mission["status"] == "open":
+                done = button(row, "Xong rồi", lambda m=mission["id"]: self._done(m), self.fonts, primary=True)
+                done.pack(anchor="w", pady=(6, 0))
+        self.place()
+
+    def _done(self, mission_id: str) -> None:
+        self.error.pack_forget()
+        self.app.background(lambda: self.app.client.mission_done(mission_id), lambda _r: self.app.refresh_missions(), self._failed)
+
+    def _failed(self, error: Exception) -> None:
+        self.error.config(text=explain(error))
+        self.error.pack(anchor="w", pady=(6, 0))
+        self.app.refresh_missions()
 
 
 # ---- Xin thêm giờ -------------------------------------------------------------------------------------------

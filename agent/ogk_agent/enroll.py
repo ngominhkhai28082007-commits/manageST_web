@@ -1,4 +1,4 @@
-"""Ghép nối máy trẻ: trẻ nhập mã 6 số, ĐỌC những gì app thu thập, rồi TỰ quyết định đồng ý hay không (Quy định 4).
+"""Ghép nối máy trẻ: trẻ nhập mã 8 ký tự, ĐỌC những gì app thu thập, rồi TỰ quyết định đồng ý hay không (Quy định 4).
 Chỉ khi trẻ đồng ý máy chủ mới trao token, và agent mới có thể gửi bất cứ thứ gì."""
 
 from __future__ import annotations

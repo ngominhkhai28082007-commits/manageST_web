@@ -32,6 +32,7 @@ class FakeAgentClient:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.requests: list[dict] = []
+        self.missions: list[dict] = []
         self.error: Exception | None = None
 
     def _do(self, *call):  # noqa: ANN002, ANN202
@@ -71,6 +72,14 @@ class FakeAgentClient:
         self.requests = [r for r in self.requests if r["id"] != request_id]
         return {"id": request_id, "status": "cancelled"}
 
+    def my_missions(self) -> list[dict]:
+        return list(self.missions)
+
+    def mission_done(self, mission_id: str) -> dict:
+        self._do("done", mission_id)
+        self.missions = [m | {"status": "done"} if m["id"] == mission_id else m for m in self.missions]
+        return next(m for m in self.missions if m["id"] == mission_id)
+
     def uninstall(self) -> dict:
         self._do("uninstall")
         return {"informedServer": True}
@@ -101,6 +110,7 @@ def app(_tray: TrayApp) -> TrayApp:
         _tray._events.get_nowait()
     _tray.client = FakeAgentClient()
     _tray.status, _tray.requests = None, []
+    _tray.missions, _tray._mission_status = [], None
     _tray._request_status, _tray._last_decision, _tray._blocked_seen = {}, None, None
     _tray.sent_notices.clear()
     return _tray
@@ -411,3 +421,62 @@ def test_the_tray_carries_out_the_agents_orders_and_lets_go_when_the_agent_is_go
     app.send_sample()
     assert recorder.released == 2
     app.sensor = app.enforcer = None
+
+
+def test_the_tray_reminds_the_child_to_rest_their_eyes_once_per_20_minutes(app: TrayApp) -> None:
+    """Đề F3.7: quy tắc 20-20-20. Chỉ nhắc, không khóa; mỗi lần agent đếm đủ 20 phút là một lời nhắc."""
+    app.on_status(active_status(eyeBreaks=0))
+    app.on_status(active_status(eyeBreaks=0))
+    app.on_status(active_status(eyeBreaks=1))
+    app.on_status(active_status(eyeBreaks=1))
+    assert app.sent_notices == ["Đến giờ nghỉ mắt: nhìn một vật ở xa khoảng 6 mét trong 20 giây nhé. (Quy tắc 20-20-20)"]
+
+
+def test_the_child_is_told_when_the_parents_pause_starts_and_ends(app: TrayApp) -> None:
+    """Đề F4 (điểm cộng): tạm nghỉ của phụ huynh. Trẻ biết lúc bắt đầu, tới mấy giờ, và lúc hết."""
+    until = "2026-10-22T15:30:00Z"
+    paused = active_status(pausedUntil=until, decision={"state": "allow", "scope": None, "reason": "Bố mẹ cho tạm nghỉ tới 22:30."})
+    app.on_status(active_status())
+    app.on_status(paused)
+    app.on_status(paused)
+    app.on_status(active_status(pausedUntil=None))
+    assert app.sent_notices == [
+        f"Bố mẹ cho tạm nghỉ tới {text.clock_text(until)}: trong lúc này không tính giới hạn thời gian.",
+        "Hết tạm nghỉ của bố mẹ: máy tính giờ như cũ.",
+    ]
+    assert text.tooltip(paused) == "Giờ Xanh: Bố mẹ cho tạm nghỉ tới 22:30."
+
+
+# ---- nhiệm vụ (đề F1, điểm cộng) ------------------------------------------------------------------------------
+
+
+def mission(mid: str, status: str = "open", title: str = "Dọn góc học tập") -> dict:
+    return {"id": mid, "title": title, "minutes": 15, "status": status, "createdAt": "2026-10-22T13:00:00Z"}
+
+
+def test_the_child_hears_about_a_new_mission_and_about_the_parents_answer(app: TrayApp) -> None:
+    app.on_missions([])
+    app.on_missions([mission("m1")])
+    app.on_missions([mission("m1", "done")])
+    app.on_missions([mission("m1", "approved")])
+    assert app.sent_notices == [
+        "Bố mẹ giao nhiệm vụ: Dọn góc học tập. Làm xong được thêm 15 phút.",
+        'Bố mẹ đã duyệt nhiệm vụ "Dọn góc học tập": bạn được thêm 15 phút.',
+    ]
+
+
+def test_old_missions_are_not_announced_again_when_the_tray_starts(app: TrayApp) -> None:
+    app.on_missions([mission("m1"), mission("m2", "approved")])
+    assert app.sent_notices == []
+
+
+def test_pressing_done_reports_the_mission_and_the_window_shows_it_waiting(app: TrayApp) -> None:
+    app.client.missions = [mission("m1"), mission("m2", title="Đọc 10 trang sách")]
+    app.open_missions()
+    settle(app)
+    window = app.windows[ui.MissionsWindow]
+    assert "Đọc 10 trang sách" in " | ".join(texts(window.top))
+    window._done("m1")
+    settle(app)
+    assert ("done", "m1") in app.client.calls
+    assert "Đã báo xong, chờ bố mẹ duyệt" in " | ".join(texts(window.top))

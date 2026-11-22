@@ -9,7 +9,7 @@ import { Segmented } from '../../components/ui/Segmented.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
 import { CATEGORY_HINT, CATEGORY_LABEL, CATEGORY_ORDER, DEFAULT_CATEGORY_RULES, countByCategory } from '../../data/categories.ts'
 import type { AppEntry, CategoryRule, DomainCategory, Policy } from '../../data/types.ts'
-import { digitsOnly, normalizeDomain, validateAppLimit, validateDomain } from '../../data/validation.ts'
+import { digitsOnly, normalizeDomain, normalizePathRule, validateAppLimit, validateDomain, validatePathRule } from '../../data/validation.ts'
 import { useStore } from '../../data/useStore.ts'
 import { groupStyleOf } from '../../lib/appGroup.ts'
 import { cn } from '../../lib/cn.ts'
@@ -19,7 +19,7 @@ import { Topbar } from '../Topbar.tsx'
 import { useDraftPolicy } from '../useDraftPolicy.tsx'
 
 /** Phần của chính sách mà màn này sửa. Quota và lịch tuần do màn khác lo. */
-type Draft = Pick<Policy, 'apps' | 'notifyNewApps' | 'domainMode' | 'domains' | 'categoryRules' | 'allowDomains'>
+type Draft = Pick<Policy, 'apps' | 'notifyNewApps' | 'domainMode' | 'domains' | 'categoryRules' | 'allowDomains' | 'blockedPaths'>
 
 const pick = (p: Policy): Draft => ({
   apps: p.apps,
@@ -28,6 +28,7 @@ const pick = (p: Policy): Draft => ({
   domains: p.domains,
   categoryRules: p.categoryRules,
   allowDomains: p.allowDomains,
+  blockedPaths: p.blockedPaths ?? [],
 })
 
 const NewAppIcon = groupStyleOf('Chưa phân loại').icon
@@ -36,7 +37,7 @@ type Rule = AppEntry['rule']
 type Filter = 'all' | 'block' | 'limit'
 
 /** Ba cột của bảng ứng dụng sau cột tên: nhóm, quy tắc, giới hạn/ngày. Dùng chung cho dòng tiêu đề và mọi dòng. */
-const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_76px_250px_84px] items-center gap-2'
+const ROW_GRID = 'grid min-w-[540px] grid-cols-[minmax(0,1fr)_76px_250px_84px] items-center gap-2'
 
 const RULE_LABEL: Record<Rule, string> = { allow: 'Cho phép', limit: 'Giới hạn', block: 'Chặn' }
 const RULE_HINT: Record<Rule, string> = {
@@ -216,7 +217,7 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
             />
           </div>
 
-          <div role="table" aria-label="Danh sách ứng dụng">
+          <div role="table" aria-label="Danh sách ứng dụng" className="relative max-lg:overflow-x-auto">
             <div role="row" className={cn(ROW_GRID, 'pb-2 text-xs font-semibold text-faint')}>
               <span role="columnheader">Ứng dụng</span>
               <span role="columnheader">Nhóm</span>
@@ -371,7 +372,78 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
         blocking={blocking}
         onChange={(next) => patch(next)}
       />
+
+      <PathRulesCard rules={view.blockedPaths ?? []} onChange={(blockedPaths) => patch({ blockedPaths })} />
     </>
+  )
+}
+
+/**
+ * Chặn theo đường dẫn (đề F2, điểm cộng) ở proxy HTTP cục bộ của agent. Nói thật giới hạn: trang https:// được mã hóa nên chỉ chặn được theo
+ * tên miền; Giờ Xanh không giải mã HTTPS (không đọc trộm nội dung trang của con).
+ */
+function PathRulesCard({ rules, onChange }: { rules: string[]; onChange: (rules: string[]) => void }) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | undefined>()
+  const add = () => {
+    const problem = validatePathRule(text, rules)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    onChange([...rules, normalizePathRule(text)])
+    setText('')
+  }
+  return (
+    <Card title="Đường dẫn bị chặn" className="flex flex-col gap-3">
+      <p className="text-sm text-muted">
+        Chặn một phần của trang thay vì cả trang, ví dụ <b className="text-ink">youtube.com/shorts</b>. Áp dụng khi máy của con dùng proxy của Giờ Xanh,
+        và chỉ với trang <b className="text-ink">http://</b>: trang https:// được mã hóa nên chỉ chặn được cả tên miền. Giờ Xanh không giải mã HTTPS
+        và không ghi đường dẫn nào con mở.
+      </p>
+      <form
+        className="flex items-start gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <TextField
+            label="Thêm đường dẫn"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              setError(undefined)
+            }}
+            placeholder="vd: tenmien.example/muc-can-chan"
+            error={error}
+          />
+        </div>
+        <Button type="submit" variant="primary" icon={Plus} className="mt-[25px]">
+          Thêm
+        </Button>
+      </form>
+      {rules.length === 0 ? (
+        <p className="py-1 text-sm text-faint">Chưa chặn đường dẫn nào.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {rules.map((r) => (
+            <li key={r} className="flex h-[46px] items-center gap-2.5 rounded-control border border-line bg-surface pr-1.5 pl-3 text-sm">
+              <span className="min-w-0 flex-1 truncate">{r}</span>
+              <button
+                type="button"
+                aria-label={`Xóa ${r} khỏi danh sách`}
+                onClick={() => onChange(rules.filter((x) => x !== r))}
+                className="grid size-9 place-items-center rounded-lg text-muted transition-[background-color,color,transform] duration-150 ease-out-strong hover:bg-danger-soft hover:text-danger active:scale-95"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
 

@@ -69,7 +69,9 @@ def _migrate_usage_events(engine: Engine) -> None:
 
 
 #: (bảng, cột, kiểu SQL) của các cột thêm sau lần phát hành đầu.
-ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)"), ("devices", "parent_locked", "BOOLEAN NOT NULL DEFAULT 0")]
+ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)"), ("devices", "parent_locked", "BOOLEAN NOT NULL DEFAULT 0"), ("devices", "fingerprint", "VARCHAR(64)"),
+                 ("accounts", "role", "VARCHAR(16) NOT NULL DEFAULT 'parent'"), ("devices", "paused_until", "DATETIME"),
+                 ("accounts", "totp_secret", "TEXT"), ("accounts", "totp_pending", "TEXT"), ("accounts", "totp_last_step", "INTEGER")]
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

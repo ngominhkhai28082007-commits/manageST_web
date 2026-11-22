@@ -56,6 +56,9 @@ MAX_CLOCK_CHANGES = 20
 MAX_APP_HASHES_PER_SYNC = 20
 #: Mỗi tên miền bị chặn chỉ ghi một sự kiện blocked_domain trong chừng này giây.
 BLOCKED_NAME_SECONDS = 60.0
+#: Nhắc nghỉ mắt 20-20-20 (đề F3.7): sau ngần này giây dùng máy liên tục, nhìn xa 6 mét trong 20 giây. Rời máy (rảnh tay quá 5 phút)
+#: hay khóa máy là đã nghỉ: đếm lại từ đầu.
+EYE_BREAK_SECONDS = 20 * 60
 #: Tray hỏi agent 5 giây một lần. Quá ngần này giây không nghe thấy Tray thì coi như biểu tượng không hiện: agent tự dừng (F5.9).
 TRAY_GRACE_SECONDS = 60.0
 
@@ -94,6 +97,10 @@ class Agent:
         self._blocking: str | None = None
         #: Đang trong một đợt khóa cả máy: chỉ đếm một lần bị chặn cho mỗi đợt, không đếm mỗi lần khóa lại.
         self._device_blocked = False
+        #: Nghỉ mắt 20-20-20: số giây dùng liên tục từ lần nghỉ trước, và số lần đã nhắc (Tray nhắc khi số này tăng).
+        #: Chỉ nằm trong bộ nhớ, không lưu và không gửi đi.
+        self._continuous_seconds = 0.0
+        self.eye_breaks = 0
         #: Mốc cảnh báo đã gửi sự kiện quota_warning (lý do, mốc), để mỗi mốc chỉ gửi một lần.
         self._warning_mark: tuple | None = None
 
@@ -106,9 +113,15 @@ class Agent:
             return None
         app = self.identify(sample)
         self.last_app = None if sample.locked else app
+        if sample.locked or sample.idle_seconds >= self.config.idle_seconds:
+            self._continuous_seconds = 0.0  # đã rời máy hoặc khóa máy: mắt được nghỉ
         if not sample.locked and sample.idle_seconds < self.config.idle_seconds and elapsed > 0:
             seconds = min(elapsed, self.config.sample_seconds * MAX_GAP_TICKS)
             self.meter.record(app or UNKNOWN_APP, seconds)
+            self._continuous_seconds += seconds
+            if self._continuous_seconds >= EYE_BREAK_SECONDS:
+                self.eye_breaks += 1
+                self._continuous_seconds = 0.0
             if app in BROWSERS:  # thời gian trên từng trang chỉ là phần của trình duyệt, nên tổng các trang không vượt nó
                 for site, share in self.sites.split(seconds, self.steady()).items():
                     self.meter.record_site(site, share)
@@ -236,8 +249,14 @@ class Agent:
             app=app,
             allowed_apps=self.store.allowed_apps(now),
             parent_locked=self.store.parent_locked(),
+            paused_until=self._paused_until(now),
         )
         return self._soften_if_expired(decision, now)
+
+    def _paused_until(self, now: datetime) -> datetime | None:
+        """Lúc hết "tạm nghỉ của phụ huynh" theo giờ của gia đình, hoặc None nếu không đang tạm nghỉ."""
+        until = self.store.paused_until()
+        return self.clock.local(until) if until is not None and until > now else None
 
     def policy_expired(self, now: datetime | None = None) -> bool:
         """Đã quá `policy_grace_days` ngày không liên lạc được với máy chủ. Tính bằng giờ thật (F1.5), nên chỉnh đồng hồ
@@ -360,6 +379,8 @@ class Agent:
             "enforcing": getattr(self.actions, "enforcing", True),
             "policyExpired": self.policy_expired(now),
             "blockedApp": self.blocked_app,
+            "eyeBreaks": self.eye_breaks,
+            "pausedUntil": iso(paused) if (paused := self._paused_until(now)) else None,
         }
         return view
 
@@ -385,6 +406,12 @@ class Agent:
 
     async def cancel_request(self, request_id: str) -> dict:
         return await self._as_child_request(lambda: self.client.cancel_request(request_id))
+
+    async def my_missions(self) -> list[dict]:
+        return await self._as_child_request(self.client.my_missions)
+
+    async def mission_done(self, mission_id: str) -> dict:
+        return await self._as_child_request(lambda: self.client.mission_done(mission_id))
 
     async def uninstall(self) -> bool:
         """Trẻ tự gỡ, không ai chặn. Báo máy chủ nếu được, nhưng mất mạng không được làm trẻ gỡ không nổi.

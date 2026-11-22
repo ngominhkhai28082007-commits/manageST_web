@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Avatar } from '../components/ui/Avatar.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Dialog } from '../components/ui/Dialog.tsx'
+import { OtpInput } from '../components/ui/OtpInput.tsx'
 import { TextField } from '../components/ui/TextField.tsx'
 import { validateEmail } from '../data/validation.ts'
 import { useAuthApi } from './authApi.ts'
@@ -17,7 +18,8 @@ const SAMPLE_GOOGLE = 'tenminhhoa@gmail.com'
 export function GoogleFlow({ onClose }: { onClose: () => void }) {
   const auth = useAuthApi()
   const navigate = useNavigate()
-  const [step, setStep] = useState<'choose' | 'create'>('choose')
+  const [step, setStep] = useState<'choose' | 'create' | 'totp'>('choose')
+  const [code, setCode] = useState('')
   const [email, setEmail] = useState(SAMPLE_GOOGLE)
   const [other, setOther] = useState(false)
   const [otherEmail, setOtherEmail] = useState('')
@@ -47,7 +49,57 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
     setLoading(false)
     if (result === 'ok') navigate('/phu-huynh/tong-quan')
     else if (result === 'not-found') setStep('create')
+    else if (result.totp) setStep('totp')
     else setError(result.error)
+  }
+
+  /** Tài khoản Google bật xác thực hai bước: không có mật khẩu riêng, nhưng vẫn cần mã của ứng dụng xác thực. */
+  const confirmCode = async () => {
+    if (code.length < 6) {
+      setError('Nhập đủ 6 số đang hiện trong ứng dụng xác thực.')
+      return
+    }
+    setLoading(true)
+    setError(undefined)
+    const result = await auth.google(email, false, code)
+    if (!mounted.current) return
+    setLoading(false)
+    if (result === 'ok') {
+      navigate('/phu-huynh/tong-quan')
+      return
+    }
+    setCode('')
+    setError(typeof result === 'object' ? result.error : 'Chưa đăng nhập được.')
+  }
+
+  if (step === 'totp') {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title="Xác thực hai bước"
+        footer={
+          <>
+            <Button onClick={onClose} disabled={loading}>
+              Hủy
+            </Button>
+            <Button variant="primary" loading={loading} onClick={() => void confirmCode()}>
+              {loading ? 'Đang kiểm tra…' : 'Đăng nhập'}
+            </Button>
+          </>
+        }
+      >
+        <p>Tài khoản {email} đã bật xác thực hai bước. Nhập mã 6 số đang hiện trong ứng dụng xác thực trên điện thoại.</p>
+        <div className="mt-4">
+          <OtpInput label="Mã xác thực 6 số" value={code} onChange={setCode} invalid={error !== undefined} autoFocus />
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-[13px] text-danger">
+            {error}
+          </p>
+        )}
+      </Dialog>
+    )
   }
 
   const create = async () => {

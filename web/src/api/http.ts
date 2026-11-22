@@ -1,19 +1,23 @@
 import { API_URL } from './config.ts'
+import { csrfToken, deviceFingerprint, PARENT_SESSION } from './session.ts'
 
 /** Lỗi trả về từ máy chủ (hoặc không gọi được máy chủ: status 0). `message` luôn là câu tiếng Việt đọc được. */
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** Mã lỗi cho máy đọc khi máy chủ gửi kèm (vd "totp_required"), để web không phải so câu chữ. */
+  readonly code: string | undefined
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
 const NETWORK_MESSAGE = 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
 const INVALID_MESSAGE = 'Dữ liệu chưa hợp lệ. Kiểm tra lại các ô đã nhập.'
 
-type Detail = string | Array<{ msg?: unknown }> | undefined
+type Detail = string | Array<{ msg?: unknown }> | { code?: string; message?: string } | undefined
 
 /**
  * FastAPI trả lỗi dạng {"detail": "..."} (lỗi nghiệp vụ, tiếng Việt) hoặc {"detail": [{msg, loc}]} (kiểm tra dữ liệu, 422).
@@ -21,6 +25,7 @@ type Detail = string | Array<{ msg?: unknown }> | undefined
  */
 export function messageFromDetail(status: number, detail: Detail): string {
   if (typeof detail === 'string') return detail
+  if (detail && !Array.isArray(detail) && typeof detail.message === 'string') return detail.message
   if (Array.isArray(detail)) {
     const custom = detail
       .map((d) => (typeof d.msg === 'string' ? d.msg.replace(/^Value error, /, '') : ''))
@@ -44,7 +49,8 @@ type Access = { token: string; until: number }
 const accessCache = new Map<string, Promise<Access>>()
 
 function requestAccess(refresh: string): Promise<Access> {
-  const pending = send<{ accessToken: string; expiresIn: number }>('POST', '/enroll/refresh', { body: { refreshToken: refresh } }).then(
+  const body = { refreshToken: refresh, deviceFingerprint: deviceFingerprint() } // E3: token chỉ dùng được trên đúng máy đã ghép nối
+  const pending = send<{ accessToken: string; expiresIn: number }>('POST', '/enroll/refresh', { body }).then(
     (reply) => ({ token: reply.accessToken, until: performance.now() + reply.expiresIn * 1000 }),
   )
   accessCache.set(refresh, pending)
@@ -78,7 +84,13 @@ export async function api<T>(method: string, path: string, options: Options = {}
 
 async function send<T>(method: string, path: string, options: Options = {}): Promise<T> {
   const headers: Record<string, string> = {}
-  if (options.token) headers['Authorization'] = `Bearer ${options.token}`
+  if (options.token === PARENT_SESSION) {
+    // Phiên phụ huynh đi bằng cookie HttpOnly; thao tác ghi kèm mã chống CSRF (đề F5.2).
+    const csrf = method === 'GET' ? null : csrfToken()
+    if (csrf) headers['X-CSRF-Token'] = csrf
+  } else if (options.token) {
+    headers['Authorization'] = `Bearer ${options.token}`
+  }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
 
   let response: Response
@@ -86,6 +98,7 @@ async function send<T>(method: string, path: string, options: Options = {}): Pro
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
+      credentials: 'include',
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal,
     })
@@ -103,7 +116,8 @@ async function send<T>(method: string, path: string, options: Options = {}): Pro
   }
   if (!response.ok) {
     const detail = (payload as { detail?: Detail } | null)?.detail
-    throw new ApiError(response.status, messageFromDetail(response.status, detail))
+    const code = detail && !Array.isArray(detail) && typeof detail === 'object' ? detail.code : undefined
+    throw new ApiError(response.status, messageFromDetail(response.status, detail), code)
   }
   return payload as T
 }

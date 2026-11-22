@@ -38,6 +38,7 @@ def test_empty_account_gets_an_empty_but_valid_snapshot(client):
 
 def test_snapshot_needs_the_right_kind_of_token(client):
     fam = enroll(client, register(client))
+    client.cookies.clear()  # không token, không cookie phiên (đăng ký vừa đặt cookie)
     assert client.get("/sync/parent").status_code == 401
     assert client.get("/sync/parent", headers=fam.device).status_code == 401  # token máy trẻ không mở được dữ liệu phụ huynh
     assert client.get("/sync/device", headers=fam.parent).status_code == 401  # và ngược lại

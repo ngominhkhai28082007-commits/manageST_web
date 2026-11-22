@@ -72,6 +72,41 @@ def test_revoking_stops_the_device_at_once_not_after_15_minutes(client) -> None:
     assert refresh(client, fam.refresh_token).status_code == 403  # và không xin được token mới
 
 
+def _pair_with_fingerprint(client, fingerprint: str) -> dict:  # noqa: ANN001
+    parent = register(client)
+    body = {"childName": "Bé An", "birthYear": 2015, "deviceName": "Máy của An", "os": "Windows 11", "parentAgrees": True}
+    code = client.post("/enroll/start", headers=parent, json=body).json()["code"]
+    claim = client.post("/enroll/claim", json={"code": code, "deviceFingerprint": fingerprint}).json()
+    return client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": True}).json()
+
+
+def test_a_refresh_token_copied_to_another_machine_is_refused(client) -> None:  # noqa: ANN001
+    """Đề mục 4.3 P1: máy gửi dấu vân tay lúc nhập mã; token làm mới chỉ đổi được token mới khi đi cùng đúng dấu vân tay đó."""
+    mine, other = "a" * 64, "b" * 64
+    tokens = _pair_with_fingerprint(client, mine)
+    ok = client.post("/enroll/refresh", json={"refreshToken": tokens["refreshToken"], "deviceFingerprint": mine})
+    assert ok.status_code == 200
+    for wrong in (other, None):
+        stolen = client.post("/enroll/refresh", json={"refreshToken": tokens["refreshToken"], "deviceFingerprint": wrong})
+        assert stolen.status_code == 401 and "máy khác" in stolen.json()["detail"]
+
+
+def test_the_fingerprint_is_a_hash_and_never_shown(client) -> None:  # noqa: ANN001
+    import json
+
+    assert client.post("/enroll/claim", json={"code": "AAAA2222", "deviceFingerprint": "MachineGuid-that"}).status_code == 422
+    parent = register(client, username="binh.bo", phone="0912345679")
+    body = {"childName": "Bé Bình", "birthYear": 2016, "deviceName": "Máy của Bình", "os": "Windows 11", "parentAgrees": True}
+    code = client.post("/enroll/start", headers=parent, json=body).json()["code"]
+    claim = client.post("/enroll/claim", json={"code": code, "deviceFingerprint": "c" * 64}).json()
+    tokens = client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": True}).json()
+    device = bearer(tokens["accessToken"])
+    seen = [client.get("/devices", headers=parent), client.get("/sync/parent", headers=parent), client.get("/sync/device", headers=device),
+            client.get("/transparency", headers=device)]
+    assert all(r.status_code == 200 for r in seen)
+    assert all("c" * 64 not in json.dumps(r.json()) for r in seen)  # không ai xem được, kể cả bố mẹ
+
+
 def test_the_chime_channel_needs_an_access_token(client) -> None:  # noqa: ANN001
     fam = family(client)
     with pytest.raises(WebSocketDisconnect) as closed, client.websocket_connect(f"/ws/agent?token={fam.refresh_token}") as ws:

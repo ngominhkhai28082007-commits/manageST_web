@@ -21,7 +21,7 @@ def test_parent_must_agree_before_a_code_is_created(client):
 def test_full_pairing_needs_both_sides_and_the_device_token_is_only_given_after_the_child_agrees(client):
     parent = register(client)
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
-    assert len(pairing["code"]) == 6 and pairing["state"] == "waiting"
+    assert len(pairing["code"]) == 8 and pairing["state"] == "waiting"
 
     # Chưa có token thì máy không làm được gì, kể cả sau khi phụ huynh đã đồng ý.
     device = client.get("/devices", headers=parent).json()[0]
@@ -64,7 +64,7 @@ def test_child_declining_keeps_the_device_inactive(client):
 def test_wrong_and_expired_codes_get_clear_errors(client, clock):
     parent = register(client)
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
-    wrong = "000000" if pairing["code"] != "000000" else "111111"
+    wrong = "AAAAAAAA" if pairing["code"] != "AAAAAAAA" else "BBBBBBBB"
     r = client.post("/enroll/claim", json={"code": wrong})
     assert r.status_code == 404 and "Mã chưa đúng" in r.json()["detail"]
     clock.advance(minutes=11)  # mã sống 10 phút
@@ -76,8 +76,22 @@ def test_wrong_and_expired_codes_get_clear_errors(client, clock):
 
 def test_guessing_codes_is_throttled(client):
     for _ in range(10):
-        client.post("/enroll/claim", json={"code": "123456"})
-    assert client.post("/enroll/claim", json={"code": "123456"}).status_code == 429
+        client.post("/enroll/claim", json={"code": "AAAA2222"})
+    assert client.post("/enroll/claim", json={"code": "AAAA2222"}).status_code == 429
+
+
+def test_the_pairing_code_has_8_easy_to_read_characters_and_forgives_how_it_is_typed(client):
+    """Đề mục 4.3 P1: mã 8 ký tự. Bỏ 0/O, 1/I/L, U để đọc qua điện thoại không nhầm; gõ chữ thường, có gạch hay cách đều được."""
+    from ogk_server.security import PAIRING_ALPHABET
+
+    assert not set("0O1ILU") & set(PAIRING_ALPHABET)
+    parent = register(client)
+    code = client.post("/enroll/start", headers=parent, json=START_BODY).json()["code"]
+    assert len(code) == 8 and set(code) <= set(PAIRING_ALPHABET)
+    typed = f"{code[:4].lower()} - {code[4:]}"
+    assert client.post("/enroll/claim", json={"code": typed}).status_code == 200
+    bad = client.post("/enroll/claim", json={"code": "12345"})
+    assert bad.status_code == 422 and "8 ký tự" in bad.text
 
 
 def test_old_code_stops_working_after_regenerate(client):

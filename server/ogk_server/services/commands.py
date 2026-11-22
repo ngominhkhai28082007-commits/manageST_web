@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +18,7 @@ from . import policy as policy_service
 
 OPEN = ("sent", "received")
 #: Lệnh cho phép vượt quy tắc: áp dụng xong thì ghi sự kiện override_granted.
-OVERRIDES = ("grant-time", "open-app", "open-site", "unlock")
+OVERRIDES = ("grant-time", "open-app", "open-site", "unlock", "pause")
 
 # Nấc nào được chuyển sang nấc nào. Máy trẻ xác nhận từng nấc; không cho nhảy lùi hay làm lại lệnh đã xong.
 _TRANSITIONS = {
@@ -114,6 +116,10 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
         audit.record(db, ctx.clock, actor="system", child_id=device.child_id, action="Gửi chính sách mới", detail=device.name)
     elif command.kind in ("lock-now", "unlock"):
         device.parent_locked = command.kind == "lock-now"
+    elif command.kind == "pause":
+        device.paused_until = ctx.clock.db_now() + timedelta(minutes=int((command.payload or {}).get("minutes", 0)))
+    elif command.kind == "resume":
+        device.paused_until = None
 
 
 def cancel(db: Session, command: Command) -> None:

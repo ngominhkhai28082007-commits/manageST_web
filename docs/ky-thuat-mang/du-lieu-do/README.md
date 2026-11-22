@@ -10,6 +10,7 @@ Mỗi tệp `.json` giữ **từng mẫu thô** (mảng `raw`) để người ch
 | `m3_checks.json` | Thử nghiệm đường vòng bằng một tiến trình thường: hỏi thẳng 1.1.1.1 và 9.9.9.9 qua UDP 53, mở khóa registry DNS để ghi (bị từ chối), DoH tới địa chỉ IP, DoT cổng 853, vào thẳng bằng IP, số tài khoản cục bộ, số dịch vụ khai báo chạy trong Safe Mode | M3 |
 | `m4_agent_cpu.json` | CPU và RAM của agent thật, 60 mẫu mỗi giây cho mỗi chế độ (`idle`, `peak`); `raw.cpu` (% của một lõi), `raw.ws_mb` | M4.1 |
 | `m4_dns.json` | Độ trễ phân giải DNS: hỏi thẳng bộ phân giải và hỏi qua nguyên mẫu (180 mẫu mỗi đường), tên bị chặn, và chi phí riêng của proxy trên loopback (1.000 mẫu mỗi đường) | M4.2 |
+| `m4_dns_agent.json` | **Đo lại 22/11/2026 với DNS proxy thật của agent** (`agent/tools/do_tre_dns.py`, chạy lại được): hỏi thẳng và qua proxy, 40 tên được phép × 6 vòng; tên bị chặn; SafeSearch; từng mẫu thô trong `raw` | M4.2 |
 | `m4_policy_latency_chime.json` | Độ trễ áp dụng chính sách khi có chuông WebSocket, 30 lần đổi; `raw` tính bằng giây | M4.3 |
 | `m4_policy_latency_heartbeat.json` | Như trên khi **không có chuông** (chỉ heartbeat 60 giây), 30 lần đổi vào thời điểm ngẫu nhiên | M4.3 |
 | `m5_A_90.json` | Kịch bản A: mất mạng 90 giây (bộ chuyển tiếp TCP nuốt gói); gồm dòng thời gian các sự kiện nhật ký của agent | M5.1 |
@@ -19,7 +20,7 @@ Mỗi tệp `.json` giữ **từng mẫu thô** (mảng `raw`) để người ch
 
 ## Nói thẳng về giới hạn
 
-- Agent **chưa có DNS proxy**. Mọi số đo DNS “có proxy” là của một **nguyên mẫu** viết riêng, nằm ngoài kho mã; khi có DNS proxy thật phải đo lại.
+- `m4_dns.json` (17/11) là số đo trên **nguyên mẫu**; từ 22/11/2026 agent đã có DNS proxy thật và `m4_dns_agent.json` là số đo lại bằng chính mã của agent.
 - Một máy, mạng loopback: chưa gồm độ trễ mạng thật giữa hai máy.
 - “Cao điểm” của M4.1 là tải giả lập khắc nghiệt (lấy mẫu gấp 200 lần, heartbeat gấp 60 lần), là cận trên chứ không phải trẻ chơi game nặng.
 - Mất mạng ở M5.1 được **mô phỏng** bằng bộ chuyển tiếp TCP nuốt gói, không rút cáp thật.

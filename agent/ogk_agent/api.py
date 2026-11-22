@@ -57,12 +57,14 @@ REFRESH_MARGIN_SECONDS = 60.0
 
 class ServerClient:
     def __init__(
-        self, base_url: str, token: str | None = None, *, server_cert: str | None = None, transport: httpx.AsyncBaseTransport | None = None,
-        timeout: float = 15.0,
+        self, base_url: str, token: str | None = None, *, server_cert: str | None = None, fingerprint: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None, timeout: float = 15.0,
     ) -> None:
-        """`token`: token làm mới của máy (None lúc chưa ghép nối)."""
+        """`token`: token làm mới của máy (None lúc chưa ghép nối). `fingerprint`: dấu vân tay của máy (`fingerprint.py`), gửi lúc
+        nhập mã và mỗi lần làm mới token."""
         self.base_url = base_url.rstrip("/")
         self.server_cert = server_cert
+        self.fingerprint = fingerprint
         self._refresh_token = token
         self._access: str | None = None
         self._access_until = 0.0  # theo đồng hồ đơn điệu: đổi giờ máy không làm token "trẻ lại" hay hết hạn sớm
@@ -87,7 +89,8 @@ class ServerClient:
         """Token truy cập còn dùng được, xin mới nếu sắp hết hạn. Kênh chuông cũng lấy token ở đây trước mỗi lần nối."""
         async with self._refreshing:  # nhiều lệnh gọi cùng lúc chỉ xin một lần
             if self._access is None or self.steady() > self._access_until - REFRESH_MARGIN_SECONDS:
-                reply = (await self._send("POST", "/enroll/refresh", json={"refreshToken": self._refresh_token})).json()
+                body = {"refreshToken": self._refresh_token} | ({"deviceFingerprint": self.fingerprint} if self.fingerprint else {})
+                reply = (await self._send("POST", "/enroll/refresh", json=body)).json()
                 self.use_access(reply["accessToken"], reply["expiresIn"])
             return self._access
 
@@ -123,7 +126,8 @@ class ServerClient:
     # ---- ghép nối (chưa có token) -------------------------------------------------------------
 
     async def claim(self, code: str) -> dict:
-        return (await self._request("POST", "/enroll/claim", json={"code": code})).json()
+        body = {"code": code} | ({"deviceFingerprint": self.fingerprint} if self.fingerprint else {})
+        return (await self._request("POST", "/enroll/claim", json=body)).json()
 
     async def consent(self, claim_token: str, agree: bool) -> dict:
         return (await self._request("POST", "/enroll/consent", json={"claimToken": claim_token, "agree": agree})).json()
@@ -173,3 +177,10 @@ class ServerClient:
 
     async def cancel_request(self, request_id: str) -> dict:
         return (await self._request("POST", f"/requests/{request_id}/cancel")).json()
+
+    async def my_missions(self) -> list[dict]:
+        """Nhiệm vụ bố mẹ giao (đề F1, điểm cộng): đang làm, chờ duyệt, đã được thưởng."""
+        return (await self._request("GET", "/missions/mine")).json()
+
+    async def mission_done(self, mission_id: str) -> dict:
+        return (await self._request("POST", f"/missions/{mission_id}/done")).json()

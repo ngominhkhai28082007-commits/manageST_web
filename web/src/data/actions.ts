@@ -20,6 +20,15 @@ export type Action =
   // lệnh khẩn của phụ huynh: khóa máy ngay, mở khóa
   | { type: 'lockDevice'; deviceId: string }
   | { type: 'unlockDevice'; deviceId: string }
+  // tạm nghỉ của phụ huynh 2 giờ (điểm cộng của đề F4), và kết thúc sớm
+  | { type: 'pauseDevice'; deviceId: string }
+  | { type: 'resumeDevice'; deviceId: string }
+  // nhiệm vụ có thưởng giờ (điểm cộng của đề F1)
+  | { type: 'assignMission'; childId: string; title: string; minutes: number }
+  | { type: 'approveMission'; missionId: string }
+  | { type: 'returnMission'; missionId: string }
+  | { type: 'cancelMission'; missionId: string }
+  | { type: 'missionDone'; missionId: string }
   // máy của trẻ
   | { type: 'uninstallApp'; deviceId: string }
   // chính sách
@@ -35,6 +44,8 @@ export type Action =
   | { type: 'removeDevice'; deviceId: string }
   | { type: 'updateChild'; childId: string; name: string; birthYear: number }
   | { type: 'logView'; childId: string; what: 'Báo cáo' | 'Nhật ký truy cập'; range?: 7 | 30 }
+  /** Phụ huynh tải báo cáo về máy (đề F3.6): ghi nhật ký để trẻ biết dữ liệu của mình đã được lưu ra ngoài ứng dụng. */
+  | { type: 'exportReport'; childId: string; range: 7 | 30; format: 'csv' | 'pdf' }
   // ghép nối thiết bị
   | {
       type: 'startPairing'

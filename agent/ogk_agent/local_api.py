@@ -43,6 +43,7 @@ REASONS = {
     413: "Payload Too Large", 422: "Unprocessable Entity", 431: "Request Header Fields Too Large", 503: "Service Unavailable",
 }
 CANCEL_PATH = re.compile(r"^/requests/([A-Za-z0-9_-]{1,64})/cancel$")
+DONE_PATH = re.compile(r"^/missions/([A-Za-z0-9_-]{1,64})/done$")
 
 
 class HttpError(Exception):
@@ -169,7 +170,7 @@ class LocalApi:
             if isinstance(agent.actions, TrayActions):
                 reply["enforce"] = agent.actions.order
             return 200, reply
-        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall") or CANCEL_PATH.match(path)
+        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall", "/missions/mine") or CANCEL_PATH.match(path) or DONE_PATH.match(path)
         if not known:
             raise HttpError(404, "Không có đường dẫn này.")
         if agent.store.state != "active":
@@ -183,6 +184,11 @@ class LocalApi:
         cancel = CANCEL_PATH.match(path)
         if method == "POST" and cancel:
             return 200, await agent.cancel_request(cancel.group(1))
+        if method == "GET" and path == "/missions/mine":
+            return 200, await agent.my_missions()
+        done = DONE_PATH.match(path)
+        if method == "POST" and done:
+            return 200, await agent.mission_done(done.group(1))
         if method == "POST" and path == "/uninstall":
             return 200, {"informedServer": await agent.uninstall()}
         raise HttpError(404, "Không có đường dẫn này.")

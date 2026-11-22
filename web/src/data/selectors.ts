@@ -2,7 +2,7 @@ import { addMinutes, dateOf, dayKeyOf, formatClock, formatDate, formatDuration, 
 import { categoryOf } from './categories.ts'
 import { isScheduleActive } from './schedule.ts'
 import { REPORT_GROUPS, reportGroupOf } from './types.ts'
-import type { AppState, AuditEntry, ChildRequest, Device, DomainCategory, Policy, ReportGroup, UsageDay } from './types.ts'
+import type { AppGroup, AppState, AuditEntry, ChildRequest, Device, DomainCategory, Mission, Policy, ReportGroup, UsageDay } from './types.ts'
 import { normalizeDomain } from './validation.ts'
 
 // Mọi màn hình chỉ đọc dữ liệu qua các hàm ở đây. Màn Tổng quan của phụ huynh và Màn hình minh bạch
@@ -40,9 +40,27 @@ export function usedToday(s: AppState, childId: string): number {
   return day ? sum(Object.values(day.byApp)) : 0
 }
 
+/** Phút tính vào quota chung hôm nay: bỏ các nhóm "không tính vào quota" (đề F1.6). Giống máy chủ và agent. */
+export function countedToday(s: AppState, childId: string): number {
+  const policy = s.policies[childId]
+  const free = new Set(policy?.quotaFreeGroups ?? [])
+  const day = usageOf(s, childId, dateOf(s.now))
+  if (!day) return 0
+  if (free.size === 0) return sum(Object.values(day.byApp))
+  const groupOf = new Map((policy?.apps ?? []).map((a) => [a.id, a.group]))
+  return sum(Object.entries(day.byApp).map(([app, minutes]) => (free.has(groupOf.get(app) as AppGroup) ? 0 : minutes)))
+}
+
+/** Bộ đếm riêng của một nhóm ứng dụng hôm nay (đề F1.6). */
+export function groupUsedToday(s: AppState, childId: string, group: AppGroup): number {
+  const members = new Set((s.policies[childId]?.apps ?? []).filter((a) => a.group === group).map((a) => a.id))
+  const day = usageOf(s, childId, dateOf(s.now))
+  return day ? sum(Object.entries(day.byApp).map(([app, minutes]) => (members.has(app) ? minutes : 0))) : 0
+}
+
 /** Số phút còn lại hôm nay. Dùng quá quota thì là 0, không bao giờ âm. */
 export function remainingToday(s: AppState, childId: string): number {
-  return Math.max(0, quotaToday(s, childId) - usedToday(s, childId))
+  return Math.max(0, quotaToday(s, childId) - countedToday(s, childId))
 }
 
 function dateRange(s: AppState, days: number): string[] {
@@ -198,6 +216,7 @@ export function activeAppBlock(
   if (temporarilyAllowed) return null
 
   if (app.rule === 'block') return { reason: 'Bố mẹ đã chặn ứng dụng này.', until: null }
+  if (pauseEnd(s, childId)) return null // tạm nghỉ chỉ bỏ giới hạn thời gian
 
   const schedule = app.blockedBy ? policy.schedules.find((sch) => sch.id === app.blockedBy) : undefined
   if (schedule && isScheduleActive(schedule, s.now)) {
@@ -210,6 +229,10 @@ export function activeAppBlock(
     if (usedToday >= app.limitMinutes) {
       return { reason: `Bạn đã dùng hết ${formatDuration(app.limitMinutes)} hôm nay cho ứng dụng này.`, until: '00:00' }
     }
+  }
+  const budget = policy.groupBudgets?.[app.group]
+  if (budget !== undefined && groupUsedToday(s, childId, app.group) >= budget) {
+    return { reason: `Bạn đã dùng hết ${formatDuration(budget)} hôm nay cho nhóm ${app.group}.`, until: '00:00' }
   }
   return null
 }
@@ -334,10 +357,32 @@ function findUnlock(s: AppState, childId: string, fromIso: string, quotaGoneToda
   return null
 }
 
+/** Nhiệm vụ của một trẻ để hiện: chờ duyệt trước, rồi đang làm, rồi vài nhiệm vụ đã thưởng gần nhất. Bỏ nhiệm vụ đã hủy. */
+export function missionsOf(s: AppState, childId: string, approvedShown = 5): Mission[] {
+  const mine = (s.missions ?? []).filter((m) => m.childId === childId)
+  const by = (status: Mission['status']) => mine.filter((m) => m.status === status).sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+  return [...by('done'), ...by('open'), ...by('approved').reverse().slice(0, approvedShown)]
+}
+
+/** "Tạm nghỉ của phụ huynh" kéo dài chừng này phút (đề F4, điểm cộng), khớp máy chủ (`children.PAUSE_MINUTES`). */
+export const PAUSE_MINUTES = 120
+
+/**
+ * Lúc hết "tạm nghỉ của phụ huynh" nếu một máy của trẻ đang tạm nghỉ, không thì null. Trong lúc tạm nghỉ không tính giới hạn thời gian
+ * (quota, giờ khóa, giới hạn ứng dụng, ngân sách nhóm); ứng dụng bị chặn hẳn vẫn bị chặn. Giống agent (`policy._paused`).
+ */
+export function pauseEnd(s: AppState, childId: string): string | null {
+  const ends = s.devices
+    .filter((d) => d.childId === childId && isDeviceActive(d) && d.pausedUntil !== undefined && d.pausedUntil > s.now)
+    .map((d) => d.pausedUntil as string)
+  return ends.sort().at(-1) ?? null
+}
+
 /** Máy đang bị khóa không (hết quota hoặc tới giờ khóa), và khi nào dùng lại được. null nghĩa là đang dùng được. */
 export function lockInfo(s: AppState, childId: string): LockInfo | null {
   // Lệnh khẩn của phụ huynh thắng mọi lý do khác, giống agent (policy.evaluate).
   if (s.devices.some((d) => d.childId === childId && d.parentLocked && isDeviceActive(d))) return { reason: 'parent', unlockAt: null }
+  if (pauseEnd(s, childId)) return null
   const policy = s.policies[childId]
   if (!policy) return null
   const quotaGone = remainingToday(s, childId) === 0
@@ -354,7 +399,7 @@ export type Reminder =
 /** Lời nhắc sắp tới giờ khóa hoặc sắp hết quota, theo số phút "Nhắc trẻ trước" của phụ huynh. null nếu chưa cần nhắc hoặc đã tắt nhắc. */
 export function activeReminder(s: AppState, childId: string): Reminder | null {
   const policy = s.policies[childId]
-  if (!policy || policy.reminderMinutes <= 0 || lockInfo(s, childId)) return null
+  if (!policy || policy.reminderMinutes <= 0 || lockInfo(s, childId) || pauseEnd(s, childId)) return null
 
   const lock = nextLock(s, childId)
   if (lock) {

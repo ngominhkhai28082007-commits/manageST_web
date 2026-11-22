@@ -297,6 +297,28 @@ async def test_lock_now_locks_the_device_at_once_and_unlock_lifts_only_the_paren
     assert agent.decide("chrome").state == "block"  # mở khóa không xóa giới hạn hết giờ
 
 
+async def test_a_parents_pause_lifts_the_time_limits_for_two_hours_and_resume_ends_it(agent: Agent, client: FakeClient, store: LocalStore, now: FakeNow) -> None:
+    """Đề F4 (điểm cộng): "tạm nghỉ của phụ huynh" 2 giờ. Hết giờ thì khóa lại như cũ; trẻ thấy lúc hết trên Tray."""
+    await agent.sync_once()
+    store.add_usage(TODAY, "chrome", 125 * 60)
+    assert agent.decide("chrome").state == "block"
+
+    client.commands = [command("c1", "pause", {"minutes": 120})]
+    await agent.sync_once()
+    assert ("ack", "c1", "applied") in client.calls
+    assert agent.decide("chrome").state == "allow"
+    assert agent.view()["pausedUntil"] == iso(now.now + timedelta(minutes=120))
+
+    client.commands = [command("c2", "resume")]
+    await agent.sync_once()
+    assert agent.decide("chrome").state == "block" and agent.view()["pausedUntil"] is None
+
+    client.commands = [command("c3", "pause", {"minutes": 120})]
+    await agent.sync_once()
+    now.advance(minutes=121)
+    assert agent.decide("chrome").state == "block" and agent.view()["pausedUntil"] is None  # tự hết sau 2 giờ
+
+
 async def test_the_parents_lock_survives_a_restart_and_works_before_any_policy_arrives(store: LocalStore, client: FakeClient, clock: Clock, actions: RecordingActions, tmp_path: Path) -> None:
     store.save_credentials("http://server", "dev1", "ogk_tok")
     store.set_parent_lock(True)
@@ -903,3 +925,29 @@ async def test_site_time_stops_while_the_agent_is_paused_for_a_missing_tray(agen
     agent.note_tray()
     agent.record_sample(Sample("chrome", 0), 3)
     assert store.site_seconds(TODAY) == {}
+
+
+# ---- nhắc nghỉ mắt 20-20-20 (G1, đề F3.7) -------------------------------------------------------------------
+
+
+def test_every_20_minutes_of_continuous_use_brings_one_eye_break_reminder(agent: Agent) -> None:
+    for _ in range(399):  # 19 phút 57 giây
+        agent.record_sample(Sample("chrome", 0), 3)
+    assert agent.view()["eyeBreaks"] == 0
+    agent.record_sample(Sample("chrome", 0), 3)  # tròn 20 phút
+    assert agent.view()["eyeBreaks"] == 1
+    for _ in range(399):
+        agent.record_sample(Sample("chrome", 0), 3)
+    assert agent.eye_breaks == 1  # đếm lại từ đầu sau mỗi lần nhắc
+
+
+def test_leaving_the_computer_or_locking_it_counts_as_the_break(agent: Agent) -> None:
+    for _ in range(300):  # 15 phút
+        agent.record_sample(Sample("chrome", 0), 3)
+    agent.record_sample(Sample("chrome", 301), 3)  # rời máy quá 5 phút
+    for _ in range(300):
+        agent.record_sample(Sample("chrome", 0), 3)
+    agent.record_sample(Sample(None, 0, locked=True), 3)  # khóa máy
+    for _ in range(300):
+        agent.record_sample(Sample("chrome", 0), 3)
+    assert agent.eye_breaks == 0  # chưa lần nào dùng liền 20 phút

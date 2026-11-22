@@ -2,16 +2,20 @@ import { addMinutes, DAY_KEYS, dateOf, formatDuration, isValidIso } from '../lib
 import type { Action } from './actions.ts'
 import { openSite } from './categories.ts'
 import { createDefaultPolicy, createSeed } from './seed.ts'
-import { isDeviceActive, primaryDevice, remainingToday } from './selectors.ts'
-import type { AppState, AuditEntry, ChildRequest, Command, CommandKind, Device, UsageDay } from './types.ts'
+import { isDeviceActive, PAUSE_MINUTES, primaryDevice, remainingToday } from './selectors.ts'
+import type { AppState, AuditEntry, ChildRequest, Command, CommandKind, Device, Mission, UsageDay } from './types.ts'
 import {
   digitsOnly,
   findAccount,
   MAX_GRANT,
   MIN_BIRTH_YEAR,
   MIN_GRANT,
+  normalizePairingCode,
+  PAIRING_ALPHABET,
+  PAIRING_LENGTH,
   validatePassword,
   validatePhone,
+  validateMission,
   validateUsername,
 } from './validation.ts'
 
@@ -31,14 +35,18 @@ export const nextId: IdFactory = (prefix, existing) => {
 const isMinutes = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= MIN_GRANT && n <= MAX_GRANT
 
-/** Mã ghép nối 6 chữ số, sinh từ một chuỗi hạt giống nên kết quả lặp lại được khi test. */
+/** Mã ghép nối 8 ký tự (giống máy chủ), sinh từ một chuỗi hạt giống nên kết quả lặp lại được khi test. */
 function makeCode(seed: string): string {
   let h = 2166136261
-  for (const ch of seed) {
-    h ^= ch.charCodeAt(0)
-    h = Math.imul(h, 16777619)
+  let code = ''
+  for (let i = 0; i < PAIRING_LENGTH; i++) {
+    for (const ch of `${seed}|${i}`) {
+      h ^= ch.charCodeAt(0)
+      h = Math.imul(h, 16777619)
+    }
+    code += PAIRING_ALPHABET[(h >>> 0) % PAIRING_ALPHABET.length]
   }
-  return String(100000 + (Math.abs(h) % 900000))
+  return code
 }
 
 const KIND_LABEL: Record<CommandKind, string> = {
@@ -50,7 +58,11 @@ const KIND_LABEL: Record<CommandKind, string> = {
   revoke: 'thu hồi',
   'lock-now': 'khóa máy',
   unlock: 'mở khóa',
+  pause: 'tạm nghỉ',
+  resume: 'kết thúc tạm nghỉ',
 }
+
+const missionDetail = (m: Mission): string => `${m.title} · +${m.minutes} phút`
 
 export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppState {
   // ---- các hàm nhỏ dùng chung ----
@@ -272,6 +284,62 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
       )
     }
 
+    // ===== Nhiệm vụ có thưởng giờ =====
+    case 'assignMission': {
+      if (validateMission(a.title, a.minutes) || !s.children.some((c) => c.id === a.childId)) return s
+      const missions = s.missions ?? []
+      const mission: Mission = { id: ids('mis', missions), childId: a.childId, title: a.title.trim(), minutes: a.minutes, status: 'open', createdAt: s.now }
+      return withAudit(
+        { ...s, missions: [...missions, mission] },
+        { actor: 'parent', childId: a.childId, action: 'Giao nhiệm vụ', detail: missionDetail(mission) },
+      )
+    }
+
+    case 'missionDone':
+    case 'approveMission':
+    case 'returnMission':
+    case 'cancelMission': {
+      const mission = (s.missions ?? []).find((m) => m.id === a.missionId)
+      if (!mission) return s
+      const patch = (p: Partial<Mission>): Mission[] => (s.missions ?? []).map((m) => (m.id === mission.id ? { ...m, ...p } : m))
+      const log = (actor: 'parent' | 'child', action: string) => ({ actor, childId: mission.childId, action, detail: missionDetail(mission) })
+      if (a.type === 'missionDone') {
+        if (mission.status !== 'open') return s
+        return withAudit({ ...s, missions: patch({ status: 'done', doneAt: s.now }) }, log('child', 'Báo xong nhiệm vụ'))
+      }
+      if (a.type === 'returnMission') {
+        if (mission.status !== 'done') return s
+        return withAudit({ ...s, missions: patch({ status: 'open', doneAt: undefined }) }, log('parent', 'Trả lại nhiệm vụ'))
+      }
+      if (a.type === 'cancelMission') {
+        if (mission.status !== 'open' && mission.status !== 'done') return s
+        return withAudit({ ...s, missions: patch({ status: 'cancelled', decidedAt: s.now }) }, log('parent', 'Hủy nhiệm vụ'))
+      }
+      // Duyệt: cộng giờ bằng lệnh grant-time như duyệt yêu cầu xin giờ.
+      const dev = primaryDevice(s, mission.childId)
+      if (mission.status !== 'done' || !dev) return s
+      return withAudit(
+        {
+          ...s,
+          missions: patch({ status: 'approved', decidedAt: s.now }),
+          commands: [...s.commands, newCommand({ deviceId: dev.id, kind: 'grant-time', minutes: mission.minutes })],
+        },
+        log('parent', 'Duyệt nhiệm vụ'),
+      )
+    }
+
+    case 'pauseDevice':
+    case 'resumeDevice': {
+      const dev = device(a.deviceId)
+      if (!dev || !isDeviceActive(dev)) return s
+      const pause = a.type === 'pauseDevice'
+      const command = pause ? newCommand({ deviceId: dev.id, kind: 'pause', minutes: PAUSE_MINUTES }) : newCommand({ deviceId: dev.id, kind: 'resume' })
+      return withAudit(
+        { ...s, commands: [...s.commands, command] },
+        { actor: 'parent', childId: dev.childId, action: pause ? 'Tạm nghỉ kiểm soát 2 giờ' : 'Kết thúc tạm nghỉ', detail: dev.name },
+      )
+    }
+
     case 'revokeDevice': {
       const dev = device(a.deviceId)
       if (!dev || !isDeviceActive(dev)) return s
@@ -369,6 +437,12 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
           JSON.stringify(old.categoryRules) !== JSON.stringify(next.categoryRules) || JSON.stringify(old.allowDomains) !== JSON.stringify(next.allowDomains),
           'Đổi nhóm tên miền',
         ],
+        [
+          JSON.stringify(old.groupBudgets ?? {}) !== JSON.stringify(next.groupBudgets ?? {}) ||
+            JSON.stringify(old.quotaFreeGroups ?? []) !== JSON.stringify(next.quotaFreeGroups ?? []),
+          'Đổi ngân sách nhóm ứng dụng',
+        ],
+        [JSON.stringify(old.blockedPaths ?? []) !== JSON.stringify(next.blockedPaths ?? []), 'Đổi danh sách đường dẫn'],
       ]
       for (const [isChanged, action] of changed) {
         if (isChanged) state = withAudit(state, { actor: 'parent', childId: a.childId, action, detail: '—' })
@@ -477,6 +551,12 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
       )
     }
 
+    case 'exportReport': {
+      const child = s.children.find((c) => c.id === a.childId)
+      if (!child) return s
+      return withAudit(s, { actor: 'parent', childId: child.id, action: 'Xuất báo cáo', detail: `${child.name} · ${a.range} ngày · ${a.format.toUpperCase()}` })
+    }
+
     case 'logView': {
       const child = s.children.find((c) => c.id === a.childId)
       if (!child) return s
@@ -554,7 +634,7 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
       if (!p || p.state === 'child-agreed' || p.state === 'child-declined') return s
       let error: string | undefined
       if (s.now > p.expiresAt) error = 'Mã đã hết hạn. Nhờ bố mẹ tạo mã mới.'
-      else if (digitsOnly(a.code) !== p.code) error = 'Mã chưa đúng. Kiểm tra lại 6 số.'
+      else if (normalizePairingCode(a.code) !== p.code) error = 'Mã chưa đúng. Kiểm tra lại 8 ký tự.'
       if (error) return error === p.error ? s : { ...s, pairing: { ...p, error } }
       const { error: _cleared, ...rest } = p
       return { ...s, pairing: { ...rest, state: 'code-entered' } }
@@ -725,6 +805,12 @@ function applyCommand(
     case 'lock-now':
     case 'unlock':
       return { ...s, devices: s.devices.map((d) => (d.id === dev.id ? { ...d, parentLocked: command.kind === 'lock-now' } : d)) }
+    case 'pause':
+    case 'resume': {
+      // Tính từ lúc máy áp dụng, giống agent và máy chủ.
+      const pausedUntil = command.kind === 'pause' ? addMinutes(s.now, command.minutes ?? PAUSE_MINUTES) : undefined
+      return { ...s, devices: s.devices.map((d) => (d.id === dev.id ? { ...d, pausedUntil } : d)) }
+    }
     default:
       return s
   }

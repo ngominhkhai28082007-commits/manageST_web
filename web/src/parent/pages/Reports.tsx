@@ -1,4 +1,4 @@
-import { Ban, CalendarDays, ChartColumn, Clock, Inbox, TrendingUp } from 'lucide-react'
+import { Ban, CalendarDays, ChartColumn, Clock, Download, Inbox, Printer, TrendingUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { GroupDonut } from '../../components/charts/GroupDonut.tsx'
@@ -7,11 +7,13 @@ import { AppUsageList } from '../../components/AppUsageList.tsx'
 import { DomainList } from '../../components/DomainList.tsx'
 import { StatCard } from '../../components/StatCard.tsx'
 import { Badge } from '../../components/ui/Badge.tsx'
+import { Button } from '../../components/ui/Button.tsx'
 import type { BadgeTone } from '../../components/ui/Badge.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { LinkButton } from '../../components/ui/LinkButton.tsx'
 import { Segmented } from '../../components/ui/Segmented.tsx'
 import { blockedCount, periodComparison, TOP_LIMIT, topApps, topDomains, usageByDay } from '../../data/selectors.ts'
+import { reportCsv, reportFileName } from '../../data/reportCsv.ts'
 import { REPORT_GROUPS } from '../../data/types.ts'
 import type { ChildRequest, ReportGroup } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
@@ -88,6 +90,29 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
   const approved = requests.filter((r) => r.status === 'approved').length
   const rejected = requests.filter((r) => r.status === 'rejected').length
 
+  // Tải về: CSV dựng từ đúng số liệu đang hiện; PDF bằng lệnh in của trình duyệt (chọn "Lưu thành PDF"). Mỗi lần đều ghi nhật ký.
+  const downloadCsv = () => {
+    const url = URL.createObjectURL(new Blob([reportCsv(state, childId, range)], { type: 'text/csv;charset=utf-8' }))
+    const link = Object.assign(document.createElement('a'), { href: url, download: reportFileName(state, range) })
+    link.click()
+    URL.revokeObjectURL(url)
+    dispatch({ type: 'exportReport', childId, range, format: 'csv' })
+  }
+  const printPdf = () => {
+    dispatch({ type: 'exportReport', childId, range, format: 'pdf' })
+    window.print()
+  }
+  const exportButtons = (
+    <div className="flex gap-2 print:hidden">
+      <Button size="sm" icon={Download} onClick={downloadCsv}>
+        Tải CSV
+      </Button>
+      <Button size="sm" icon={Printer} onClick={printPdf}>
+        In / PDF
+      </Button>
+    </div>
+  )
+
   const diff = total - previous
   const trend =
     previous === 0
@@ -98,7 +123,10 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
 
   return (
     <>
-      <Topbar title="Báo cáo" actions={picker} />
+      <Topbar title="Báo cáo" actions={<>{exportButtons}{picker}</>} />
+      <p className="hidden text-sm text-muted print:block">
+        {child.name} · {range} ngày, đến {state.now.slice(8, 10)}/{state.now.slice(5, 7)}/{state.now.slice(0, 4)} · in từ Giờ Xanh
+      </p>
 
       <dl aria-label={`Tóm tắt ${range} ngày`} className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
         <StatCard tone="blue" icon={Clock} label="Tổng thời gian" value={formatDuration(total)} sub={`${range} ngày qua`} />
@@ -137,7 +165,7 @@ function ChildReport({ childId, range, picker }: { childId: string; range: Range
         <Card title="Ứng dụng dùng nhiều nhất" className="flex-[1_1_380px]">
           <AppUsageList apps={apps} entries={entries} />
         </Card>
-        <div className="flex flex-[1_1_380px] flex-col gap-4">
+        <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-4">
           <Card title="Tên miền vào nhiều nhất">
             {domains.length === 0 ? <p className="py-3 text-sm text-muted">Chưa có tên miền nào.</p> : <DomainList domains={domains} />}
           </Card>

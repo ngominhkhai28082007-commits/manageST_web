@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from . import audit
 from .context import AppContext
 from .db import session_scope
-from .models import Child, UsageEvent
+from .models import Child, Mission, UsageEvent
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,9 @@ def purge_expired(db: Session, ctx: AppContext) -> int:
         total += count
     if victims:
         db.execute(delete(UsageEvent).where(UsageEvent.local_date < cutoff))
+    # Nhiệm vụ đã xong hay đã hủy cũng là dữ liệu của trẻ: quá hạn lưu thì xóa như số phút.
+    old = datetime.combine(cutoff, time.min)
+    total += db.execute(delete(Mission).where(Mission.status.in_(("approved", "cancelled")), Mission.created_at < old)).rowcount or 0
     return total
 
 

@@ -8,6 +8,7 @@ import { handledRequests, pendingRequests } from '../../data/selectors.ts'
 import type { RequestKind } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
 import { Topbar } from '../Topbar.tsx'
+import { MissionsCard } from './MissionsCard.tsx'
 import { HandledRequestCard, PendingRequestCard } from './RequestCard.tsx'
 
 type Tab = 'pending' | 'handled'
@@ -81,6 +82,8 @@ export default function Requests() {
           ))}
         </ul>
       )}
+
+      <MissionsCard />
     </>
   )
 }

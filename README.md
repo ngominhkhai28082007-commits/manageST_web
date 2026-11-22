@@ -68,7 +68,7 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ### Kịch bản thử khoảng 5 phút
 
 1. Đăng ký tài khoản phụ huynh (`/dang-ky`). Xong thì màn "Thêm thiết bị" mở ra: nhập tên trẻ, năm sinh, tên máy, hệ điều hành.
-2. Đọc phần dữ liệu được thu thập, tích đồng ý, bấm "Tôi đồng ý, tạo mã ghép nối": màn hình hiện mã 6 số.
+2. Đọc phần dữ liệu được thu thập, tích đồng ý, bấm "Tôi đồng ý, tạo mã ghép nối": màn hình hiện mã 8 ký tự (ví dụ `ABCD 2345`).
 3. Bấm "Mở máy của trẻ để thử" (tab mới, `/may-tre/ghep-noi`), nhập mã, tích "Mình đã đọc và hiểu", bấm "Mình đồng ý". Tab phụ huynh tự báo "Đã ghép nối thành công".
 4. Trên máy trẻ, mở "Công cụ demo" (chỉ có ở bản bấm thử) và bấm "Cộng 15 phút sử dụng" vài lần. Số liệu hiện ở Tổng quan và Báo cáo của phụ huynh sau vài giây.
 5. Trên máy trẻ, bấm biểu tượng đồng hồ rồi "Xin thêm giờ", chọn số phút và lý do, gửi. Phụ huynh vào "Yêu cầu" và bấm "Duyệt". Máy trẻ báo "Bố mẹ cho thêm 30 phút" gần như ngay.
@@ -77,11 +77,11 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 166 test giao diện và logic
+cd web && npm test          # 204 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 94 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 189 test agent (cách cài và chạy: agent/README.md)
+cd server && .venv/Scripts/python.exe -m pytest     # 186 test máy chủ
+cd agent && .venv/Scripts/python.exe -m pytest      # 400 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 
 ## Cấu trúc thư mục

@@ -10,6 +10,8 @@ import struct
 from collections.abc import Callable, Collection, Mapping
 
 from .dns_proxy import NXDOMAIN, Query, reply
+from .doh import is_doh
+from .http_proxy import path_blocked
 
 #: Lớp IN (Internet): chỉ xét lớp này, các lớp khác (CHAOS...) cho qua.
 CLASS_IN = 1
@@ -93,12 +95,33 @@ class DomainFilter:
         self._on_block = on_block
         self._on_visit = on_visit
 
+    def reason_for(self, name: str, path: str | None = None) -> str | None:
+        """Bộ quyết định cho proxy HTTP cục bộ (`http_proxy.py`): cùng chính sách với DNS, thêm quy tắc đường dẫn khi biết đường dẫn
+        (trang http://). Trả lý do để hiện cho trẻ, hoặc None nếu cho qua. Chưa chạy --enforce thì chỉ ghi nhận, không chặn."""
+        policy = self._policy()
+        if not policy:
+            return None
+        if is_blocked(
+            name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow(),
+            rules=policy.get("categoryRules"), table=policy.get("domainCategories"), exceptions=policy.get("allowDomains", ()),
+        ):
+            reason = "Bố mẹ đã chặn trang web này."
+        elif path is not None and (rule := path_blocked(name, path, policy.get("blockedPaths", ()))):
+            reason = f"Bố mẹ đã chặn phần {rule} của trang này."
+        else:
+            return None
+        self._on_block(name)  # chỉ ghi tên miền, không bao giờ ghi đường dẫn
+        return reason if self._enforcing() else None
+
     def __call__(self, query: Query, data: bytes) -> bytes | None:
         if query.qclass != CLASS_IN:
             return None
         policy = self._policy()
         if not policy:
             return None  # chưa có chính sách thì chưa chặn gì
+        if is_doh(normalize(query.name)) and self._enforcing():
+            # Điểm cuối DNS-over-HTTPS và tên canary của Firefox (F2.6): không phải trang trẻ mở nên không ghi "bị chặn".
+            return nxdomain(data, query)
         blocked = is_blocked(
             query.name, policy.get("domainMode", "blocklist"), policy.get("domains", ()), self._always_allow(),
             rules=policy.get("categoryRules"), table=policy.get("domainCategories"), exceptions=policy.get("allowDomains", ()),

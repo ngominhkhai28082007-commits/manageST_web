@@ -1,6 +1,6 @@
-"""Băm mật khẩu, ký token phụ huynh, tạo và kiểm tra token thiết bị.
+"""Băm mật khẩu và bí mật, tạo và kiểm tra token thiết bị.
 
-Không tự chế mật mã: mật khẩu dùng scrypt của thư viện chuẩn, token phụ huynh là JWT HS256. Thiết bị có cặp token (đề F5.4):
+Không tự chế mật mã: mật khẩu dùng scrypt của thư viện chuẩn; phiên phụ huynh nằm ở `sessions.py` (mã ngẫu nhiên, lưu bản băm). Thiết bị có cặp token (đề F5.4):
 token làm mới `ogk_...` là chuỗi ngẫu nhiên dài, sống tới khi thu hồi, chỉ lưu bản băm SHA-256 và chỉ dùng để xin token truy cập;
 token truy cập `ogka_...` là JWT HS256 hạn 15 phút, ký bằng khóa riêng cho thiết bị (dẫn xuất từ khóa bí mật), dùng cho mọi API.
 """
@@ -84,24 +84,21 @@ def new_claim_token() -> str:
     return secrets.token_urlsafe(24)
 
 
+#: Bảng chữ của mã ghép nối (đề mục 4.3 P1: 8 ký tự): chữ in hoa và số, bỏ những ký tự dễ đọc nhầm khi bố mẹ đọc cho trẻ
+#: (0 và O, 1 và I và L, U dễ lẫn với V). 30 ký tự, 8 vị trí: khoảng 6,6 × 10^11 mã.
+PAIRING_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
+PAIRING_LENGTH = 8
+
+
+def new_pairing_code() -> str:
+    return "".join(secrets.choice(PAIRING_ALPHABET) for _ in range(PAIRING_LENGTH))
+
+
+def normalize_pairing_code(raw: str) -> str:
+    """Trẻ gõ "abcd-efgh" hay "ABCD EFGH" đều là một mã: bỏ khoảng trắng và gạch, viết hoa."""
+    return "".join(ch for ch in raw.upper() if ch not in " -")
+
+
 def new_six_digits() -> str:
     return f"{secrets.randbelow(900000) + 100000}"
 
-
-def make_access_token(secret: str, account_id: str, epoch: int, now: datetime, hours: int) -> str:
-    payload = {"sub": account_id, "epoch": epoch, "iat": int(now.timestamp()), "exp": int((now + timedelta(hours=hours)).timestamp())}
-    return jwt.encode(payload, secret, algorithm="HS256")
-
-
-def decode_access_token(secret: str, token: str, now: datetime) -> dict | None:
-    """Trả payload nếu token hợp lệ và chưa hết hạn, ngược lại None.
-
-    Hạn (exp) được so với đồng hồ của ứng dụng, không phải đồng hồ hệ thống, để test tua giờ được; vì vậy tắt kiểm tra
-    exp và iat có sẵn của thư viện (chúng dùng giờ hệ thống) và tự kiểm tra exp bên dưới."""
-    try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"], options={"verify_exp": False, "verify_iat": False})
-    except jwt.PyJWTError:
-        return None
-    if int(payload.get("exp", 0)) < int(now.timestamp()):
-        return None
-    return payload

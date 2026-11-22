@@ -94,10 +94,10 @@ Yêu cầu nộp: **tối thiểu 15 unit test và 5 kịch bản tích hợp, k
 
 | Bộ | Số test | Loại chính | Chạy bằng |
 |---|---|---|---|
-| Web (`web/src/**/*.test.ts`) | 166 | Đơn vị: reducer, selector, lịch, kiểm tra dữ liệu, biểu đồ, đổi hành động thành lệnh gọi API, lưu `localStorage` | `npm test` |
-| Server (`server/tests`) | 94 | Tích hợp mức API (`TestClient`, SQLite trong bộ nhớ, đồng hồ giả): đăng nhập, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, WebSocket, xóa dữ liệu, dọn 90 ngày | `pytest` |
-| Agent (`agent/tests`) | 189 | Đơn vị: luật quyết định, bộ đếm giờ, sổ tay, cổng nội bộ, Tray; **12 kịch bản e2e** chạy agent thật với server thật qua mạng (`test_e2e.py`) | `pytest` |
-| **Tổng** | **449** | | |
+| Web (`web/src/**/*.test.ts`) | 204 | Đơn vị: reducer, selector, lịch, kiểm tra dữ liệu, biểu đồ, đổi hành động thành lệnh gọi API, lưu `localStorage` | `npm test` |
+| Server (`server/tests`) | 186 | Tích hợp mức API (`TestClient`, SQLite trong bộ nhớ, đồng hồ giả): đăng nhập, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, WebSocket, xóa dữ liệu, dọn 90 ngày | `pytest` |
+| Agent (`agent/tests`) | 400 | Đơn vị: luật quyết định, bộ đếm giờ, sổ tay, cổng nội bộ, Tray, chặn thật, dịch vụ, DNS proxy, proxy HTTP; **22 kịch bản e2e** chạy agent thật với server thật qua mạng (`test_e2e.py`) | `pytest` |
+| **Tổng** | **790** | | |
 
 **Đã vượt xa** ngưỡng 15 unit test và 5 kịch bản tích hợp. Năm kịch bản tích hợp tiêu biểu nên nêu trong báo cáo:
 

@@ -32,6 +32,40 @@ TRAY_VALUE = "GioXanhTray"
 #: Service Recovery: bị tắt ngang thì 5 giây sau chạy lại, lần thứ ba trở đi chờ 60 giây; quên đếm sau một ngày.
 RECOVERY = ("reset=", "86400", "actions=", "restart/5000/restart/5000/restart/60000")
 
+#: Chính sách trình duyệt tắt DNS-over-HTTPS (F2.6), chỉ đặt khi chặn thật. Trình duyệt hiện "do tổ chức quản lý": trẻ thấy được.
+DOH_POLICIES = (
+    (r"HKLM\SOFTWARE\Policies\Google\Chrome", "DnsOverHttpsMode", "REG_SZ", "off"),
+    (r"HKLM\SOFTWARE\Policies\Microsoft\Edge", "DnsOverHttpsMode", "REG_SZ", "off"),
+    (r"HKLM\SOFTWARE\Policies\BraveSoftware\Brave", "DnsOverHttpsMode", "REG_SZ", "off"),
+    (r"HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS", "Enabled", "REG_DWORD", "0"),
+    (r"HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS", "Locked", "REG_DWORD", "1"),
+)
+
+#: Tường lửa (F2.7): chặn DNS đi thẳng ra ngoài (UDP/TCP 53) và DNS-over-TLS (TCP 853) cho **mọi tiến trình của người dùng đăng nhập**
+#: (điều kiện LocalUser = nhóm Interactive Users, SDDL "IU"). Agent chạy dưới SYSTEM nên vẫn hỏi được máy DNS thượng nguồn; trình
+#: duyệt và ứng dụng của trẻ chỉ còn đường qua DNS proxy. Không dùng "chặn tất cả trừ agent" vì luật chặn của Windows luôn thắng luật
+#: cho phép. Tên luật có chữ "Gio Xanh" để ai mở Windows Defender Firewall cũng thấy (Quy định 4: không ẩn).
+FIREWALL_RULES = (
+    ("GioXanh-DNS-UDP", "UDP", "53", "Gio Xanh: chan DNS di thang (UDP 53), chi di qua DNS proxy cua agent"),
+    ("GioXanh-DNS-TCP", "TCP", "53", "Gio Xanh: chan DNS di thang (TCP 53), chi di qua DNS proxy cua agent"),
+    ("GioXanh-DoT", "TCP", "853", "Gio Xanh: chan DNS-over-TLS (TCP 853)"),
+)
+INTERACTIVE_USERS = "D:(A;;CC;;;IU)"
+
+
+def firewall_add_commands() -> list[list[str]]:
+    return [
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+         f"New-NetFirewallRule -Name '{name}' -DisplayName '{label}' -Direction Outbound -Action Block -Protocol {proto} "
+         f"-RemotePort {port} -LocalUser '{INTERACTIVE_USERS}' -Profile Any | Out-Null"]
+        for name, proto, port, label in FIREWALL_RULES
+    ]
+
+
+def firewall_remove_commands() -> list[list[str]]:
+    return [["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", f"Remove-NetFirewallRule -Name '{name}'"] for name, *_ in FIREWALL_RULES]
+
+
 Runner = Callable[[Sequence[str]], None]
 
 
@@ -52,8 +86,20 @@ def install_commands(python: str, pythonw: str, pythonpath: str, data_dir: Path,
         ["sc.exe", "failure", SERVICE_NAME, *RECOVERY],
         # Biểu tượng khay tự chạy cho mọi tài khoản khi đăng nhập: dịch vụ chạy thì trẻ luôn thấy nó (Quy định 4, F5.9).
         ["reg", "add", RUN_KEY, "/v", TRAY_VALUE, "/t", "REG_SZ", "/d", tray, "/f"],
+        *([["reg", "add", key, "/v", name, "/t", kind, "/d", value, "/f"] for key, name, kind, value in DOH_POLICIES] if enforce else []),
+        *(firewall_remove_commands_if_any() + firewall_add_commands() if enforce else []),
         ["sc.exe", "start", SERVICE_NAME],
     ]
+
+
+def firewall_remove_commands_if_any() -> list[list[str]]:
+    """Cài lại lần hai không tạo luật trùng tên (New-NetFirewallRule báo lỗi khi tên đã có): gỡ trước, bỏ qua nếu chưa có."""
+    return [[*cmd[:-1], cmd[-1] + " -ErrorAction SilentlyContinue"] for cmd in firewall_remove_commands()]
+
+
+def doh_policy_removals() -> list[list[str]]:
+    """Gỡ đúng các giá trị Giờ Xanh đã đặt (không xóa cả khóa chính sách của trình duyệt)."""
+    return [["reg", "delete", key, "/v", name, "/f"] for key, name, _kind, _value in DOH_POLICIES]
 
 
 def uninstall_commands() -> list[list[str]]:
@@ -61,6 +107,8 @@ def uninstall_commands() -> list[list[str]]:
         ["sc.exe", "stop", SERVICE_NAME],
         ["sc.exe", "delete", SERVICE_NAME],
         ["reg", "delete", RUN_KEY, "/v", TRAY_VALUE, "/f"],
+        *doh_policy_removals(),
+        *firewall_remove_commands(),
     ]
 
 
@@ -68,7 +116,7 @@ def remove_self(run: Runner = _run_command) -> list[str]:
     """Dịch vụ tự gỡ mình khi trẻ bấm "Gỡ" (C4): đánh dấu xóa dịch vụ (đang chạy thì Windows xóa ngay khi nó dừng) và xóa mục tự chạy
     của Tray. Không gọi `sc stop`: dịch vụ đang tự dừng rồi. Trả về các lỗi bỏ qua được."""
     skipped = []
-    for args in (["sc.exe", "delete", SERVICE_NAME], ["reg", "delete", RUN_KEY, "/v", TRAY_VALUE, "/f"]):
+    for args in (["sc.exe", "delete", SERVICE_NAME], ["reg", "delete", RUN_KEY, "/v", TRAY_VALUE, "/f"], *doh_policy_removals(), *firewall_remove_commands()):
         try:
             run(args)
         except OSError as error:

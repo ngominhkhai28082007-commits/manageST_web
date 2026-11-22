@@ -40,6 +40,7 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 | Tên đăng nhập | Server, bảng `accounts` | Đăng nhập | Đến khi tài khoản bị xóa (hiện **chưa có** nút xóa tài khoản, mục 6) | Chính phụ huynh |
 | Số điện thoại | Server, `accounts` | Đăng nhập; nhận mã xác minh khi quên mật khẩu | Như trên | Chính phụ huynh |
 | Bản băm mật khẩu (scrypt, có muối) | Server, `accounts` | Xác thực. Mật khẩu gốc **không lưu** | Như trên | Không ai xem được (một chiều) |
+| Khóa xác thực hai bước (chỉ khi phụ huynh tự bật) | Server, `accounts`, **mã hóa AES-GCM** | Kiểm mã 6 số lúc đăng nhập | Tới khi phụ huynh tắt hoặc xóa tài khoản | Không ai xem được; chỉ hiện một lần cho phụ huynh lúc bật |
 | Email Google (nếu đăng nhập bằng Google) | Server, `accounts` | Đăng nhập | Như trên | Chính phụ huynh |
 | Tên hiển thị | Server, `accounts` | Hiển thị trên dashboard | Như trên | Chính phụ huynh |
 | Mã xác minh quên mật khẩu (chỉ **bản băm**, số lần sai, đã dùng) | Server, `otp_codes` | Chứng minh sở hữu số điện thoại | Hiệu lực 5 phút; bản ghi chỉ chứa bản băm | Không ai xem được |
@@ -54,7 +55,8 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 | Trạng thái máy, lần cuối báo về | Server, `devices` | Hiện trực tuyến hay ngoại tuyến | Đến khi gỡ thiết bị | Phụ huynh; trẻ |
 | Thời điểm hai bên đồng ý, phiên bản chính sách đã đồng ý | Server, `devices` | Bằng chứng đồng ý của cả phụ huynh và trẻ | Đến khi gỡ thiết bị | Phụ huynh; trẻ (mục "Lịch sử đồng thuận") |
 | Bản băm token làm mới của thiết bị | Server, `devices` | Xác thực máy. Token gốc chỉ trả **một lần** cho máy; từ đó máy đổi nó lấy token truy cập 15 phút (không lưu ở đâu cả, máy chủ kiểm bằng chữ ký) | Đến khi thu hồi hoặc gỡ | Không ai xem được |
-| Mã ghép nối 6 số | Server, `pairings` | Ghép nối | Hiệu lực 10 phút; bản ghi mất khi hủy ghép nối hoặc gỡ thiết bị | Phụ huynh |
+| Mã ghép nối 8 ký tự | Server, `pairings` | Ghép nối | Hiệu lực 10 phút; bản ghi mất khi hủy ghép nối hoặc gỡ thiết bị | Phụ huynh |
+| Dấu vân tay của máy: SHA-256 của mã máy Windows (`MachineGuid`) cộng một chuỗi riêng của Giờ Xanh, băm ngay trên máy trẻ. Không có thông tin phần cứng, tên máy, tài khoản hay địa chỉ mạng. Tab máy trẻ giả lập trên web gửi một số ngẫu nhiên | Server, `devices.fingerprint` | Đề mục 4.3 P1: token làm mới chép sang máy khác thì không dùng được | Đến khi thu hồi hoặc gỡ (xóa cùng thiết bị) | Không ai xem được (không API nào trả ra) |
 
 ### C. Chính sách do phụ huynh đặt
 
@@ -95,6 +97,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
 | Yêu cầu của trẻ: loại (xin giờ, mở ứng dụng, mở trang, thu hồi), số phút, tên ứng dụng hoặc tên miền, lý do (tối đa 200 ký tự), lời nhắn, trạng thái, lời nhắn của phụ huynh | Server, `requests` | Phụ huynh duyệt hay từ chối | Đến khi bấm "Xóa toàn bộ dữ liệu". **Chưa tự xóa theo 90 ngày** (mục 6) | Phụ huynh; trẻ |
+| Nhiệm vụ phụ huynh giao: tên việc (tối đa 80 ký tự, **mã hóa AES-GCM**), số phút thưởng, trạng thái (đang làm, đã báo xong, đã thưởng, đã hủy), thời điểm | Server, `missions` | Thưởng giờ khi trẻ làm xong việc (điểm cộng của đề F1) | Nhiệm vụ đã xong hoặc đã hủy tự xóa sau 90 ngày; xóa ngay khi bấm "Xóa toàn bộ dữ liệu" | Phụ huynh; trẻ (cùng một danh sách) |
 | Lệnh xuống máy (cộng giờ, mở ứng dụng, mở trang, xóa dữ liệu, chính sách mới): loại, trạng thái, số phút, tên ứng dụng hoặc tên miền | Server, `commands` | Đưa thay đổi xuống máy trẻ và theo dõi từng nấc (đã gửi, đã nhận, đã áp dụng) | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh |
 
 ### F. Nhật ký kiểm toán
@@ -116,7 +119,7 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 
 ## 3. Dữ liệu KHÔNG thu thập
 
-Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (chỉ ghi **tên miền**); tin nhắn; phím gõ; ảnh chụp màn hình; camera và micro; mật khẩu; vị trí con trỏ và thao tác chuột (chỉ biết "rảnh tay bao lâu"); vị trí địa lý; danh bạ; tệp của trẻ.
+Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (chỉ ghi **tên miền**; proxy HTTP cục bộ đọc đường dẫn của trang http:// để so với danh sách chặn nhưng **không ghi** lại, và không giải mã HTTPS); tin nhắn; phím gõ; ảnh chụp màn hình; camera và micro; mật khẩu; vị trí con trỏ và thao tác chuột (chỉ biết "rảnh tay bao lâu"); vị trí địa lý; danh bạ; tệp của trẻ.
 
 Điều này được bảo đảm trong mã, không chỉ trong lời hứa: cảm biến chỉ đọc **tên chương trình** của cửa sổ trước nhất, thời gian rảnh tay và máy có đang khóa không (`agent/ogk_agent/sensors/windows.py`); lược đồ sự kiện của máy chủ từ chối trường lạ (`extra="forbid"` trong `schemas.UsageEventIn`).
 
@@ -147,10 +150,11 @@ Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (ch�
 
 1. **Hạn lưu chưa đồng đều.** Màn Chính sách nói "dữ liệu lưu 90 ngày", nhưng chỉ `usage_events` tự xóa. `requests`, `commands` và `audit` chưa có hạn. Gợi ý: yêu cầu và lệnh áp 90 ngày; nhật ký kiểm toán có hạn riêng, dài hơn và **ghi rõ trong chính sách** (vì đó là bằng chứng cho trẻ kiểm tra).
 2. **Chưa có nút xóa tài khoản phụ huynh**, và chưa xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ).
-3. **Chưa mã hóa trường nhạy cảm khi lưu** (AES-GCM), mục tiêu của đề ở F5.
+3. **Mã hóa khi lưu (từ 22/11/2026):** số điện thoại, email Google, tên phụ huynh, tên trẻ và tên máy được mã hóa AES-256-GCM trong cơ sở dữ liệu. Năm sinh, số phút dùng, tên ứng dụng, tên miền vẫn lưu rõ để máy chủ tính báo cáo; tệp cơ sở dữ liệu vẫn cần được giữ kín.
 4. **Dữ liệu agent nằm ở `%LOCALAPPDATA%`**, trẻ đọc và sửa được; cần chuyển sang ProgramData với ACL chỉ SYSTEM và Administrators được ghi (lát 4 của agent).
 5. **Tên miền:** đã thu từ 21/11/2026 qua DNS proxy của agent (bị chặn và thời gian trên từng trang), đúng như nội dung đồng thuận "Tên các trang web bạn vào và khoảng bao lâu". Thời gian là ước lượng từ DNS, không phải đo chính xác.
 6. **Đăng nhập Google và SMS** đang giả lập (máy chủ tin email gửi lên; mã xác minh chỉ hiện trong chế độ phát triển). Không làm lộ thêm dữ liệu nhưng cần nêu để minh bạch.
+7. **Tải báo cáo về máy (từ 22/11/2026):** phụ huynh tải được báo cáo 7 hoặc 30 ngày ra CSV hoặc in ra PDF, gồm đúng những con số màn Báo cáo đang hiện. Tệp nằm trên máy của phụ huynh, ngoài tầm của ứng dụng (không tự xóa sau 90 ngày), nên mỗi lần tải đều ghi nhật ký "Xuất báo cáo" và trẻ thấy trong Màn hình minh bạch.
 
 ## 7. Bản dành cho trẻ đọc
 

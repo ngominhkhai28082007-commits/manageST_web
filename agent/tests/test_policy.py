@@ -220,3 +220,81 @@ def test_the_parents_lock_beats_everything_and_has_no_grace() -> None:
 
 def test_no_reminder_while_already_blocked() -> None:
     assert decide(make_policy(), used=121).state == "block"
+
+
+# ---- ngân sách theo nhóm ứng dụng (F3, đề F1.6) ---------------------------------------------------------------
+
+GROUPED = [
+    {"id": "minecraft", "name": "Minecraft", "group": "Trò chơi", "rule": "allow"},
+    {"id": "roblox", "name": "Roblox", "group": "Trò chơi", "rule": "allow"},
+    {"id": "olm", "name": "OLM", "group": "Học tập", "rule": "allow"},
+    {"id": "chrome", "name": "Chrome", "group": "Công cụ", "rule": "allow"},
+]
+
+
+def test_games_have_their_own_45_minute_counter_shared_by_every_game() -> None:
+    policy = make_policy(apps=GROUPED, groupBudgets={"Trò chơi": 45})
+    used = {"minecraft": 30, "roblox": 15, "chrome": 10}
+    blocked = decide(policy, used=55, by_app=used, app="roblox")
+    assert (blocked.state, blocked.scope) == ("block", "app") and "45 phút hôm nay cho nhóm Trò chơi" in blocked.reason
+    assert decide(policy, used=55, by_app=used, app="chrome").state == "allow"  # nhóm khác vẫn dùng, quota chung còn 65 phút
+    assert decide(policy, used=55, by_app=used, app="roblox", allowed=["roblox"]).state == "allow"  # bố mẹ cho mở tạm thì thắng
+
+
+def test_the_game_budget_warns_at_10_5_and_1_minutes_left() -> None:
+    policy = make_policy(apps=GROUPED, groupBudgets={"Trò chơi": 45})
+    warn = decide(policy, used=35, by_app={"minecraft": 35}, app="minecraft")
+    assert (warn.state, warn.warning, warn.cause) == ("remind", 10, "group") and "Còn 10 phút cho nhóm Trò chơi" in warn.reason
+
+
+def test_learning_is_not_counted_and_still_works_after_the_daily_quota_is_used_up() -> None:
+    policy = make_policy(apps=GROUPED, quotaFreeGroups=["Học tập"])
+    used = {"chrome": 125, "olm": 90}  # quá quota 5 phút: đã qua 60 giây ân hạn
+    assert decide(policy, used=215, by_app=used, app="olm").state == "allow"  # hết quota chung nhưng học tập không bị chặn
+    other = decide(policy, used=215, by_app=used, app="chrome")
+    assert (other.state, other.scope, other.cause) == ("block", "device", "quota")
+    assert decide(policy, used=150, by_app={"chrome": 100, "olm": 50}, app="chrome").remaining_minutes == 20  # chỉ 100 phút tính vào quota
+
+
+def test_bedtime_still_locks_even_a_learning_app() -> None:
+    policy = make_policy(apps=GROUPED, quotaFreeGroups=["Học tập"], schedules=[schedule("lock", "21:00", "06:30")])
+    late = decide(policy, now="22:00", used=10, by_app={"olm": 10}, app="olm")
+    assert (late.state, late.scope, late.cause) == ("block", "device", "schedule")
+
+
+def test_an_old_policy_without_group_budgets_behaves_as_before() -> None:
+    policy = make_policy(apps=GROUPED)
+    assert decide(policy, used=125, by_app={"olm": 125}, app="olm").scope == "device"  # mọi nhóm tính vào quota như cũ
+
+
+# ---- tạm nghỉ của phụ huynh (đề F4, điểm cộng) ----------------------------------------------------
+
+
+def paused(policy: dict, *, now: str = "15:00", until: str = "17:00", used: float = 0, by_app: dict | None = None, app: str | None = None,
+           parent_locked: bool = False) -> Decision:
+    return evaluate(policy, now=at(now), used_minutes=used, used_by_app=by_app or {}, bonus_minutes=0, app=app, parent_locked=parent_locked,
+                    paused_until=at(until))
+
+
+def test_a_pause_lifts_quota_lock_hours_and_time_limits_until_it_ends() -> None:
+    game = {"id": "game", "name": "Game", "group": "Trò chơi", "rule": "limit", "limitMinutes": 30}
+    p = make_policy(schedules=[schedule("lock", "14:00", "18:00")], apps=[game], groupBudgets={"Trò chơi": 40})
+    d = paused(p, used=500, by_app={"game": 100}, app="game")
+    assert (d.state, d.cause) == ("allow", "pause") and "17:00" in d.reason
+    assert decide(p, used=500, by_app={"game": 100}, app="game").state == "block"  # không tạm nghỉ thì vẫn khóa
+    assert paused(p, now="17:00", used=500).state == "block"  # tới giờ hết tạm nghỉ là tính lại ngay
+
+
+def test_a_pause_still_blocks_apps_the_parent_blocked_outright() -> None:
+    d = paused(make_policy(apps=[{"id": "bad", "name": "Bad", "group": "Khác", "rule": "block"}]), app="bad")
+    assert (d.state, d.scope, d.cause) == ("block", "app", "app")
+
+
+def test_the_child_is_warned_before_the_pause_ends() -> None:
+    d = paused(make_policy(), now="16:52", until="17:00")
+    assert (d.state, d.warning, d.cause) == ("remind", 10, "pause") and "8 phút" in d.reason
+
+
+def test_the_parents_lock_beats_a_pause() -> None:
+    d = paused(make_policy(), parent_locked=True)
+    assert (d.state, d.scope, d.cause) == ("block", "device", "parent")

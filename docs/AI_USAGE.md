@@ -25,9 +25,9 @@ Nhóm **không** dùng AI để: nộp bài thay, tạo số liệu đo, hay t�
 
 | Phần | AI làm gì | Nhóm làm gì | Cách kiểm chứng |
 |---|---|---|---|
-| **Web** `web/` (React, Vite, TypeScript, Tailwind) | Viết mã giao diện, kho dữ liệu giả và kho nối máy chủ, 166 test | Đặt yêu cầu, chọn phong cách tối giản, duyệt từng màn, quyết định (ví dụ chỉ làm bản máy tính, ngày 23/10/2026) | 166 test, `oxlint`, `tsc` qua `npm run build`; thử từng màn trên trình duyệt ở cả hai chế độ chạy |
-| **Máy chủ** `server/` (FastAPI, SQLAlchemy, SQLite) | Viết API, bảo mật, 94 test | Quy định về đồng thuận, thời hạn lưu 90 ngày, nút xóa dữ liệu; duyệt | 94 test; chạy thật với web (hai tab, WebSocket); kịch bản e2e với agent |
-| **Agent** `agent/` (Python, lát 1 và 2) | Viết ghép nối, đếm giờ, đồng bộ, chuông WebSocket, cổng nội bộ, Tray UI; 189 test | Quyết định làm agent thật; trả lời hỏi-đáp trước từng lát | 189 test, trong đó 12 kịch bản e2e chạy agent thật với server thật; chạy thật bằng dòng lệnh trên Windows |
+| **Web** `web/` (React, Vite, TypeScript, Tailwind) | Viết mã giao diện, kho dữ liệu giả và kho nối máy chủ, 204 test | Đặt yêu cầu, chọn phong cách tối giản, duyệt từng màn, quyết định (ví dụ chỉ làm bản máy tính, ngày 23/10/2026) | 204 test, `oxlint`, `tsc` qua `npm run build`; thử từng màn trên trình duyệt ở cả hai chế độ chạy |
+| **Máy chủ** `server/` (FastAPI, SQLAlchemy, SQLite) | Viết API, bảo mật (phiên cookie, CSRF, TOTP, AES-GCM), 186 test | Quy định về đồng thuận, thời hạn lưu 90 ngày, nút xóa dữ liệu; duyệt | 186 test; chạy thật với web (hai tab, WebSocket); kịch bản e2e với agent |
+| **Agent** `agent/` (Python, đủ 5 lát) | Viết ghép nối, đếm giờ, đồng bộ, chuông WebSocket, cổng nội bộ, Tray UI, chặn thật, dịch vụ Windows, DNS proxy, proxy HTTP; 400 test | Quyết định làm agent thật; trả lời hỏi-đáp trước từng lát | 400 test, trong đó 22 kịch bản e2e chạy agent thật với server thật; chạy thật bằng dòng lệnh trên Windows |
 | **Tài liệu** (`README.md`, `Architecture.md`, `docs/bao-cao-web.md`, `workflow.md`, `PRIVACY.md`, `THREATMODEL.md`) | Soạn nháp từ mã | Đọc, sửa, xác nhận **[nhóm xác nhận]** | Mỗi khẳng định chỉ vào file và tên hàm hoặc tên test; số test lấy từ lần chạy thật; chỗ chưa làm ghi rõ |
 | **Báo cáo** (`BaoCao.docx`, `BaoCaoKyThuatMang.pdf`) | Soạn nháp theo mẫu của Khoa, dựa trên mã, test và số đo thật | Điền tên, phân công, phần trăm đóng góp; đọc và sửa; **chụp Wireshark và quay video** **[nhóm xác nhận]** | Bảng đối chiếu `docs/ra-soat/01-doi-chieu-yeu-cau.md`; đánh dấu rõ thiết kế và số đo |
 | **Chương trình đo và số liệu thô** (báo cáo kỹ thuật mạng) | Viết chương trình đo (nguyên mẫu DNS proxy, bộ đo CPU và RAM, bộ chuyển tiếp TCP nuốt gói, bộ thử đường vòng và đồng hồ), chạy trên máy thử và ghi số liệu thô | Đọc hiểu cách đo (hỏi-đáp trước khi đưa chương trình vào kho), chụp Wireshark, chạy lại để đối chiếu **[nhóm xác nhận]** | Số trong báo cáo lấy trực tiếp từ các tệp JSON ở `docs/ky-thuat-mang/du-lieu-do/`; chương trình đo chưa nằm trong kho; mỗi phép đo nêu phương pháp và giới hạn; phần chưa đo ghi rõ |
@@ -46,7 +46,7 @@ Nhóm **không** dùng AI để: nộp bài thay, tạo số liệu đo, hay t�
 
 | Rủi ro | Cách nhóm giảm |
 |---|---|
-| AI viết sai hoặc bịa chi tiết | Test tự động (449 test), chạy thật trên trình duyệt và Windows, đối chiếu mỗi khẳng định tài liệu với mã. Tài liệu ghi rõ phần nào là thiết kế, phần nào đã đo |
+| AI viết sai hoặc bịa chi tiết | Test tự động (790 test), chạy thật trên trình duyệt và Windows, đối chiếu mỗi khẳng định tài liệu với mã. Tài liệu ghi rõ phần nào là thiết kế, phần nào đã đo |
 | Mã có lỗ hổng bảo mật | `docs/THREATMODEL.md` (STRIDE) và checklist ASVS; nêu thẳng các chỗ chưa đạt yêu cầu của đề (chưa có TOTP, phiên bằng Bearer thay cookie, chưa ký chính sách, chưa ghim chứng chỉ...) |
 | Người học không hiểu mã mình nộp | Hỏi-đáp bắt buộc trước khi sửa mã; `docs/ra-soat/05-van-dap.md` gồm câu hỏi và đáp án cho buổi vấn đáp cá nhân |
 | Giấy phép và bản quyền | Dùng thư viện mã nguồn mở phổ biến (FastAPI, SQLAlchemy, React, Vite, httpx, pystray, Pillow) qua trình quản lý gói; không sao chép mã từ nguồn khác **[nhóm xác nhận]** |

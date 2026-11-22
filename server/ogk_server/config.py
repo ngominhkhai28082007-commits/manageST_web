@@ -26,6 +26,9 @@ class Settings:
     #: Dữ liệu sử dụng được giữ bao nhiêu ngày rồi tự xóa.
     retention_days: int = field(default_factory=lambda: int(os.environ.get("OGK_RETENTION_DAYS", "90")))
     token_hours: int = field(default_factory=lambda: int(os.environ.get("OGK_TOKEN_HOURS", "12")))
+    #: Khóa mã hóa trường nhạy cảm (đề F5.5), base64 của 32 byte. Không đặt thì dẫn xuất từ OGK_SECRET_KEY: khi đó đổi khóa bí mật
+    #: là mất dữ liệu đã mã hóa, nên chạy thật hãy đặt riêng và giữ kỹ.
+    data_key: str | None = field(default_factory=lambda: os.environ.get("OGK_DATA_KEY") or None)
     #: Hạn token truy cập của thiết bị (đề F5.4: 15 phút). Token làm mới sống tới khi thu hồi hoặc gỡ.
     device_access_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_DEVICE_ACCESS_MINUTES", "15")))
     pairing_minutes: int = field(default_factory=lambda: int(os.environ.get("OGK_PAIRING_MINUTES", "10")))
@@ -37,12 +40,20 @@ class Settings:
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.environ.get("OGK_RATE_LIMIT_PER_MINUTE", "300")))
     #: Chế độ phát triển: trả mã OTP trong phản hồi để thử mà không cần SMS thật. KHÔNG bật khi chạy thật.
     dev_mode: bool = field(default_factory=lambda: _bool("OGK_DEV_MODE", False))
+    #: Cookie phiên có cờ Secure (chỉ gửi qua HTTPS). None: bật khi chạy thật, tắt ở chế độ phát triển (http://localhost).
+    cookie_secure_setting: bool | None = field(
+        default_factory=lambda: _bool("OGK_COOKIE_SECURE", False) if "OGK_COOKIE_SECURE" in os.environ else None
+    )
     #: Có chạy tác vụ dọn dữ liệu cũ nền không (test tắt đi).
     run_background_jobs: bool = field(default_factory=lambda: _bool("OGK_BACKGROUND_JOBS", True))
     #: Nguồn gốc (origin) của dashboard được phép gọi API, cách nhau dấu phẩy.
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(o for o in os.environ.get("OGK_CORS_ORIGINS", "http://localhost:5173").split(",") if o)
     )
+
+    @property
+    def cookie_secure(self) -> bool:
+        return (not self.dev_mode) if self.cookie_secure_setting is None else self.cookie_secure_setting
 
     def check_secret_key(self) -> None:
         """Chạy thật (không bật dev_mode) mà vẫn dùng khóa mặc định thì từ chối khởi động: ai cũng ký giả được token."""

@@ -252,7 +252,7 @@ describe('ghép nối thiết bị', () => {
     let s = reducer(createSeed(), start)
     const pairing = s.pairing!
     expect(pairing).toMatchObject({ state: 'waiting' })
-    expect(pairing.code).toMatch(/^\d{6}$/)
+    expect(pairing.code).toMatch(/^[ABCDEFGHJKMNPQRSTVWXYZ2-9]{8}$/) // mã 8 ký tự (đề mục 4.3 P1)
     const dev = s.devices.find((d) => d.id === pairing.deviceId)!
     expect(dev).toMatchObject({ status: 'pending', name: 'Máy của Na' })
     expect(s.children.at(-1)).toMatchObject({ name: 'Bé Na', birthYear: 2016 })
@@ -270,15 +270,15 @@ describe('ghép nối thiết bị', () => {
   it('sai mã hoặc hết hạn thì báo lỗi, thử lại đúng thì qua', () => {
     let s = reducer(createSeed(), start)
     const code = s.pairing!.code
-    const wrong = reducer(s, { type: 'enterPairingCode', code: code === '000000' ? '111111' : '000000' })
-    expect(wrong.pairing).toMatchObject({ state: 'waiting', error: 'Mã chưa đúng. Kiểm tra lại 6 số.' })
+    const wrong = reducer(s, { type: 'enterPairingCode', code: code === 'AAAA2222' ? 'BBBB3333' : 'AAAA2222' })
+    expect(wrong.pairing).toMatchObject({ state: 'waiting', error: 'Mã chưa đúng. Kiểm tra lại 8 ký tự.' })
     const expired = reducer({ ...s, now: '2026-10-22T20:45:00' }, { type: 'enterPairingCode', code })
     expect(expired.pairing).toMatchObject({ state: 'waiting', error: 'Mã đã hết hạn. Nhờ bố mẹ tạo mã mới.' })
     // tạo mã mới thì mã cũ không dùng được nữa
     s = reducer({ ...s, now: '2026-10-22T20:45:00' }, { type: 'regeneratePairingCode' })
     expect(s.pairing!.code).not.toBe(code)
     expect(s.pairing!.error).toBeUndefined()
-    expect(reducer(s, { type: 'enterPairingCode', code }).pairing!.error).toBe('Mã chưa đúng. Kiểm tra lại 6 số.')
+    expect(reducer(s, { type: 'enterPairingCode', code }).pairing!.error).toBe('Mã chưa đúng. Kiểm tra lại 8 ký tự.')
     expect(reducer(s, { type: 'enterPairingCode', code: s.pairing!.code }).pairing!.state).toBe('code-entered')
   })
 
@@ -411,8 +411,9 @@ describe('kiểm tra giá trị nhập', () => {
     expect(validateUsername('Mẹ An', accounts)).toContain('chữ không dấu')
     expect(validatePassword('123456789')).toBe('Mật khẩu cần ít nhất 10 ký tự.')
     expect(validatePassword('1234567890')).toBeNull()
-    expect(validatePairingCode('483 91')).toBe('Nhập đủ 6 số.')
-    expect(validatePairingCode('483 915')).toBeNull()
+    expect(validatePairingCode('ABCD 234')).toBe('Nhập đủ 8 ký tự.')
+    expect(validatePairingCode('abcd-2345')).toBeNull() // chữ thường, có gạch: vẫn là một mã
+    expect(validatePairingCode('ABCD0123')).toContain('không có 0, O, 1') // ký tự dễ nhầm không có trong mã
     expect(validateBirthYear('20150', 2026)).toBe('Nhập năm sinh gồm 4 chữ số.')
     expect(validateBirthYear('2030', 2026)).toBe('Năm sinh từ 2000 đến 2026.')
     expect(validateBirthYear('2015', 2026)).toBeNull()

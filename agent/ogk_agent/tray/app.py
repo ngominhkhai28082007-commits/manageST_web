@@ -23,11 +23,15 @@ from .icon import render_icon
 from ..actions import Actions
 from ..policy import Decision
 from ..sensors import Sensor
-from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, RequestWindow, SettingsWindow, TransparencyWindow
+from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, MissionsWindow, RequestWindow, SettingsWindow, TransparencyWindow
 
 log = logging.getLogger("ogk_agent")
 
 POLL_SECONDS = 5.0
+#: Quy tắc 20-20-20: mỗi 20 phút nhìn màn hình, nhìn một vật cách 20 feet (khoảng 6 mét) trong 20 giây.
+EYE_BREAK_TEXT = "Đến giờ nghỉ mắt: nhìn một vật ở xa khoảng 6 mét trong 20 giây nhé. (Quy tắc 20-20-20)"
+PAUSE_STARTED_TEXT = "Bố mẹ cho tạm nghỉ tới {end}: trong lúc này không tính giới hạn thời gian."
+PAUSE_ENDED_TEXT = "Hết tạm nghỉ của bố mẹ: máy tính giờ như cũ."
 #: Cứ chừng này giây gửi agent một mẫu cảm biến (khớp chu kỳ lấy mẫu của agent, A1).
 SAMPLE_SECONDS = 3.0
 #: Danh sách yêu cầu đi qua máy chủ nên lấy thưa hơn trạng thái: cứ mỗi chừng này nhịp một lần.
@@ -49,6 +53,9 @@ class TrayApp:
         self.enforcer = enforcer
         self.status: dict | None = None
         self.requests: list[dict] = []
+        self.missions: list[dict] = []
+        #: Trạng thái nhiệm vụ lần trước. None: chưa lấy lần nào (lần đầu chỉ ghi nhớ, không báo chuyện cũ).
+        self._mission_status: dict[str, str] | None = None
         self.windows: dict[type, BaseWindow] = {}
 
         self.root = tk.Tk()
@@ -65,6 +72,8 @@ class TrayApp:
         self._last_decision: tuple | None = None
         #: Số thứ tự lần chặn ứng dụng đã hiện cửa sổ. None: chưa nghe agent lần nào (lần đầu chỉ ghi nhớ, không hiện chuyện cũ).
         self._blocked_seen: int | None = None
+        self._eye_breaks_seen: int | None = None
+        self._paused_seen: bool | None = None
         self.icon = self._make_icon() if with_icon else None
 
     # ---- biểu tượng khay ----------------------------------------------------------------------
@@ -146,6 +155,7 @@ class TrayApp:
             if status and status.get("state") == "active" and tick % REQUESTS_EVERY == 0:
                 try:
                     self.post(self.on_requests, self.client.my_requests())
+                    self.post(self.on_missions, self.client.my_missions())
                 except (AgentUnavailable, AgentError):
                     pass
             tick += 1
@@ -204,6 +214,8 @@ class TrayApp:
             self._last_decision = key
         self._refresh_windows()
         self._show_blocked_app(status)
+        self._remind_eye_break(status)
+        self._show_pause(status)
         if status is not None and status.get("state") != "active":
             self._stopped_managing()
 
@@ -215,6 +227,48 @@ class TrayApp:
         self._request_status = {r["id"]: r["status"] for r in requests}
         self.requests = requests
         self._refresh_windows()
+
+    def on_missions(self, missions: list[dict]) -> None:
+        """Báo cho trẻ khi bố mẹ giao nhiệm vụ mới, và khi nhiệm vụ được duyệt (được cộng giờ) hay bị trả lại."""
+        before = self._mission_status
+        if before is not None:
+            for mission in missions:
+                was = before.get(mission["id"])
+                if was is None and mission["status"] == "open":
+                    self._notify(text.MISSION_NEW.format(title=mission["title"], minutes=mission["minutes"]))
+                elif was == "done" and mission["status"] == "approved":
+                    self._notify(text.MISSION_APPROVED.format(title=mission["title"], minutes=mission["minutes"]))
+                elif was == "done" and mission["status"] == "open":
+                    self._notify(text.MISSION_RETURNED.format(title=mission["title"]))
+        self._mission_status = {m["id"]: m["status"] for m in missions}
+        self.missions = missions
+        self._refresh_windows()
+
+    def refresh_missions(self) -> None:
+        self.background(self.client.my_missions, self.on_missions)
+
+    def open_missions(self) -> None:
+        self._open(MissionsWindow)
+
+    def _remind_eye_break(self, status: dict | None) -> None:
+        """Quy tắc 20-20-20 (đề F3.7): mỗi 20 phút dùng liên tục, nhắc nhìn xa 6 mét trong 20 giây. Chỉ nhắc, không khóa gì."""
+        count = (status or {}).get("eyeBreaks", 0)
+        if self._eye_breaks_seen is not None and count > self._eye_breaks_seen:
+            self._notify(EYE_BREAK_TEXT)
+        if status is not None:
+            self._eye_breaks_seen = count
+
+    def _show_pause(self, status: dict | None) -> None:
+        """Tạm nghỉ của phụ huynh bắt đầu hay kết thúc: báo cho trẻ một lần mỗi khi đổi."""
+        if status is None:
+            return
+        until = status.get("pausedUntil")
+        if self._paused_seen is not None and bool(until) != self._paused_seen:
+            if until:
+                self._notify(PAUSE_STARTED_TEXT.format(end=text.clock_text(until)))
+            elif (status.get("decision") or {}).get("state") == "allow":  # hết tạm nghỉ mà bị nhắc hay chặn thì câu lý do đã đủ
+                self._notify(PAUSE_ENDED_TEXT)
+        self._paused_seen = bool(until)
 
     def _show_blocked_app(self, status: dict | None) -> None:
         """Mỗi lần agent chặn một ứng dụng mới, mở cửa sổ lý do đúng một lần (đề F2.2)."""

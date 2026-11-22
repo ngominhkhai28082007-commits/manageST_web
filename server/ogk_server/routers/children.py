@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..context import AppContext
 from ..deps import current_account, get_ctx, get_db, owned_child, owned_device
-from ..models import Account, Child, Deletion, Device, Policy, Request, UsageEvent
+from ..models import Account, Child, Deletion, Device, Mission, Policy, Request, UsageEvent
 from ..schemas import ChildIn, ChildOut, CommandOut, DeviceOut
 from ..services import commands as command_service
 from ..services import devices as device_service
@@ -88,17 +88,25 @@ def revoke_device(
     return device_service.to_out(ctx, device)
 
 
-#: Lệnh khẩn của phụ huynh (đề F4.2, mục 4.3 gạch 3): tên lệnh và dòng nhật ký trẻ sẽ thấy.
-_URGENT = {"lock": ("lock-now", "Khóa máy ngay"), "unlock": ("unlock", "Mở khóa máy")}
+#: "Tạm nghỉ của phụ huynh" kéo dài chừng này phút (đề F4: "tạm dừng kiểm soát 2 giờ, có ghi log").
+PAUSE_MINUTES = 120
+
+#: Lệnh khẩn của phụ huynh (đề F4.2, mục 4.3 gạch 3) và tạm nghỉ: tên lệnh, dòng nhật ký trẻ sẽ thấy, nội dung lệnh.
+_URGENT = {
+    "lock": ("lock-now", "Khóa máy ngay", None),
+    "unlock": ("unlock", "Mở khóa máy", None),
+    "pause": ("pause", "Tạm nghỉ kiểm soát 2 giờ", {"minutes": PAUSE_MINUTES}),
+    "resume": ("resume", "Kết thúc tạm nghỉ", None),
+}
 
 
 def _urgent(db: Session, ctx: AppContext, account: Account, device_id: str, which: str) -> CommandOut:
     device = owned_device(db, account, device_id)
     if device.status not in device_service.ACTIVE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Máy này không đang được quản lý nên không gửi lệnh được.")
-    kind, action = _URGENT[which]
+    kind, action, payload = _URGENT[which]
     # Tạo lệnh là rung chuông ngay: agent đang kết nối sẽ đồng bộ trong khoảng một giây, không chờ heartbeat 60 giây.
-    command = command_service.create(db, ctx, device, kind)
+    command = command_service.create(db, ctx, device, kind, payload)
     audit.record(db, ctx.clock, actor="parent", child_id=device.child_id, action=action, detail=device.name)
     return command_service.to_out(command)
 
@@ -117,6 +125,23 @@ def unlock_device(
 ) -> CommandOut:
     """"Mở khóa": bỏ lệnh khóa của phụ huynh. Hết quota hay đang giờ ngủ thì máy vẫn khóa theo chính sách."""
     return _urgent(db, ctx, account, device_id, "unlock")
+
+
+@router.post("/devices/{device_id}/pause", response_model=CommandOut, status_code=status.HTTP_201_CREATED)
+def pause_device(
+    device_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> CommandOut:
+    """"Tạm nghỉ 2 giờ": máy không tính giới hạn thời gian (quota, giờ khóa, ngân sách nhóm) trong 2 giờ. Ứng dụng và trang web bị chặn
+    hẳn vẫn bị chặn; thời gian dùng vẫn được ghi. Trẻ thấy trên Tray và trong nhật ký."""
+    return _urgent(db, ctx, account, device_id, "pause")
+
+
+@router.post("/devices/{device_id}/resume", response_model=CommandOut, status_code=status.HTTP_201_CREATED)
+def resume_device(
+    device_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> CommandOut:
+    """Kết thúc tạm nghỉ sớm: máy quay lại tính giới hạn ngay."""
+    return _urgent(db, ctx, account, device_id, "resume")
 
 
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -143,6 +168,7 @@ def delete_child_data(
     now = ctx.clock.db_now()
     db.execute(delete(UsageEvent).where(UsageEvent.child_id == child.id))
     db.execute(delete(Request).where(Request.child_id == child.id))
+    db.execute(delete(Mission).where(Mission.child_id == child.id))
     policy = db.get(Policy, child.id)
     if policy is not None:
         policy.bonus_minutes = 0

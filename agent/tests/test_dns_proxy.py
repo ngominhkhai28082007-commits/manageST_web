@@ -48,9 +48,6 @@ class FakeUpstream:
                 if not upstream.silent:
                     self.transport.sendto(a_answer(data), addr)
 
-        self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", 0))
-        port = self.udp.get_extra_info("sockname")[1]
-
         async def tcp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             (length,) = struct.unpack("!H", await reader.readexactly(2))
             data = await reader.readexactly(length)
@@ -60,8 +57,16 @@ class FakeUpstream:
             await writer.drain()
             writer.close()
 
-        self.tcp = await asyncio.start_server(tcp, "127.0.0.1", port)
-        return "127.0.0.1", port
+        # DNS dùng cùng số cổng cho UDP và TCP. Cổng UDP hệ điều hành cấp có thể đang bị chương trình khác dùng ở TCP: thử cổng khác.
+        for _ in range(20):
+            self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", 0))
+            port = self.udp.get_extra_info("sockname")[1]
+            try:
+                self.tcp = await asyncio.start_server(tcp, "127.0.0.1", port)
+                return "127.0.0.1", port
+            except OSError:
+                self.udp.close()
+        raise OSError("Không tìm được cổng trống cho cả UDP và TCP.")
 
     async def stop(self) -> None:
         self.udp.close()

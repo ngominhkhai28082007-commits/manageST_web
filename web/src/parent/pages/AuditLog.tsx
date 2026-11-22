@@ -16,7 +16,7 @@ import { Topbar } from '../Topbar.tsx'
 type Who = 'all' | AuditEntry['actor']
 const PAGE_SIZE = 10
 const RANGES = [7, 30, RETENTION_DAYS]
-const ROW_GRID = 'grid grid-cols-[110px_150px_minmax(0,1.3fr)_minmax(0,1.4fr)_120px] items-center gap-3'
+const ROW_GRID = 'grid min-w-[720px] grid-cols-[110px_150px_minmax(0,1.3fr)_minmax(0,1.4fr)_120px] items-center gap-3'
 
 /** Nhật ký truy cập: ai đã làm gì với dữ liệu của trẻ. Mở màn này cũng được ghi lại (trẻ thấy trong Màn hình minh bạch). */
 export default function AuditLog() {
@@ -95,7 +95,7 @@ function ChildLog({ childId, childName }: { childId: string; childName: string }
             Thử đổi bộ lọc hoặc chọn khoảng thời gian dài hơn.
           </EmptyState>
         ) : (
-          <div role="table" aria-label="Nhật ký truy cập">
+          <div role="table" aria-label="Nhật ký truy cập" className="relative max-lg:overflow-x-auto">
             <div role="row" className={cn(ROW_GRID, 'pb-2 text-xs font-semibold text-faint')}>
               <span role="columnheader">Thời gian</span>
               <span role="columnheader">Ai</span>

@@ -47,6 +47,27 @@ def validate_domain(value: str) -> str:
     return domain
 
 
+#: Số quy tắc đường dẫn tối đa và độ dài mỗi quy tắc (proxy HTTP cục bộ, đề F2 điểm cộng).
+MAX_PATH_RULES = 50
+MAX_PATH_RULE_LENGTH = 200
+
+
+def validate_path_rule(value: str) -> str:
+    """"https://www.YouTube.com/shorts" -> "www.youtube.com/shorts": tên miền chữ thường, đường dẫn giữ nguyên chữ hoa thường, bỏ ? và #."""
+    text = value.strip()
+    for scheme in ("http://", "https://"):
+        if text.lower().startswith(scheme):
+            text = text[len(scheme):]
+    host, slash, path = text.partition("/")
+    path = ("/" + path).split("?")[0].split("#")[0] if slash else ""
+    if not path or path == "/":
+        raise ValueError("Quy tắc đường dẫn cần có phần sau tên miền, ví dụ youtube.com/shorts. Muốn chặn cả trang thì thêm vào danh sách tên miền.")
+    rule = validate_domain(host) + path.rstrip("/")
+    if len(rule) > MAX_PATH_RULE_LENGTH:
+        raise ValueError(f"Quy tắc đường dẫn tối đa {MAX_PATH_RULE_LENGTH} ký tự.")
+    return rule
+
+
 # ---- tài khoản ----------------------------------------------------------------------
 
 
@@ -78,12 +99,15 @@ class RegisterIn(ApiModel):
 class LoginIn(ApiModel):
     id: str  # số điện thoại, tên đăng nhập hoặc email Google
     password: str
+    #: Mã 6 số của ứng dụng xác thực, chỉ cần khi tài khoản đã bật xác thực hai bước.
+    totp_code: str | None = None
 
 
 class GoogleIn(ApiModel):
     email: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=255)]
     #: False: chỉ đăng nhập nếu đã có tài khoản. True: tạo tài khoản mới nếu chưa có.
     create: bool = False
+    totp_code: str | None = None
 
     @field_validator("email")
     @classmethod
@@ -113,10 +137,41 @@ class AccountOut(ApiModel):
     display_name: str
     phone: str | None
     google_email: str | None
+    totp_enabled: bool = False
+
+
+class TotpSetupOut(ApiModel):
+    #: Khóa bí mật (base32) để gõ tay vào ứng dụng xác thực, và đường dẫn otpauth:// cho ứng dụng tự điền.
+    secret: str
+    uri: str
+
+
+class TotpCodeIn(ApiModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12)]
+
+
+class MissionIn(ApiModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    #: Phút thưởng: 5 tới 120, giống ô "cho thêm giờ".
+    minutes: Annotated[int, Field(ge=5, le=120)]
+
+
+class MissionOut(ApiModel):
+    id: str
+    child_id: str
+    title: str
+    minutes: int
+    status: str
+    created_at: str
+    done_at: str | None = None
+    decided_at: str | None = None
 
 
 class TokenOut(ApiModel):
+    #: Mã phiên (cũng nằm trong cookie HttpOnly `ogk_session`). Web không lưu mã này; công cụ và test gửi nó bằng Bearer.
     token: str
+    #: Mã chống CSRF (cũng nằm trong cookie `ogk_csrf`): web gửi lại trong header X-CSRF-Token khi ghi.
+    csrf_token: str
     account: AccountOut
     #: True khi vừa tạo tài khoản mới (giao diện đưa người dùng sang bước Thêm thiết bị).
     created: bool = False
@@ -146,6 +201,7 @@ class DeviceOut(ApiModel):
     parent_consent_at: str | None
     child_consent_at: str | None
     parent_locked: bool = False
+    paused_until: str | None = None
 
 
 # ---- ghép nối -----------------------------------------------------------------------
@@ -177,7 +233,21 @@ class PairingOut(ApiModel):
 
 
 class ClaimIn(ApiModel):
-    code: Annotated[str, StringConstraints(pattern=r"^\d{6}$")]
+    """Mã ghép nối 8 ký tự (được gõ kèm khoảng trắng hay gạch, chữ thường), và dấu vân tay của máy (đề mục 4.3 P1)."""
+
+    code: Annotated[str, StringConstraints(min_length=1, max_length=20)]
+    #: SHA-256 (hex) của mã máy, băm ngay trên máy trẻ: không lộ mã máy thật. Tab máy trẻ trên web gửi một số ngẫu nhiên.
+    device_fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _normalize_code(cls, value: str) -> str:
+        from .security import PAIRING_ALPHABET, PAIRING_LENGTH, normalize_pairing_code
+
+        code = normalize_pairing_code(value)
+        if len(code) != PAIRING_LENGTH or any(ch not in PAIRING_ALPHABET for ch in code):
+            raise ValueError("Mã gồm 8 ký tự (chữ in hoa và số). Kiểm tra lại mã bố mẹ đọc.")
+        return code
 
 
 class ClaimOut(ApiModel):
@@ -208,6 +278,8 @@ class ConsentOut(ApiModel):
 
 class RefreshIn(ApiModel):
     refresh_token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    #: Máy ghép nối có dấu vân tay thì phải gửi đúng dấu đó: token chép sang máy khác không dùng được.
+    device_fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
 
 
 class AccessOut(ApiModel):
@@ -239,10 +311,13 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 MAX_APP_HASHES = 10
 
 
+AppGroup = Literal["Trò chơi", "Công cụ", "Học tập", "Giải trí", "Liên lạc", "Sáng tạo", "Chưa phân loại"]
+
+
 class AppEntryIn(ApiModel):
     id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     name: Annotated[str, StringConstraints(min_length=1, max_length=100)]
-    group: Literal["Trò chơi", "Công cụ", "Học tập", "Giải trí", "Liên lạc", "Sáng tạo", "Chưa phân loại"]
+    group: AppGroup
     rule: Literal["allow", "limit", "block"]
     limit_minutes: Annotated[int, Field(ge=1, le=1440)] | None = None
     blocked_by: str | None = None
@@ -270,6 +345,23 @@ class PolicyIn(ApiModel):
     #: Ngoại lệ: luôn cho phép dù nhóm của nó bị chặn (vd trang web phụ huynh vừa duyệt cho mở).
     allow_domains: list[str]
     notify_new_apps: bool
+    #: Ngân sách riêng của một nhóm ứng dụng trong ngày (đề F1.6, vd trò chơi 45 phút): bộ đếm độc lập với quota chung.
+    group_budgets: dict[AppGroup, Annotated[int, Field(ge=0, le=1440)]] = {}
+    #: Nhóm không tính vào quota chung và vẫn dùng được khi đã hết giờ (vd học tập). Giờ khóa máy và "Khóa ngay" vẫn áp dụng.
+    quota_free_groups: list[AppGroup] = []
+    #: Chặn theo đường dẫn ở proxy HTTP cục bộ của agent (đề F2, điểm cộng), dạng "tên-miền/đường-dẫn". Chỉ xem được đường dẫn của
+    #: trang http://; trang https:// được mã hóa nên chỉ chặn được theo tên miền (agent không giải mã HTTPS, xem http_proxy.py).
+    blocked_paths: Annotated[list[str], Field(max_length=MAX_PATH_RULES)] = []
+
+    @field_validator("blocked_paths")
+    @classmethod
+    def _paths(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for item in v:
+            rule = validate_path_rule(item)
+            if rule not in out:
+                out.append(rule)
+        return out
 
     @field_validator("daily_quota")
     @classmethod

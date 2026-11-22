@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from .context import AppContext
 from .db import session_scope
 from .models import Account, Child, Device
-from .security import decode_access_token, decode_device_access_token
+from . import sessions
+from .security import decode_device_access_token
 
 #: Trạng thái của thiết bị đang chạy và được phép gửi dữ liệu.
 ACTIVE = ("online", "offline")
@@ -35,17 +36,9 @@ def _unauthorized(message: str = "Cần đăng nhập.") -> HTTPException:
 
 
 def current_account(request: Request, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> Account:
-    token = _bearer(request)
-    if not token or token.startswith("ogk"):  # token thiết bị (truy cập "ogka_" hay làm mới "ogk_") không bao giờ là phụ huynh
-        raise _unauthorized()
-    payload = decode_access_token(ctx.settings.secret_key, token, ctx.clock.now())
-    if payload is None:
-        raise _unauthorized("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.")
-    account = db.get(Account, payload["sub"])
-    # token_epoch tăng khi đổi mật khẩu: token cấp trước đó tự mất hiệu lực.
-    if account is None or account.token_epoch != payload.get("epoch"):
-        raise _unauthorized("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.")
-    return account
+    """Phụ huynh: phiên phía máy chủ từ cookie `ogk_session` (web, kèm kiểm CSRF khi ghi) hoặc header Bearer (đề F5.2, `sessions.py`).
+    Token của thiết bị ("ogk_", "ogka_") không bao giờ là phụ huynh."""
+    return sessions.account_for(request, db, ctx)
 
 
 def device_for_access_token(db: Session, ctx: AppContext, token: str) -> Device | None:

@@ -73,7 +73,7 @@ Tổng cộng 11 cảnh. Cột **Ưu** là mức ưu tiên khi phải cắt: **1
 
 1. Menu **Trẻ em và thiết bị**: chỉ hai trẻ; Bé An có máy "Đang kết nối" và máy "Đã gỡ app"; cột **Đồng thuận** ("Cả hai đã đồng ý (01/10)"). Bé Minh có máy "Chờ trẻ đồng ý".
 2. Bấm **Xem mã ghép nối** của Bé Minh: màn **Thêm thiết bị cho trẻ** (bốn bước: Thông tin trẻ, Đồng thuận, Ghép nối, Hoàn tất), mã **483 915**, "Mã có hiệu lực tới 20:40", ba dòng trạng thái (Phụ huynh đã đồng ý, Máy của trẻ nhập mã, Trẻ đã đồng ý), nút **Sao chép mã**, **Tạo mã mới**, **Hủy ghép nối**.
-3. Bấm **Mở máy của trẻ để thử (tab mới)** (hoặc mở `/may-tre/ghep-noi` ở cửa sổ phải). **Nhập 6 chữ số** `483915`, bấm **Tiếp tục**. Dòng trạng thái bên phụ huynh đổi thành "Máy của trẻ đã nhập mã".
+3. Bấm **Mở máy của trẻ để thử (tab mới)** (hoặc mở `/may-tre/ghep-noi` ở cửa sổ phải). **Nhập mã 8 ký tự** đang hiện ở màn phụ huynh, bấm **Tiếp tục**. Dòng trạng thái bên phụ huynh đổi thành "Máy của trẻ đã nhập mã".
 4. Màn đồng thuận của trẻ: "Bố mẹ muốn quản lý thời gian dùng máy cùng bạn", hai danh sách **Bố mẹ sẽ thấy** và **Bố mẹ sẽ KHÔNG thấy**, ô **Mình đã đọc và hiểu**, nút **Không đồng ý** và **Mình đồng ý**. Tích ô rồi bấm **Mình đồng ý** → "Giờ Xanh đã được kích hoạt trên máy này".
 5. Quay lại cửa sổ phụ huynh: tự đổi thành **Đã ghép nối thành công** (Phụ huynh đồng ý 20:18, Trẻ đồng ý 20:30) **mà không tải lại trang**.
 
@@ -159,7 +159,7 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 
 1. **Máy chủ thật** (đã chuẩn bị ở mục 2): đăng ký tài khoản mới, thêm thiết bị, ghép nối ở tab thứ hai, "Công cụ demo" bấm **Cộng 15 phút sử dụng**, ở máy trẻ **Xin thêm giờ**, phụ huynh **Duyệt**: máy trẻ nhận **sau khoảng một giây** nhờ WebSocket. (Tab nền có thể chậm tới ~10 giây: để tab đang quay ở phía trước.)
 2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay".
-3. **Test:** chiếu ba dòng tổng kết `166 passed`, `94 passed`, `189 passed` (tổng 449).
+3. **Test:** chiếu ba dòng tổng kết `204 passed`, `186 passed`, `400 passed` (tổng 790).
 4. **Kết luận thẳng thắn** (đọc to): "Phần chưa làm: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."
 
 **Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows đã làm lát một và hai: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, biểu tượng ở khay. Nhóm có bốn trăm bốn mươi hai test đều đạt. Phần chưa làm, nhóm nói thẳng: agent chưa chặn thật, chưa là Windows Service, chưa có DNS proxy."
@@ -205,7 +205,7 @@ Tích vào cột **Đã quay** khi video có cảnh tương ứng. Cột **Đã 
 | W21 | **Xóa toàn bộ dữ liệu** (hộp thoại nêu phần được giữ; trẻ thấy việc xóa) | Trẻ em | S10 | Đủ | [ ] |
 | W22 | **Xóa khỏi danh sách** (thiết bị đã gỡ) | Trẻ em | S10 | Chưa | [ ] |
 | W23 | **Thêm thiết bị** và **Thêm trẻ**: bốn bước Thông tin trẻ, Đồng thuận, Ghép nối, Hoàn tất | `/phu-huynh/them-thiet-bi` | S3 | Mở (chỉ bước 1) | [ ] |
-| W24 | **Xem mã ghép nối**: mã 6 số, hạn 10 phút, **Sao chép mã**, **Tạo mã mới**, **Hủy ghép nối**, ba dòng trạng thái tự cập nhật | `...?may=` | S3 | Đủ (Sao chép/Tạo mã mới/Hủy: Chưa) | [ ] |
+| W24 | **Xem mã ghép nối**: mã 8 ký tự, hạn 10 phút, **Sao chép mã**, **Tạo mã mới**, **Hủy ghép nối**, ba dòng trạng thái tự cập nhật | `...?may=` | S3 | Đủ (Sao chép/Tạo mã mới/Hủy: Chưa) | [ ] |
 | W25 | Lọc yêu cầu: **Đang chờ / Đã xử lý / Tất cả** và theo loại | `/phu-huynh/yeu-cau` | S4 | Mở (chưa bấm các nhãn lọc) | [ ] |
 | W26 | **Duyệt**, **Đổi số phút**, **Từ chối** (xin giờ, mở ứng dụng, mở trang web) | Yêu cầu | S4 | Đủ | [ ] |
 | W27 | Thu hồi đồng thuận: **chỉ có "Xác nhận thu hồi"** | Yêu cầu | S4, S9 | Đủ | [ ] |
