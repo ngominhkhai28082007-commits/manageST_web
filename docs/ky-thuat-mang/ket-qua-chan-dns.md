@@ -1,4 +1,4 @@
-# Kết quả kiểm thử chặn tên miền và DNS (F2.3, F2.7)
+# Kết quả kiểm thử chặn tên miền và DNS (F2.3, F2.6, F2.7)
 
 > Đo ngày 23/11/2026 trên máy Windows 11. Các phép thử chạy ở **tài khoản quản trị** của người thử, chưa thử bằng tài khoản
 > `phuc` (người dùng tiêu chuẩn). Chỗ nào chưa kiểm chứng bằng thực nghiệm đều được đánh dấu.
@@ -28,12 +28,21 @@ và Firefox.
 | `getaddrinfo` và `Resolve-DnsName` cho các tên YouTube, 3 vòng | 9/9 lần bị chặn |
 | Edge hồ sơ mới, tải `https://www.youtube.com` hai lần | Cả hai lần `ERR_NAME_NOT_RESOLVED` |
 | Edge cửa sổ InPrivate, mở địa chỉ chưa từng truy cập | Bị chặn |
+| Chrome, `chrome://policy` (F2.6) | `DnsOverHttpsMode = off`, nguồn Platform, phạm vi Machine, mức Mandatory, trạng thái OK |
+| Chrome, Cài đặt > Bảo mật > "Sử dụng DNS bảo mật" (F2.6, cố bật DoH) | Công tắc tắt và bị khóa, có biểu tượng "do tổ chức quản lý" nên không bật được |
+| Chrome, mở `https://dns.google/resolve?name=example.org` (F2.6, thử vượt) | `DNS_PROBE_STARTED`, không tìm thấy địa chỉ máy chủ DoH |
+| `dns.google`, `cloudflare-dns.com`, `mozilla.cloudflare-dns.com`, `use-application-dns.net` qua `getaddrinfo` | Cả bốn đều bị chặn |
+| Chrome hồ sơ chính, mở một video YouTube (đã chặn, F2.6) | Khung trang hiện từ bộ nhớ đệm, nhưng video không phát được và báo "Couldn't reach YouTube" |
 
 ## Giới hạn đã biết
 
 1. **Kết nối và bộ đệm có sẵn.** Chặn ở DNS ngăn kết nối *mới* tới tên miền bị chặn. Trong hồ sơ trình duyệt chính, trang đã nằm
    trong bộ nhớ đệm hoặc kết nối đang mở trước khi chặn vẫn có thể hiện khi tải lại, cho tới khi xóa bộ nhớ đệm hoặc đóng kết
-   nối. Trên hồ sơ mới hoặc InPrivate thì bị chặn đúng.
+   nối. Trên hồ sơ mới hoặc InPrivate thì bị chặn đúng. Trường hợp cụ thể đã gặp: hồ sơ chính của Chrome và Edge đã đăng ký
+   Service Worker của `www.youtube.com` từ trước, nên khung trang vẫn hiện khi tải lại từ bộ nhớ cục bộ, không cần hỏi DNS;
+   nội dung cần mạng (luồng video từ `googlevideo.com`) thì không tải được. Ảnh xem trước (`i.ytimg.com`) và API
+   (`youtubei.googleapis.com`) vẫn phân giải được vì chưa nằm trong danh sách chặn; muốn chặn cả khung trang thì thêm hai tên
+   miền đó. Đây là suy luận từ dấu vết trong hồ sơ trình duyệt, chưa kiểm chứng từ bên trong trình duyệt.
 2. **Chỉ chặn theo tên miền với HTTPS.** Không chặn riêng được một đường dẫn (ví dụ `youtube.com/shorts`) vì nội dung HTTPS
    không được giải mã. Chặn theo đường dẫn chỉ áp dụng cho trang `http://`.
 3. **Quyền quản trị.** Quản trị viên đổi được DNS của card mạng, tắt được luật tường lửa và dịch vụ. Vì vậy tài khoản của trẻ
