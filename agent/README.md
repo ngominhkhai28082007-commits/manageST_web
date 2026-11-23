@@ -3,9 +3,9 @@
 Phần mềm trên **máy Windows của trẻ** (theo `Architecture.md`, mục 2): đếm giờ dùng máy, đối chiếu chính sách do OGK-Server gửi xuống,
 và báo số phút đã dùng về máy chủ. Viết bằng Python 3.12.
 
-> **Đã xong lát 1 và lát 2 trong 5 lát** (xem "Đã làm và chưa làm"). Bản này **đếm giờ, ghi nhật ký và có biểu tượng ở khay hệ thống cho trẻ,
-> nhưng chưa chặn thật**: khi đáng lẽ phải khóa máy hay chặn ứng dụng, nó chỉ ghi một dòng "đáng lẽ sẽ…" và báo cho trẻ biết. Chạy bằng dòng lệnh,
-> chưa phải Windows Service.
+> **Cả 5 lát đã có mã** (xem "Đã làm và chưa làm"). Chạy `run` thì agent **chỉ đếm giờ và ghi nhật ký**; thêm `--enforce` thì **chặn thật**
+> (khóa máy, đóng ứng dụng). Muốn chạy bền trên máy của trẻ thì cài thành Windows Service bằng `install-service --enforce` trong cửa sổ quản trị
+> (bật luôn DNS proxy, xem mục "Dịch vụ Windows" bên dưới). Kết quả thử chặn DNS trên máy thật nằm ở `../docs/ky-thuat-mang/ket-qua-chan-dns.md`.
 
 ## Hình dung
 
@@ -143,15 +143,15 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 | Lát | Nội dung | Tình trạng |
 |---|---|---|
 | 1 | Lõi: ghép nối, heartbeat, chính sách, đếm giờ, sổ tay, chuông, lệnh, ngừng khi thu hồi | **Xong** (chưa chặn thật) |
-| 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`, chưa tự khởi động cùng Windows) |
+| 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`; cài thành dịch vụ thì tự chạy khi đăng nhập) |
 | 3 | Chặn thật: khóa máy, đóng ứng dụng, nhận ứng dụng bằng SHA-256 | Có, bật bằng `run --enforce` |
-| 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | Có mã, chưa cài thử (`install-service`, `setup-folder`, trẻ tự gỡ từ biểu tượng khay) |
-| 5 | DNS Proxy `127.0.0.1:53` | Chưa |
+| 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | **Đã cài và thử trên máy thật** (`install-service`, `setup-folder`, trẻ tự gỡ từ biểu tượng khay) |
+| 5 | DNS Proxy `127.0.0.1:53` và `[::1]:53`: chặn tên miền, ép SafeSearch, trỏ DNS card mạng, luật tường lửa, tự hồi phục | **Đã thử trên máy thật**: chặn tên miền, hỏi thẳng DNS ngoài bị chặn, DoH của Chrome bị khóa. Còn lại: SafeSearch trên trình duyệt, Wireshark, VPN, khởi động USB và Safe Mode |
 
 **Rủi ro đã biết cho các lát sau:**
 
 - **Session 0 (lát 4) — đã xử lý phần cảm biến (21/11/2026).** Windows Service chạy ở "session 0" và không nhìn thấy cửa sổ của người dùng, nên từ nay **Tray lấy mẫu** (`WindowsSensor`, 5 giây một lần) và gửi `POST /sample` cho agent; agent dùng `PushedSensor` và kiểm mã tiến trình được báo khớp tệp chương trình đang chạy. Vì vậy **phải mở biểu tượng khay thì agent mới tính giờ**. Giới hạn: trẻ rành máy có thể gửi mẫu giả (THREATMODEL T20).
 - **Token và sổ tay (lát 4) — có cách cài cho cả máy (21/11/2026).** Chạy `python -m ogk_agent setup-folder` **trong cửa sổ quản trị** để tạo `%ProgramData%\OGK-Agent`: SYSTEM và Administrators toàn quyền, tài khoản thường chỉ xem được danh sách tệp, **không đọc, không ghi** `agent.db`; riêng `local_api.json` thì đọc được để Tray dùng. Có thư mục này rồi thì agent và Tray tự dùng nó. Lưu ý: từ lúc đó agent phải chạy bằng quyền quản trị (hoặc thành dịch vụ ở C3) mới ghi được sổ tay. Chưa cài cho cả máy thì vẫn ở `%LOCALAPPDATA%`, trẻ đọc và ghi được.
 - **Tên ứng dụng UWP.** Ứng dụng kiểu Store hiện dưới tên `applicationframehost` thay vì tên thật. Cần đọc tiến trình con của khung.
-- **Dịch vụ Windows (lát 4, 21/11/2026).** Trong cửa sổ quản trị: `python -m ogk_agent install-service --enforce` tạo dịch vụ `GioXanhAgent` (tên hiển thị "Giờ Xanh - đếm giờ dùng máy (trẻ đã đồng ý)") chạy dưới SYSTEM, khởi động tự động, **Service Recovery** chạy lại sau 5 giây khi bị tắt ngang; tạo thư mục ProgramData có ACL (C2), chuyển sổ tay đã ghép nối sang đó, và đặt biểu tượng khay tự chạy khi đăng nhập. Gỡ: `python -m ogk_agent uninstall-service`. Thêm `--child-user <tên tài khoản của trẻ>` để bộ cài kiểm tài khoản đó **không phải quản trị viên** (đề F5.7); là quản trị viên thì in cảnh báo và cách đổi sang Người dùng tiêu chuẩn, không tự đổi quyền. Chạy `python -m ogk_agent check-account` bằng chính tài khoản của trẻ để kiểm lại. Dịch vụ ở session 0 không thấy màn hình, nên **Tray lấy mẫu và Tray chặn** theo lệnh dịch vụ gửi kèm phản hồi mỗi lần lấy mẫu (3 giây). Chưa thử cài thật (cần quyền quản trị). **Trẻ không phải quản trị viên vẫn tự gỡ được** (Quy định 4): bấm "Gỡ Giờ Xanh" ở biểu tượng khay, dịch vụ (quyền SYSTEM) báo máy chủ, xóa dữ liệu, rồi tự xóa đăng ký dịch vụ, mục tự chạy và thư mục ProgramData. Tệp chương trình (thư mục `agent`) vẫn nằm lại nhưng không còn chạy gì.
+- **Dịch vụ Windows (lát 4, 21/11/2026).** Trong cửa sổ quản trị: `python -m ogk_agent install-service --enforce` tạo dịch vụ `GioXanhAgent` (tên hiển thị "Giờ Xanh - đếm giờ dùng máy (trẻ đã đồng ý)") chạy dưới SYSTEM, khởi động tự động, **Service Recovery** chạy lại sau 5 giây khi bị tắt ngang; tạo thư mục ProgramData có ACL (C2), chuyển sổ tay đã ghép nối sang đó, và đặt biểu tượng khay tự chạy khi đăng nhập. Gỡ: `python -m ogk_agent uninstall-service`. Thêm `--child-user <tên tài khoản của trẻ>` để bộ cài kiểm tài khoản đó **không phải quản trị viên** (đề F5.7); là quản trị viên thì in cảnh báo và cách đổi sang Người dùng tiêu chuẩn, không tự đổi quyền. Chạy `python -m ogk_agent check-account` bằng chính tài khoản của trẻ để kiểm lại. Dịch vụ ở session 0 không thấy màn hình, nên **Tray lấy mẫu và Tray chặn** theo lệnh dịch vụ gửi kèm phản hồi mỗi lần lấy mẫu (3 giây). Đã cài thử trên máy thật (23/11/2026): dịch vụ chạy, DNS card mạng về `127.0.0.1`, tài khoản trẻ không đổi được DNS, không tắt được dịch vụ, không đọc được `agent.db`. **Trẻ không phải quản trị viên vẫn tự gỡ được** (Quy định 4): bấm "Gỡ Giờ Xanh" ở biểu tượng khay, dịch vụ (quyền SYSTEM) báo máy chủ, xóa dữ liệu, rồi tự xóa đăng ký dịch vụ, mục tự chạy và thư mục ProgramData. Tệp chương trình (thư mục `agent`) vẫn nằm lại nhưng không còn chạy gì.
 - **Chỉ có xin thêm giờ và thu hồi.** Xin mở ứng dụng và xin mở trang web đi cùng việc chặn thật (lát 3 và 5).

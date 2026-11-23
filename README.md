@@ -17,8 +17,12 @@ App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
 | Web: dashboard phụ huynh, máy trẻ (mô phỏng trên trình duyệt), đăng ký, đăng nhập, quên mật khẩu, trang giới thiệu, chính sách | `web/` | Xong, dùng được |
 | Máy chủ OGK-Server (FastAPI + SQLite WAL): tài khoản, ghép nối, chính sách, lệnh, yêu cầu, báo cáo, nhật ký, WebSocket | `server/` | Xong, dùng được |
 | Tài liệu kỹ thuật, wireframe, logo | `docs/`, `wireframe/`, `design/` | Xong |
-| OGK-Agent cho Windows, **lát 1 và 2 trong 5**: ghép nối có đồng ý của trẻ, heartbeat, chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, chuông WebSocket, biểu tượng ở khay hệ thống (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ) | `agent/` | Lát 1 và 2 xong, chạy bằng dòng lệnh, **chưa chặn thật** (chỉ ghi nhật ký và báo cho trẻ) |
-| OGK-Agent, các lát còn lại: chặn thật, Windows Service, DNS proxy | `agent/` | Chưa làm |
+| OGK-Agent cho Windows, lõi: ghép nối có đồng ý của trẻ, heartbeat, chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, chuông WebSocket, biểu tượng ở khay hệ thống (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ) | `agent/` | Xong |
+| OGK-Agent, **chặn thật** (`run --enforce`): khóa máy, đóng ứng dụng bị chặn, ép SafeSearch | `agent/` | Xong |
+| OGK-Agent, **Windows Service** (`install-service`): dịch vụ `GioXanhAgent` chạy dưới SYSTEM, tự khởi động lại sau 5 giây, thư mục dữ liệu có ACL | `agent/` | Đã cài và thử trên máy thật (tài khoản trẻ là người dùng tiêu chuẩn) |
+| OGK-Agent, **DNS proxy** `127.0.0.1:53` và `[::1]:53`: chặn tên miền, trỏ DNS card mạng về proxy, tường lửa chặn DNS và DoH đi vòng, tự hồi phục khi ổ cắm UDP hỏng | `agent/` | Đã thử: kết quả và giới hạn ở [docs/ky-thuat-mang/ket-qua-chan-dns.md](docs/ky-thuat-mang/ket-qua-chan-dns.md) |
+
+Còn lại của phần mạng (xem [docs/phan-cong/A-cai-dat-va-mang.md](docs/phan-cong/A-cai-dat-va-mang.md)): thử SafeSearch trên trình duyệt, thử ghi hoặc xóa trong thư mục dữ liệu bằng tài khoản trẻ, đo thời gian dịch vụ tự sống lại, bắt gói tin bằng Wireshark, đo sai số đếm giờ, ghi giới hạn khi dùng VPN, khởi động USB và Safe Mode, và kiểm lại `uninstall-service`.
 
 Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
 đăng nhập Google chưa kiểm tra `id_token`; chưa có migration cơ sở dữ liệu. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
@@ -81,7 +85,7 @@ cd web && npm test          # 211 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
 cd server && .venv/Scripts/python.exe -m pytest     # 186 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 401 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
+cd agent && .venv/Scripts/python.exe -m pytest      # 405 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 
 ## Cấu trúc thư mục
@@ -102,5 +106,6 @@ cd agent && .venv/Scripts/python.exe -m pytest      # 401 test agent, có 22 k�
 - [Báo cáo kỹ thuật web](docs/bao-cao-web.md)
 - [Máy chủ OGK-Server](server/README.md): biến môi trường, nhóm API, TLS
 - [Web](web/README.md): hai cách chạy và các lệnh
-- [OGK-Agent](agent/README.md): ghép nối, chạy, dữ liệu thu thập, các lát còn lại
+- [OGK-Agent](agent/README.md): ghép nối, chạy, dữ liệu thu thập, cài thành dịch vụ
+- [Kết quả chặn tên miền và DNS](docs/ky-thuat-mang/ket-qua-chan-dns.md): số đo trên máy thật và giới hạn đã biết
 - [Quy định làm việc](CLAUDE.md) và [hướng dẫn Git](HUONG-DAN-GIT.md)
