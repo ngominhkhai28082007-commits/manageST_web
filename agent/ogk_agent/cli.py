@@ -361,7 +361,16 @@ async def _start_dns(config: AgentConfig, agent: Agent, *, enforce: bool, own_dn
             system_dns.point_to_proxy(config.data_dir, ipv6=len(proxies) == 2)
         except OSError as error:
             log.warning("Không trỏ được DNS của card mạng về proxy (%s).", error)
+    for proxy in proxies:  # proxy điếc mà DNS của máy vẫn trỏ vào nó thì cả máy không vào được trang nào
+        proxy.start_watchdog(on_unhealthy=lambda: _give_back_dns(config.data_dir))
     return proxies
+
+
+def _give_back_dns(data_dir: Path) -> None:
+    """DNS proxy không còn trả lời dù đã mở lại ổ cắm: trả DNS của card mạng về như cũ để máy không mất mạng. Chạy lại dịch vụ
+    thì lọc tên miền trở lại."""
+    log.error("DNS proxy hỏng: trả DNS về như cũ để máy không mất mạng, tạm thời chưa lọc tên miền. Khởi động lại dịch vụ để lọc lại.")
+    _restore_dns(data_dir)
 
 
 def _restore_dns(data_dir: Path) -> None:

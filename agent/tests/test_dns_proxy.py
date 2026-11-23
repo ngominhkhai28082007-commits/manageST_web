@@ -201,3 +201,77 @@ async def test_windows_nslookup_resolves_through_the_proxy_on_the_real_port_53(u
         assert "192.0.2.1" in result.stdout, result.stdout + result.stderr
     finally:
         await proxy.stop()
+
+
+# ---- tự hồi phục: một lần nhận gói lỗi không được làm ổ cắm UDP điếc vĩnh viễn ----------------------------------------------
+
+
+def fail_pending_receive(proxy: DnsProxy) -> None:
+    """Giả hệ điều hành báo lỗi cho lần nhận gói đang chờ (Windows làm vậy với WSAECONNRESET, WSAENETRESET...).
+    asyncio (Proactor, Python 3.12) khi đó chỉ gọi `error_received` và KHÔNG đặt lại lần nhận kế tiếp, nên ổ cắm điếc mãi mãi
+    (TCP vẫn tốt): đúng triệu chứng đã gặp trên máy thật, khi mọi tên miền đều không phân giải được."""
+    pending = getattr(proxy._udp, "_read_fut", None)  # noqa: SLF001
+    if pending is None:
+        pytest.skip("Chỉ có ở vòng lặp Proactor của Windows.")
+    pending.set_exception(ConnectionResetError(10054, "An existing connection was forcibly closed by the remote host"))
+
+
+async def test_a_failed_receive_does_not_leave_the_udp_socket_deaf(upstream) -> None:  # noqa: ANN001
+    _fake, address = upstream
+    proxy = DnsProxy([address], port=0, probe_timeout=0.3)
+    await proxy.start()
+    try:
+        assert (await ask_udp(proxy.port, build_query(1, "truoc.example"))).endswith(ANSWER_IP)
+        fail_pending_receive(proxy)
+        await asyncio.sleep(1.5)  # kiểm (0,3 giây) rồi mở lại ổ cắm
+        assert (await ask_udp(proxy.port, build_query(2, "sau.example"))).endswith(ANSWER_IP)
+    finally:
+        await proxy.stop()
+
+
+async def test_the_watchdog_reopens_a_socket_that_went_deaf_without_any_error(upstream) -> None:  # noqa: ANN001
+    """Điếc mà không có lỗi nào báo (nguyên nhân chưa biết): chính proxy hỏi mình mỗi chu kỳ, không trả lời thì mở lại ổ cắm."""
+    _fake, address = upstream
+    proxy = DnsProxy([address], port=0, probe_timeout=0.3)
+    await proxy.start()
+    try:
+        proxy._udp.get_protocol().error_received = lambda exc: None  # noqa: SLF001 - giả như lỗi không được báo
+        fail_pending_receive(proxy)
+        await asyncio.sleep(0.1)
+        with pytest.raises(asyncio.TimeoutError):
+            await ask_udp(proxy.port, build_query(3, "diec.example"))  # đã điếc thật
+        proxy.start_watchdog(interval=0.1)
+        await asyncio.sleep(1.5)
+        assert (await ask_udp(proxy.port, build_query(4, "het-diec.example"))).endswith(ANSWER_IP)
+    finally:
+        await proxy.stop()
+
+
+async def test_the_watchdog_gives_up_and_says_so_when_reopening_does_not_help(upstream) -> None:  # noqa: ANN001
+    """Không cứu được thì báo (agent trả DNS về như cũ để máy không mất mạng), chứ không im lặng để cả máy mất tên miền."""
+    _fake, address = upstream
+    proxy = DnsProxy([address], port=0)
+    await proxy.start()
+    gave_up: list[bool] = []
+
+    async def never_healthy() -> bool:
+        return False
+
+    proxy._healthy = never_healthy  # type: ignore[method-assign]  # noqa: SLF001
+    try:
+        proxy.start_watchdog(interval=0.05, on_unhealthy=lambda: gave_up.append(True))
+        await asyncio.sleep(1.5)
+        assert gave_up == [True]  # đúng một lần
+    finally:
+        await proxy.stop()
+
+
+async def test_the_health_probe_is_not_counted_as_a_query_nor_sent_upstream(upstream) -> None:  # noqa: ANN001
+    fake, address = upstream
+    proxy = DnsProxy([address], port=0)
+    await proxy.start()
+    try:
+        assert await proxy._healthy()  # noqa: SLF001
+        assert proxy.stats["queries"] == 0 and fake.seen == []
+    finally:
+        await proxy.stop()

@@ -87,6 +87,10 @@ async def test_the_service_starts_the_proxy_before_pointing_dns_and_gives_dns_ba
         async def stop(self) -> None:
             events.append(f"stop {self.host}")
 
+        def start_watchdog(self, *, on_unhealthy) -> None:  # noqa: ANN001
+            events.append(f"watch {self.host}")
+            self.on_unhealthy = on_unhealthy
+
     class FakeAgent:
         def dns_filter(self):  # noqa: ANN202
             return None
@@ -99,7 +103,11 @@ async def test_the_service_starts_the_proxy_before_pointing_dns_and_gives_dns_ba
     monkeypatch.setattr(system_dns, "point_to_proxy", lambda data_dir, ipv6: events.append(f"point ipv6={ipv6}"))
     monkeypatch.setattr(system_dns, "restore", lambda data_dir: events.append("restore"))
     proxies = await cli._start_dns(AgentConfig(data_dir=tmp_path), FakeAgent(), enforce=True, own_dns=True)
+    proxies[0].on_unhealthy()  # người gác báo proxy hỏng: DNS phải được trả về như cũ, máy không mất mạng
     cli._restore_dns(tmp_path)
     for proxy in proxies:
         await proxy.stop()
-    assert events == ["start 127.0.0.1 8.8.8.8", "start ::1 8.8.8.8", "point ipv6=True", "restore", "stop 127.0.0.1", "stop ::1"]
+    assert events == [
+        "start 127.0.0.1 8.8.8.8", "start ::1 8.8.8.8", "point ipv6=True", "watch 127.0.0.1", "watch ::1",
+        "restore", "restore", "stop 127.0.0.1", "stop ::1",
+    ]

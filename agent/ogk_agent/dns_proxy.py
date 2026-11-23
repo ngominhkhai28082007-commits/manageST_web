@@ -9,6 +9,7 @@ chỉ đếm số truy vấn. Không có bộ đệm riêng: dịch vụ DNS Cli
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import secrets
 import struct
@@ -23,6 +24,13 @@ NOERROR, FORMERR, SERVFAIL, NXDOMAIN, REFUSED = 0, 1, 2, 3, 5
 MAX_NAME = 255
 UPSTREAM_TIMEOUT = 2.0
 TCP_TIMEOUT = 10.0
+#: Tên dành riêng để proxy tự hỏi mình (xem `_healthy`): `.invalid` không bao giờ có thật, và proxy trả lời ngay, không hỏi ai.
+HEALTH_NAME = "ogk-selftest.invalid"
+PROBE_TIMEOUT = 1.0
+WATCHDOG_INTERVAL = 10.0
+WATCHDOG_RETRY = 2.0
+#: Mở lại ổ cắm chừng này lần liên tiếp mà vẫn điếc thì thôi, báo để agent trả DNS về như cũ.
+WATCHDOG_MAX_FAILURES = 3
 
 
 @dataclass(frozen=True)
@@ -87,7 +95,7 @@ Rewrite = Callable[[Query], str | None]
 
 class DnsProxy:
     def __init__(self, upstreams: list[tuple[str, int]], *, host: str = "127.0.0.1", port: int = 53, decide: Decide | None = None,
-                 rewrite: Rewrite | None = None, timeout: float = UPSTREAM_TIMEOUT) -> None:
+                 rewrite: Rewrite | None = None, timeout: float = UPSTREAM_TIMEOUT, probe_timeout: float = PROBE_TIMEOUT) -> None:
         if not upstreams:
             raise ValueError("Cần ít nhất một máy DNS thượng nguồn.")
         self.upstreams = upstreams
@@ -95,20 +103,34 @@ class DnsProxy:
         self.decide = decide
         self.rewrite = rewrite
         self.timeout = timeout
+        self.probe_timeout = probe_timeout
         #: Chỉ đếm, không ghi tên miền: đủ cho số đo M4 mà không giữ dữ liệu về trẻ.
         self.stats = {"queries": 0, "answered_locally": 0, "rewritten": 0, "forwarded": 0, "failed": 0}
         self._udp: asyncio.DatagramTransport | None = None
         self._tcp: asyncio.AbstractServer | None = None
+        self._stopping = False
+        self._repair_lock = asyncio.Lock()
+        self._repair_task: asyncio.Future | None = None
+        self._watchdog: asyncio.Future | None = None
 
     # ---- bật, tắt ----------------------------------------------------------------------------------
 
-    async def start(self) -> None:
+    async def _open_udp(self) -> None:
         loop = asyncio.get_running_loop()
         self._udp, _ = await loop.create_datagram_endpoint(lambda: _UdpServer(self), local_addr=(self.host, self.port))
         self.port = self._udp.get_extra_info("sockname")[1]  # cổng 0 trong test: lấy cổng hệ điều hành cấp
+
+    async def start(self) -> None:
+        await self._open_udp()
         self._tcp = await asyncio.start_server(self._serve_tcp, self.host, self.port)
 
     async def stop(self) -> None:
+        self._stopping = True
+        for task in (self._watchdog, self._repair_task):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         if self._udp is not None:
             self._udp.close()
             self._udp = None
@@ -117,11 +139,73 @@ class DnsProxy:
             await self._tcp.wait_closed()
             self._tcp = None
 
+    # ---- tự hồi phục -------------------------------------------------------------------------------
+    # Lỗi đã gặp trên máy thật: ổ cắm UDP ở 127.0.0.1 ngừng nhận gói (TCP và ::1 vẫn tốt) nên mọi tên miền đều không phân giải được,
+    # trình duyệt không vào được trang nào. Gốc: asyncio (Proactor, Python 3.12) gặp lỗi khi nhận một gói thì chỉ gọi `error_received`
+    # rồi không đặt lại lần nhận kế tiếp. Nên: có lỗi thì kiểm, điếc thì mở lại ổ cắm; thêm một người gác kiểm định kỳ cho trường
+    # hợp điếc mà không có lỗi nào báo; mở lại vẫn không cứu được thì báo để agent trả DNS về như cũ.
+
+    async def _healthy(self) -> bool:
+        """Hỏi chính mình bằng UDP y như một máy hỏi thật: ổ cắm điếc thì không có trả lời."""
+        name = b"".join(bytes([len(part)]) + part.encode() for part in HEALTH_NAME.split(".")) + b"\0"
+        probe = HEADER.pack(secrets.randbelow(0x10000), RD, 1, 0, 0, 0) + name + struct.pack("!HH", 1, 1)
+        try:
+            response = await self._ask_udp((self.host, self.port), probe, self.probe_timeout)
+        except (OSError, asyncio.TimeoutError):
+            return False
+        return response[:2] == probe[:2]
+
+    async def _repair(self) -> bool:
+        """True nếu ổ cắm UDP đang nghe tốt; False nếu vừa phải mở lại."""
+        async with self._repair_lock:
+            if self._stopping or await self._healthy():
+                return True
+            log.warning("DNS proxy: ổ cắm UDP %s:%s không trả lời, mở lại.", self.host, self.port)
+            old, self._udp = self._udp, None
+            if old is not None:
+                old.close()
+            for attempt in range(5):  # hệ điều hành cần chút thời gian để nhả cổng cũ
+                await asyncio.sleep(0.1 * (attempt + 1))
+                try:
+                    await self._open_udp()
+                    break
+                except OSError as error:
+                    log.warning("DNS proxy: chưa mở lại được ổ cắm UDP (%s).", error)
+            return False
+
+    def verify_soon(self) -> None:
+        """Vừa có lỗi UDP: kiểm xem ổ cắm còn nghe không (không chặn vòng nhận gói). Đang kiểm dở thì thôi."""
+        if self._stopping or (self._repair_task is not None and not self._repair_task.done()):
+            return
+        self._repair_task = asyncio.ensure_future(self._repair())
+
+    def start_watchdog(self, *, interval: float = WATCHDOG_INTERVAL, on_unhealthy: Callable[[], None] | None = None) -> None:
+        self._watchdog = asyncio.ensure_future(self._watch(interval, on_unhealthy))
+
+    async def _watch(self, interval: float, on_unhealthy: Callable[[], None] | None) -> None:
+        failures, delay = 0, interval
+        while not self._stopping:
+            await asyncio.sleep(delay)
+            if await self._repair():
+                failures, delay = 0, interval
+                continue
+            failures, delay = failures + 1, min(interval, WATCHDOG_RETRY)
+            if failures >= WATCHDOG_MAX_FAILURES:
+                log.error("DNS proxy %s:%s vẫn không trả lời sau %d lần mở lại.", self.host, self.port, failures)
+                if on_unhealthy is not None:
+                    try:
+                        on_unhealthy()
+                    except Exception:  # noqa: BLE001 - người gác không được chết vì việc báo lỗi
+                        log.exception("DNS proxy: việc xử lý khi hỏng cũng bị lỗi.")
+                return
+
     # ---- trả lời một truy vấn ----------------------------------------------------------------------
 
     async def answer(self, data: bytes, *, tcp: bool = False) -> bytes | None:
-        self.stats["queries"] += 1
         query = parse_query(data)
+        if query is not None and query.name == HEALTH_NAME:  # tự kiểm: không tính, không hỏi thượng nguồn
+            return reply(data, query, NXDOMAIN)
+        self.stats["queries"] += 1
         if query is None:
             return error_reply(data, FORMERR)
         if self.decide is not None:
@@ -161,13 +245,13 @@ class DnsProxy:
         self.stats["failed"] += 1
         return reply(data, query, SERVFAIL)
 
-    async def _ask_udp(self, upstream: tuple[str, int], data: bytes) -> bytes:
+    async def _ask_udp(self, upstream: tuple[str, int], data: bytes, timeout: float | None = None) -> bytes:
         loop = asyncio.get_running_loop()
         done: asyncio.Future[bytes] = loop.create_future()
         transport, _ = await loop.create_datagram_endpoint(lambda: _UdpClient(done), remote_addr=upstream)
         try:
             transport.sendto(data)
-            return await asyncio.wait_for(done, self.timeout)
+            return await asyncio.wait_for(done, timeout or self.timeout)
         finally:
             transport.close()
 
@@ -215,8 +299,11 @@ class _UdpServer(asyncio.DatagramProtocol):
         if response is not None and self.transport is not None:
             self.transport.sendto(response, addr)
 
-    def error_received(self, exc: Exception) -> None:  # Windows báo lỗi ICMP của gói trước (máy hỏi đã đóng cổng): bỏ qua
-        log.debug("DNS proxy: %r", exc)
+    def error_received(self, exc: Exception) -> None:
+        # Lỗi ICMP của gói trước (máy hỏi đã đóng cổng) cũng đi qua đây, nên chưa vội mở lại: kiểm trước. Ghi mức cảnh báo để lần sau
+        # còn biết lỗi gì đã làm ổ cắm điếc.
+        log.warning("DNS proxy: lỗi UDP %r", exc)
+        self.proxy.verify_soon()
 
 
 class _UdpClient(asyncio.DatagramProtocol):
