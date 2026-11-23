@@ -1,7 +1,8 @@
 # Kết quả kiểm thử chặn tên miền và DNS (F2.3, F2.6, F2.7)
 
-> Đo ngày 23/11/2026 trên máy Windows 11. Các phép thử chạy ở **tài khoản quản trị** của người thử, chưa thử bằng tài khoản
-> `phuc` (người dùng tiêu chuẩn). Chỗ nào chưa kiểm chứng bằng thực nghiệm đều được đánh dấu.
+> Đo ngày 23/11/2026 trên máy Windows 11. Phần lớn phép thử chạy ở **tài khoản quản trị** của người thử; riêng các phép thử
+> "trẻ có tự đổi được không" (mục F2.7-5) chạy bằng tài khoản `phuc` (người dùng tiêu chuẩn, `whoami` ra
+> `desktop-eusu2se\phuc`). Chỗ nào chưa kiểm chứng bằng thực nghiệm đều được đánh dấu.
 
 ## Cơ chế
 
@@ -28,6 +29,11 @@ và Firefox.
 | `getaddrinfo` và `Resolve-DnsName` cho các tên YouTube, 3 vòng | 9/9 lần bị chặn |
 | Edge hồ sơ mới, tải `https://www.youtube.com` hai lần | Cả hai lần `ERR_NAME_NOT_RESOLVED` |
 | Edge cửa sổ InPrivate, mở địa chỉ chưa từng truy cập | Bị chặn |
+| Tài khoản `phuc`: `Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ServerAddresses 8.8.8.8` (F2.7-5) | Từ chối: `Access to a CIM resource was not available to the client`, `PermissionDenied`, `MI RESULT 2` (cả IPv4 lẫn IPv6) |
+| Tài khoản `phuc`: `Get-DnsClientServerAddress` ngay sau đó | Vẫn là `{127.0.0.1}`, DNS không bị đổi |
+| Tài khoản `phuc`: `sc.exe stop GioXanhAgent` | `OpenService FAILED 5: Access is denied`, không tắt được dịch vụ |
+| Tài khoản `phuc`: `Get-Content C:\ProgramData\OGK-Agent\agent.db` | `UnauthorizedAccessException`, `Access to the path ... is denied`, không đọc được sổ tay chứa token |
+| Tài khoản `phuc`: `nslookup example.org` và `nslookup example.org 8.8.8.8` | `Non-existent domain` và hết thời gian chờ |
 | Chrome, `chrome://policy` (F2.6) | `DnsOverHttpsMode = off`, nguồn Platform, phạm vi Machine, mức Mandatory, trạng thái OK |
 | Chrome, Cài đặt > Bảo mật > "Sử dụng DNS bảo mật" (F2.6, cố bật DoH) | Công tắc tắt và bị khóa, có biểu tượng "do tổ chức quản lý" nên không bật được |
 | Chrome, mở `https://dns.google/resolve?name=example.org` (F2.6, thử vượt) | `DNS_PROBE_STARTED`, không tìm thấy địa chỉ máy chủ DoH |
@@ -49,7 +55,8 @@ và Firefox.
    phải là người dùng tiêu chuẩn (trình cài kiểm tra và cảnh báo qua `--child-user`).
 4. **Luật tường lửa chỉ áp cho tiến trình của người dùng đăng nhập.** Truy vấn do dịch vụ DNS Client của Windows (chạy dưới
    `NetworkService`) gửi đi không nằm trong luật. Nếu quản trị viên đổi DNS của card mạng sang `8.8.8.8`, trình duyệt có thể đi
-   vòng qua proxy. **Chưa kiểm chứng bằng thực nghiệm** (mục F2.7-5, đổi DNS tay bằng tài khoản của trẻ, chưa thực hiện).
+   vòng qua proxy. Với tài khoản của trẻ thì tình huống này không xảy ra vì không đổi được DNS (xem bảng trên); trường hợp
+   quản trị viên đổi DNS rồi mở trang bị chặn bằng trình duyệt **chưa kiểm chứng bằng thực nghiệm**.
 5. **Phạm vi.** VPN, thiết bị khác trong mạng, và trình duyệt không nằm trong danh sách đã tắt DoH không bị luật này chặn.
 6. **Điều kiện hoạt động.** Agent chỉ chặn khi biểu tượng khay đang chạy (quá 60 giây không thấy thì tự tạm dừng, đúng yêu cầu
    minh bạch).
