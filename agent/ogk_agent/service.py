@@ -93,8 +93,9 @@ def install_commands(python: str, pythonw: str, pythonpath: str, data_dir: Path,
 
 
 def firewall_remove_commands_if_any() -> list[list[str]]:
-    """Cài lại lần hai không tạo luật trùng tên (New-NetFirewallRule báo lỗi khi tên đã có): gỡ trước, bỏ qua nếu chưa có."""
-    return [[*cmd[:-1], cmd[-1] + " -ErrorAction SilentlyContinue"] for cmd in firewall_remove_commands()]
+    """Cài lại lần hai không tạo luật trùng tên (New-NetFirewallRule báo lỗi khi tên đã có): gỡ trước, bỏ qua nếu chưa có.
+    `; exit 0` vì PowerShell vẫn trả mã 1 khi luật chưa có dù đã SilentlyContinue, và trình cài sẽ tưởng là thất bại."""
+    return [[*cmd[:-1], cmd[-1] + " -ErrorAction SilentlyContinue; exit 0"] for cmd in firewall_remove_commands()]
 
 
 def doh_policy_removals() -> list[list[str]]:
