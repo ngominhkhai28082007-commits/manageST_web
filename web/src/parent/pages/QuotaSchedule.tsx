@@ -11,8 +11,8 @@ import { EmptyState } from '../../components/ui/EmptyState.tsx'
 import { Segmented } from '../../components/ui/Segmented.tsx'
 import { nextId } from '../../data/reducer.ts'
 import { isScheduleOverlap } from '../../data/schedule.ts'
-import { getChildDashboard, isDeviceActive, primaryDevice } from '../../data/selectors.ts'
-import type { AppEntry, Policy, Schedule } from '../../data/types.ts'
+import { getChildDashboard, groupUsedToday, isDeviceActive, primaryDevice } from '../../data/selectors.ts'
+import type { AppEntry, AppGroup, Policy, Schedule } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
 import { cn } from '../../lib/cn.ts'
 import { DAY_KEYS, DAY_NAMES, dayKeyOf, formatDuration, formatWhen } from '../../lib/time.ts'
@@ -23,16 +23,22 @@ import { useDraftPolicy } from '../useDraftPolicy.tsx'
 import { DayDots } from './DayDots.tsx'
 import { DayTimeline } from './DayTimeline.tsx'
 import { ScheduleEditor } from './ScheduleEditor.tsx'
+import { WeekGrid } from './WeekGrid.tsx'
 
 /** Phần của chính sách mà màn này sửa. Ứng dụng và tên miền do màn khác lo, nên không nằm trong bản nháp. */
-type Draft = Pick<Policy, 'quotaMode' | 'dailyQuota' | 'reminderMinutes' | 'schedules'>
+type Draft = Pick<Policy, 'quotaMode' | 'dailyQuota' | 'reminderMinutes' | 'schedules' | 'groupBudgets' | 'quotaFreeGroups'>
 
 const pick = (p: Policy): Draft => ({
   quotaMode: p.quotaMode,
   dailyQuota: p.dailyQuota,
   reminderMinutes: p.reminderMinutes,
   schedules: p.schedules,
+  groupBudgets: p.groupBudgets ?? {},
+  quotaFreeGroups: p.quotaFreeGroups ?? [],
 })
+
+/** Nhóm hay đặt ngân sách nhất luôn hiện; các nhóm khác hiện khi đã có ứng dụng thuộc nhóm đó. */
+const BUDGET_GROUPS: AppGroup[] = ['Trò chơi', 'Giải trí', 'Học tập', 'Liên lạc', 'Sáng tạo', 'Công cụ']
 
 const QUOTA_STEP = 15
 const QUOTA_MAX = 480
@@ -254,6 +260,8 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
         </Card>
       </div>
 
+      <GroupBudgetCard childId={childId} apps={policy.apps} view={view} onPatch={patch} />
+
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <h2 className="text-base font-semibold">Lịch tuần</h2>
@@ -283,6 +291,14 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
           <Button size="sm" icon={Plus} className="ml-auto" onClick={() => setEditing('new')}>
             Thêm khung giờ
           </Button>
+        </div>
+
+        <div className="border-t border-line pt-3.5">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <b className="text-sm">Ma trận cả tuần (mỗi ô là 30 phút)</b>
+            <span className="text-xs text-faint">Bấm một ô để khóa hoặc mở; kéo chuột để tô nhiều ô. Danh sách khung giờ bên dưới tự cập nhật.</span>
+          </div>
+          <WeekGrid schedules={view.schedules} onChange={(next) => patch({ schedules: next })} />
         </div>
 
         {view.schedules.length === 0 ? (
@@ -376,5 +392,77 @@ function Editor({ childId, policy, view, dirty, onChange, onDiscard }: EditorPro
         “{deleting?.name}” sẽ bị xóa khỏi bản nháp. Các ứng dụng đang chặn theo khung giờ này sẽ không còn bị chặn theo giờ sau khi bạn lưu.
       </Dialog>
     </>
+  )
+}
+
+/**
+ * Ngân sách theo nhóm ứng dụng (đề F1.6): mỗi nhóm một bộ đếm riêng trong ngày (vd trò chơi 45 phút), độc lập với quota chung;
+ * nhóm "không tính vào quota" (vd học tập) vẫn dùng được khi đã hết giờ. Giờ khóa máy và "Khóa ngay" vẫn áp dụng cho mọi nhóm.
+ */
+function GroupBudgetCard({ childId, apps, view, onPatch }: { childId: string; apps: AppEntry[]; view: Draft; onPatch: (p: Partial<Draft>) => void }) {
+  const { state } = useStore()
+  const budgets = view.groupBudgets ?? {}
+  const free = view.quotaFreeGroups ?? []
+  const groups = BUDGET_GROUPS.filter((g) => g === 'Trò chơi' || g === 'Học tập' || apps.some((a) => a.group === g))
+  const setBudget = (group: AppGroup, minutes: number | undefined) => {
+    const { [group]: _old, ...rest } = budgets
+    onPatch({ groupBudgets: minutes === undefined ? rest : { ...rest, [group]: minutes } })
+  }
+  const toggleFree = (group: AppGroup) =>
+    onPatch({ quotaFreeGroups: free.includes(group) ? free.filter((g) => g !== group) : [...free, group] })
+
+  return (
+    <Card title="Ngân sách theo nhóm ứng dụng">
+      <p className="mb-3 text-sm text-muted">
+        Mỗi nhóm có bộ đếm riêng trong ngày, độc lập với quota chung. Nhóm “không tính vào quota” vẫn dùng được khi đã hết giờ; giờ khóa máy vẫn áp dụng.
+      </p>
+      <ul className="flex flex-col">
+        {groups.map((group) => {
+          const budget = budgets[group]
+          const used = groupUsedToday(state, childId, group)
+          const count = apps.filter((a) => a.group === group).length
+          return (
+            <li key={group} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3 first:border-t-0">
+              <div className="min-w-0 flex-[1_1_160px]">
+                <p className="text-sm font-semibold">{group}</p>
+                <p className="text-xs text-faint">
+                  {count} ứng dụng · hôm nay {formatDuration(used)}
+                  {budget !== undefined && ` / ${formatDuration(budget)}`}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-[18px] accent-primary"
+                  checked={budget !== undefined}
+                  onChange={(e) => setBudget(group, e.target.checked ? 45 : undefined)}
+                />
+                Giới hạn riêng
+              </label>
+              {budget !== undefined && (
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="sr-only">Số phút mỗi ngày cho nhóm {group}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={5}
+                    max={1440}
+                    step={5}
+                    value={budget}
+                    onChange={(e) => setBudget(group, Math.min(1440, Math.max(5, Number(e.target.value) || 5)))}
+                    className="h-10 w-20 rounded-control border border-axis bg-surface px-2.5 text-right tabular-nums"
+                  />
+                  phút/ngày
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-[18px] accent-primary" checked={free.includes(group)} onChange={() => toggleFree(group)} />
+                Không tính vào quota
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }

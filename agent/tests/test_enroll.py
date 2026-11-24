@@ -29,7 +29,7 @@ def server(agreed_token: str | None = "ogk_secret") -> httpx.MockTransport:
         body = request.read().decode()
         agree = '"agree":true' in body.replace(" ", "")
         if agree and agreed_token:
-            return httpx.Response(200, json={"agreed": True, "deviceToken": agreed_token, "deviceId": "dev1"})
+            return httpx.Response(200, json={"agreed": True, "deviceId": "dev1", "refreshToken": agreed_token, "accessToken": "ogka_acc", "expiresIn": 900})
         return httpx.Response(200, json={"agreed": False})
 
     transport = httpx.MockTransport(handler)
@@ -55,23 +55,23 @@ def test_anything_else_is_not_agreement(answer: str) -> None:
 
 
 async def test_child_who_agrees_gets_paired_and_token_is_saved(store: LocalStore) -> None:
-    client = ServerClient("http://server", transport=server())
+    client = ServerClient("https://server", transport=server())
     assert await pair(client, store, "123456", ask=lambda claim: True) is True
     creds = store.credentials()
-    assert (creds.server_url, creds.device_id, creds.token) == ("http://server", "dev1", "ogk_secret")
+    assert (creds.server_url, creds.device_id, creds.token) == ("https://server", "dev1", "ogk_secret")
     assert store.state == "active"
 
 
 async def test_child_sees_the_consent_content_before_deciding(store: LocalStore) -> None:
     shown: list[dict] = []
-    client = ServerClient("http://server", transport=server())
+    client = ServerClient("https://server", transport=server())
     await pair(client, store, "123456", ask=lambda claim: shown.append(claim) or True)
     assert shown == [CLAIM]
 
 
 async def test_child_who_declines_gets_nothing_saved_and_server_is_told(store: LocalStore) -> None:
     transport = server()
-    client = ServerClient("http://server", transport=transport)
+    client = ServerClient("https://server", transport=transport)
     assert await pair(client, store, "123456", ask=lambda claim: False) is False
     assert store.credentials() is None
     assert store.state == "unpaired"

@@ -6,7 +6,7 @@ import re
 from datetime import timedelta
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -21,9 +21,12 @@ from ..schemas import (
     RegisterIn,
     ResetPasswordIn,
     TokenOut,
+    TotpCodeIn,
+    TotpSetupOut,
     VerifyOtpIn,
 )
-from ..security import hash_password, make_access_token, new_six_digits, verify_password
+from .. import sessions, totp
+from ..security import hash_password, new_six_digits, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -38,12 +41,28 @@ def _out(account: Account) -> AccountOut:
         display_name=account.display_name,
         phone=account.phone,
         google_email=account.google_email,
+        totp_enabled=account.totp_secret is not None,
     )
 
 
-def _token(ctx: AppContext, account: Account, *, created: bool = False) -> TokenOut:
-    token = make_access_token(ctx.settings.secret_key, account.id, account.token_epoch, ctx.clock.now(), ctx.settings.token_hours)
-    return TokenOut(token=token, account=_out(account), created=created)
+def _second_factor(ctx: AppContext, account: Account, code: str | None, key: str) -> None:
+    """Tài khoản đã bật xác thực hai bước (đề F5.1, điểm cộng) thì đúng mật khẩu thôi chưa đủ: cần thêm mã 6 số còn hạn, chưa dùng.
+    Thiếu mã thì báo để web hiện ô nhập mã (`code` cho máy đọc); sai mã tính vào bộ đếm 5 lần sai như sai mật khẩu."""
+    if account.totp_secret is None:
+        return
+    if not code:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_required", "message": "Nhập mã 6 số trong ứng dụng xác thực trên điện thoại."})
+    step = totp.match(account.totp_secret, code, ctx.clock.now(), account.totp_last_step)
+    if step is None:
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_wrong", "message": "Mã xác thực không đúng hoặc đã dùng rồi. Chờ mã mới rồi thử lại."})
+    account.totp_last_step = step
+
+
+def _token(db: Session, ctx: AppContext, account: Account, response: Response, *, created: bool = False) -> TokenOut:
+    """Mở phiên mới (đề F5.2): cookie HttpOnly cho web, kèm mã phiên trong thân cho công cụ gọi bằng Bearer."""
+    token, csrf = sessions.start(db, ctx, account, response)
+    return TokenOut(token=token, csrf_token=csrf, account=_out(account), created=created)
 
 
 def find_account(db: Session, ident: str) -> Account | None:
@@ -52,14 +71,14 @@ def find_account(db: Session, ident: str) -> Account | None:
     if not value:
         return None
     digits = re.sub(r"\D", "", value)
-    conditions = [func.lower(Account.username) == value, func.lower(Account.google_email) == value]
+    conditions = [func.lower(Account.username) == value, Account.google_email == value]  # email lưu chữ thường, mã hóa tất định (F5.5): so bằng trực tiếp
     if digits:
         conditions.append(Account.phone == digits)
     return db.scalars(select(Account).where(or_(*conditions))).first()
 
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterIn, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
+def register(body: RegisterIn, response: Response, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
     if db.scalars(select(Account).where(func.lower(Account.username) == body.username.lower())).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Tên đăng nhập đã được dùng.")
     if db.scalars(select(Account).where(Account.phone == body.phone)).first():
@@ -73,11 +92,11 @@ def register(body: RegisterIn, db: Session = Depends(get_db), ctx: AppContext = 
     )
     db.add(account)
     db.flush()
-    return _token(ctx, account, created=True)
+    return _token(db, ctx, account, response, created=True)
 
 
 @router.post("/login", response_model=TokenOut)
-def login(body: LoginIn, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
+def login(body: LoginIn, response: Response, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
     key = body.id.strip().lower()
     if ctx.login_failures.blocked(key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Đăng nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
@@ -86,16 +105,21 @@ def login(body: LoginIn, db: Session = Depends(get_db), ctx: AppContext = Depend
         ctx.login_failures.hit(key)
         # Một câu duy nhất cho cả "không có tài khoản" và "sai mật khẩu" để không lộ ai có tài khoản.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Thông tin đăng nhập không đúng.")
+    _second_factor(ctx, account, body.totp_code, key)
     ctx.login_failures.reset(key)
-    return _token(ctx, account)
+    return _token(db, ctx, account, response)
 
 
 @router.post("/google", response_model=TokenOut)
-def google(body: GoogleIn, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
+def google(body: GoogleIn, response: Response, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
     """Đăng nhập bằng Google. Bản thật phải kiểm tra id_token do Google ký; bản này tin email gửi lên (chỉ để thử)."""
-    account = db.scalars(select(Account).where(func.lower(Account.google_email) == body.email)).first()
+    account = db.scalars(select(Account).where(Account.google_email == body.email)).first()
     if account is not None:
-        return _token(ctx, account)
+        key = body.email
+        if ctx.login_failures.blocked(key):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Đăng nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
+        _second_factor(ctx, account, body.totp_code, key)
+        return _token(db, ctx, account, response)
     if not body.create:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chưa có tài khoản nào dùng email này.")
     account = Account(
@@ -106,7 +130,7 @@ def google(body: GoogleIn, db: Session = Depends(get_db), ctx: AppContext = Depe
     )
     db.add(account)
     db.flush()
-    return _token(ctx, account, created=True)
+    return _token(db, ctx, account, response, created=True)
 
 
 @router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
@@ -172,8 +196,64 @@ def reset_password(body: ResetPasswordIn, db: Session = Depends(get_db), ctx: Ap
     if account is None or account.token_epoch != payload.get("epoch"):
         raise invalid
     account.password_hash = hash_password(body.password)
-    # Tăng epoch: reset token dùng một lần, và mọi phiên đăng nhập cũ bị đăng xuất.
+    # Tăng epoch: reset token dùng một lần, và mọi phiên đăng nhập cũ bị đăng xuất (xóa luôn khỏi máy chủ).
     account.token_epoch += 1
+    sessions.end_all(db, account)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> None:
+    """Đăng xuất là hủy phiên phía máy chủ (đề F5.2): mã phiên cũ, dù có bị chép, cũng không dùng được nữa."""
+    sessions.end(request, db, response)
+
+
+# ---- xác thực hai bước (TOTP) ----------------------------------------------------------------------
+
+
+def _totp_attempt(ctx: AppContext, account: Account) -> str:
+    """Bật hay tắt cũng bị giới hạn 5 lần sai trong 15 phút: ai đó cầm được phiên cũng không thử dò mã 6 số được."""
+    key = f"totp:{account.id}"
+    if ctx.login_failures.blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
+    return key
+
+
+@router.post("/totp/setup", response_model=TotpSetupOut)
+def totp_setup(account: Account = Depends(current_account)) -> TotpSetupOut:
+    """Bước 1: tạo khóa mới. Chưa bật gì cho tới khi phụ huynh nhập đúng một mã từ ứng dụng xác thực."""
+    if account.totp_secret is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Xác thực hai bước đang bật. Muốn đổi điện thoại thì tắt trước rồi bật lại.")
+    account.totp_pending = totp.new_secret()
+    return TotpSetupOut(secret=account.totp_pending, uri=totp.provisioning_uri(account.totp_pending, account.username))
+
+
+@router.post("/totp/enable", response_model=AccountOut)
+def totp_enable(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> AccountOut:
+    """Bước 2: mã đúng chứng tỏ điện thoại đã lưu khóa. Từ giờ đăng nhập cần cả mật khẩu và mã."""
+    key = _totp_attempt(ctx, account)
+    if account.totp_pending is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Hãy bấm “Bật xác thực hai bước” để lấy khóa mới trước.")
+    step = totp.match(account.totp_pending, body.code, ctx.clock.now())
+    if step is None:
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Kiểm tra giờ trên điện thoại, rồi nhập mã đang hiện.")
+    account.totp_secret, account.totp_pending, account.totp_last_step = account.totp_pending, None, step
+    ctx.login_failures.reset(key)
+    return _out(account)
+
+
+@router.post("/totp/disable", response_model=AccountOut)
+def totp_disable(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> AccountOut:
+    """Tắt cũng cần một mã đúng: phiên bị mượn trên máy dùng chung không tắt được lớp bảo vệ này."""
+    key = _totp_attempt(ctx, account)
+    if account.totp_secret is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Xác thực hai bước đang tắt.")
+    if totp.match(account.totp_secret, body.code, ctx.clock.now(), account.totp_last_step) is None:
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Nhập mã đang hiện trong ứng dụng xác thực.")
+    account.totp_secret = account.totp_pending = account.totp_last_step = None
+    ctx.login_failures.reset(key)
+    return _out(account)
 
 
 @router.get("/me", response_model=AccountOut)

@@ -14,6 +14,7 @@ import {
   pendingRequests,
   quotaToday,
   remainingToday,
+  TOP_LIMIT,
   topApps,
   topDomains,
   usageByDay,
@@ -161,6 +162,18 @@ describe('khóa máy và chặn ứng dụng', () => {
 })
 
 describe('getChildDashboard: một nguồn cho cả phụ huynh và trẻ', () => {
+  it('top lấy tối đa 10 tên miền, đúng 10 cái nhiều phút nhất (đề F3.2)', () => {
+    const s = createSeed()
+    const today = s.usage['child-an']!.at(-1)!
+    today.byDomain = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`trang-${i + 1}.example`, i + 1]))
+    const d = getChildDashboard(s, 'child-an')
+    for (const list of [d.topDomains, d.topDomains7d, d.topDomains30d]) expect(list).toHaveLength(TOP_LIMIT)
+    // Riêng "hôm nay" chỉ có 12 tên miền thử: lấy 10 cái lớn nhất, bỏ 2 cái nhỏ nhất.
+    expect(d.topDomains[0]!.domain).toBe('trang-12.example')
+    expect(d.topDomains.map((x) => x.domain)).not.toContain('trang-1.example')
+    expect(d.topDomains.map((x) => x.domain)).not.toContain('trang-2.example')
+    expect(TOP_LIMIT).toBe(10)
+  })
   it('gom đủ số liệu', () => {
     const d = getChildDashboard(createSeed(), 'child-an')
     expect(d).toMatchObject({ used: 135, quota: 240, remaining: 105, lastSyncLabel: '20:29' })
@@ -185,6 +198,58 @@ describe('chặn tên miền', () => {
     s.policies['child-an']!.domains = ['hoctructuyen.example']
     expect(isDomainBlocked(s, 'child-an', 'hoctructuyen.example')).toBe(false)
     expect(isDomainBlocked(s, 'child-an', 'tintuc.example')).toBe(true)
+  })
+
+  // Các ca dưới đây lấy từ bộ dữ liệu kiểm thử (docs/du-lieu-kiem-thu): tên miền con, tên giống tên, cách viết khác nhau.
+  describe('khớp theo ranh giới nhãn (chặn cả tên miền con, không chặn nhầm tên giống tên)', () => {
+    const blocklist = (domains: string[]) => {
+      const s = createSeed()
+      s.policies['child-an']!.domainMode = 'blocklist'
+      s.policies['child-an']!.domains = domains
+      return s
+    }
+    const blocked = (s: ReturnType<typeof createSeed>, domain: string) => isDomainBlocked(s, 'child-an', domain)
+
+    it('chặn một tên miền thì chặn luôn mọi tên miền con của nó', () => {
+      const s = blocklist(['facebook.com'])
+      expect(blocked(s, 'facebook.com')).toBe(true)
+      expect(blocked(s, 'www.facebook.com')).toBe(true)
+      expect(blocked(s, 'a.b.c.d.facebook.com')).toBe(true)
+    })
+
+    it('tên chỉ giống đuôi hoặc là miền khác thì không bị chặn nhầm', () => {
+      expect(blocked(blocklist(['x.com']), 'box.com')).toBe(false)
+      expect(blocked(blocklist(['poki.com']), 'notpoki.com')).toBe(false)
+      const s = blocklist(['facebook.com'])
+      expect(blocked(s, 'facebook.com.vn')).toBe(false)
+      expect(blocked(s, 'facebook.com.evil.example')).toBe(false)
+      expect(blocked(s, 'xn--facebook-n3a.example')).toBe(false)
+    })
+
+    it('chữ hoa, dấu chấm cuối và khoảng trắng không làm né được bộ lọc', () => {
+      const s = blocklist(['facebook.com'])
+      expect(blocked(s, 'Www.Facebook.Com')).toBe(true)
+      expect(blocked(s, 'facebook.com.')).toBe(true)
+      expect(blocked(s, 'www.facebook.com.')).toBe(true)
+      expect(blocked(s, '  facebook.com  ')).toBe(true)
+    })
+
+    it('chuỗi rỗng, một nhãn hay chỉ có đuôi không bị chặn và không làm hỏng bộ lọc', () => {
+      const s = blocklist(['facebook.com'])
+      expect(blocked(s, '')).toBe(false)
+      expect(blocked(s, 'com')).toBe(false)
+      expect(blocked(s, 'localhost')).toBe(false)
+    })
+
+    it('chế độ chỉ cho phép: tên miền con của mục được phép cũng được phép, tên giống tên thì không', () => {
+      const s = createSeed()
+      s.policies['child-an']!.domainMode = 'allowlist'
+      s.policies['child-an']!.domains = ['wikipedia.org']
+      expect(blocked(s, 'wikipedia.org')).toBe(false)
+      expect(blocked(s, 'vi.wikipedia.org')).toBe(false)
+      expect(blocked(s, 'notwikipedia.org')).toBe(true)
+      expect(blocked(s, 'wikipedia.org.evil.example')).toBe(true)
+    })
   })
 })
 

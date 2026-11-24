@@ -1,14 +1,14 @@
-import { Moon, WifiOff } from 'lucide-react'
+import { Coffee, ListChecks, Moon, WifiOff } from 'lucide-react'
 import { useRef } from 'react'
 import { GroupBar } from '../components/charts/GroupBar.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
-import { getChildDashboard, isDeviceActive, nextLock } from '../data/selectors.ts'
+import { getChildDashboard, isDeviceActive, missionsOf, nextLock, pauseEnd } from '../data/selectors.ts'
 import type { ChildRequest, Device } from '../data/types.ts'
 import { useStore } from '../data/useStore.ts'
 import { useDismiss } from '../lib/useDismiss.ts'
-import { formatDuration } from '../lib/time.ts'
+import { formatClock, formatDuration } from '../lib/time.ts'
 import type { RefObject } from 'react'
 
 type Props = {
@@ -27,7 +27,7 @@ type Props = {
 
 /** Popup mở từ biểu tượng đồng hồ: còn bao nhiêu giờ, đã dùng vào việc gì, và các việc trẻ có thể làm. */
 export function TrayPopup({ childId, device, pending, onClose, trayRef, onRequestTime, onOpenStatus, onOpenTransparency, onOpenPolicy }: Props) {
-  const { state } = useStore()
+  const { state, dispatch } = useStore()
   const root = useRef<HTMLDivElement>(null)
   useDismiss(true, root, onClose, trayRef)
 
@@ -37,6 +37,8 @@ export function TrayPopup({ childId, device, pending, onClose, trayRef, onReques
   const active = isDeviceActive(device)
   const offline = device.status === 'offline'
   const timeUp = dash.quota > 0 && dash.remaining === 0
+  const paused = pauseEnd(state, childId)
+  const missions = missionsOf(state, childId, 0)
 
   return (
     <div
@@ -78,11 +80,42 @@ export function TrayPopup({ childId, device, pending, onClose, trayRef, onReques
           </div>
         </div>
 
-        {lock && (
+        {paused && (
+          <div role="status" className="flex items-start gap-2.5 rounded-xl bg-accent-soft px-3.5 py-3 text-[13px] text-accent">
+            <Coffee className="mt-px size-[18px] shrink-0" aria-hidden />
+            <span>
+              <b>Bố mẹ cho tạm nghỉ tới {formatClock(paused)}.</b> Không tính giới hạn thời gian; ứng dụng và trang web bị chặn vẫn bị chặn.
+            </span>
+          </div>
+        )}
+
+        {lock && !paused && (
           <div className="flex items-center gap-2.5 rounded-xl border-2 border-dashed border-blue-light bg-blue-soft px-3.5 py-3 text-[13px] text-blue-ink">
             <Moon className="size-[18px] shrink-0" aria-hidden />
             Sắp tới: {lock.name.toLowerCase()} từ {lock.at}
           </div>
+        )}
+
+        {missions.length > 0 && (
+          <section aria-label="Nhiệm vụ bố mẹ giao" className="flex flex-col gap-2">
+            <span className="text-[13px] font-semibold">Nhiệm vụ của bạn</span>
+            <ul className="flex flex-col gap-1.5">
+              {missions.map((m) => (
+                <li key={m.id} className="flex items-center gap-3 rounded-xl bg-gray-soft px-3 py-2.5 text-[13px]">
+                  <ListChecks className="size-[18px] shrink-0 text-muted" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <b className="block break-words">{m.title}</b>
+                    <span className="text-xs text-muted">+{m.minutes} phút{m.status === 'done' ? ' · chờ bố mẹ duyệt' : ''}</span>
+                  </span>
+                  {m.status === 'open' && (
+                    <Button size="sm" disabled={!active} onClick={() => dispatch({ type: 'missionDone', missionId: m.id })}>
+                      Xong rồi
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         <div className="flex flex-col gap-2">

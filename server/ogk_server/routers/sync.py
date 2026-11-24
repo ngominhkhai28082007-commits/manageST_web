@@ -18,13 +18,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, categories
 from ..clock import aware
 from ..context import AppContext
 from ..deps import active_device, current_account, current_device, get_ctx, get_db
-from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Pairing, Policy, Request, UsageEvent
+from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Mission, Pairing, Policy, Request, UsageEvent
 from ..services import devices as device_service
 from ..services import policy as policy_service
+from ..services import reports as report_service
+from ..event_types import APP_USAGE, DOMAIN_USAGE
 
 router = APIRouter(tags=["sync"])
 
@@ -57,6 +59,8 @@ def _device(ctx: AppContext, device: Device) -> dict:
         "status": device_service.effective_status(ctx, device),
         "lastSeen": local_iso(ctx, device.last_seen) or "",
         "consent": _compact({"parentAt": local_iso(ctx, device.parent_consent_at), "childAt": local_iso(ctx, device.child_consent_at)}),
+        "parentLocked": bool(device.parent_locked),
+        **_compact({"pausedUntil": local_iso(ctx, device_service.paused_until(ctx, device))}),
     }
 
 
@@ -107,15 +111,21 @@ def _command(ctx: AppContext, c: Command) -> dict:
 def _usage(db: Session, ctx: AppContext, child_ids: list[str], days: int) -> dict[str, list[dict]]:
     since = ctx.clock.today() - timedelta(days=days - 1)
     rows = db.execute(
-        select(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.kind, UsageEvent.name, func.sum(UsageEvent.minutes))
-        .where(UsageEvent.child_id.in_(child_ids), UsageEvent.local_date >= since)
-        .group_by(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.kind, UsageEvent.name)
+        select(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.type, UsageEvent.subject, func.sum(UsageEvent.duration_sec))
+        .where(UsageEvent.child_id.in_(child_ids), UsageEvent.local_date >= since, UsageEvent.type.in_((APP_USAGE, DOMAIN_USAGE)))
+        .group_by(UsageEvent.child_id, UsageEvent.local_date, UsageEvent.type, UsageEvent.subject)
         .order_by(UsageEvent.local_date)
     ).all()
     by_day: dict[str, dict[str, dict]] = defaultdict(dict)
-    for child_id, day, kind, name, minutes in rows:
+    for child_id, day, kind, name, seconds in rows:
         entry = by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})
-        entry["byApp" if kind == "app" else "byDomain"][name] = int(minutes)
+        entry["byApp" if kind == APP_USAGE else "byDomain"][name] = int(seconds) // 60
+    for child_id in child_ids:
+        for day, count in report_service.blocked_by_day(db, child_id, since).items():
+            by_day[child_id].setdefault(day.isoformat(), {"date": day.isoformat(), "byApp": {}, "byDomain": {}})["blocked"] = count
+    for days_of_child in by_day.values():  # ngày chỉ có sự kiện bị chặn cũng phải đứng đúng thứ tự
+        for key in sorted(days_of_child):
+            days_of_child[key] = days_of_child.pop(key)
     return {cid: list(by_day[cid].values()) for cid in child_ids}
 
 
@@ -156,6 +166,9 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         db.scalars(select(AuditEntry).where(AuditEntry.child_id.in_(child_ids)).order_by(AuditEntry.id.desc()).limit(MAX_AUDIT))
     )
     deletions = db.scalars(select(Deletion).where(Deletion.child_id.in_(child_ids)).order_by(Deletion.started_at))
+    missions = db.scalars(
+        select(Mission).where(Mission.child_id.in_(child_ids), Mission.status != "cancelled").order_by(Mission.created_at.desc(), Mission.id.desc()).limit(MAX_REQUESTS)
+    )
 
     return {
         "version": 1,
@@ -165,12 +178,24 @@ def build_state(db: Session, ctx: AppContext, children: list[Child], devices: li
         "children": [{"id": c.id, "name": c.name, "birthYear": c.birth_year} for c in children],
         "devices": [_device(ctx, d) for d in devices],
         "policies": policies,
+        # Bảng phân loại tên miền (đề F2.4): web xếp nhóm bằng đúng bảng agent dùng.
+        "domainCategories": categories.table(),
         "usage": _usage(db, ctx, child_ids, usage_days),
         "requests": [_request(ctx, r) for r in requests],
         "commands": [_command(ctx, c) for c in commands],
-        # Giao diện đọc nhật ký theo thứ tự cũ -> mới.
+        # Nhiệm vụ có thưởng giờ (đề F1, điểm cộng): trẻ và phụ huynh thấy cùng một danh sách.
+        "missions": [
+            _compact(
+                {
+                    "id": m.id, "childId": m.child_id, "title": m.title, "minutes": m.minutes, "status": m.status,
+                    "createdAt": local_iso(ctx, m.created_at), "doneAt": local_iso(ctx, m.done_at), "decidedAt": local_iso(ctx, m.decided_at),
+                }
+            )
+            for m in missions
+        ],
+        # Giao diện đọc nhật ký theo thứ tự cũ -> mới. IP chỉ đi cùng gói của phụ huynh (Quy định 4: máy trẻ không nhận IP).
         "audit": [
-            _compact({"id": str(e.id), "at": local_iso(ctx, e.at), "actor": e.actor, "childId": e.child_id, "action": e.action, "detail": e.detail})
+            _compact({"id": str(e.id), "at": local_iso(ctx, e.at), "actor": e.actor, "childId": e.child_id, "action": e.action, "detail": e.detail, "ip": e.ip if parent_view else None})
             for e in reversed(entries)
         ],
         "deletions": [

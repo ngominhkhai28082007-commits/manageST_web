@@ -157,7 +157,7 @@ export function HandledRequestCard({ request: r }: { request: ChildRequest }) {
           </span>
         </div>
 
-        <div className="min-w-[300px] flex-[0_1_420px]">
+        <div className="min-w-0 flex-[1_1_100%] sm:min-w-[300px] sm:flex-[0_1_420px]">
           {parentSide && command ? (
             <CommandProgress
               command={command}

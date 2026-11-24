@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -81,7 +82,7 @@ class FakeSensor:
 
 
 class NoActions:
-    def apply(self, decision: Decision, app: str | None) -> None: ...
+    def apply(self, decision: Decision, app: str | None, *, disguised: bool = False) -> None: ...
 
     def release(self) -> None: ...
 
@@ -156,6 +157,16 @@ async def test_unknown_paths_and_oversized_bodies_are_refused(api: LocalApi) -> 
 # ---- trạng thái ----------------------------------------------------------------------------------
 
 
+async def test_only_a_request_with_the_secret_counts_as_the_tray_being_alive(api: LocalApi, agent: Agent) -> None:
+    """Đề F5.9: agent biết biểu tượng khay đang chạy nhờ Tray hỏi nó. Chương trình lạ không có mã thì không "giả" Tray được."""
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{api.port}") as bare:
+        assert (await bare.get("/status")).status_code == 401
+    assert agent._tray_seen is None
+    async with http(api) as client:
+        await client.get("/status")
+    assert agent._tray_seen is not None
+
+
 async def test_status_shows_remaining_time_by_group_and_the_current_app(api: LocalApi, agent: Agent) -> None:
     agent.meter.record("chrome", 20 * 60)
     agent.meter.record("game", 10 * 60)
@@ -170,7 +181,7 @@ async def test_status_shows_remaining_time_by_group_and_the_current_app(api: Loc
         "usedMinutes": 35, "quotaMinutes": 120, "bonusMinutes": 0, "remainingMinutes": 85,
         "byGroup": {"Trò chơi": 10, "Học tập": 20, "Giải trí": 0, "Khác": 5},
     }
-    assert view["decision"] == {"state": "allow", "scope": None, "reason": ""}
+    assert view["decision"] == {"state": "allow", "scope": None, "reason": "", "warning": None}
     assert view["currentApp"] == "chrome"
     assert view["enforcing"] is False
 
@@ -178,10 +189,14 @@ async def test_status_shows_remaining_time_by_group_and_the_current_app(api: Loc
 async def test_status_says_why_the_child_is_reminded_or_blocked(api: LocalApi, agent: Agent) -> None:
     agent.meter.record("chrome", 115 * 60)
     async with http(api) as client:
-        assert (await client.get("/status")).json()["decision"]["reason"] == "Còn 5 phút là hết giờ hôm nay."
-        agent.meter.record("chrome", 10 * 60)
+        reminded = (await client.get("/status")).json()["decision"]
+        assert (reminded["reason"], reminded["warning"]) == ("Còn 5 phút là hết giờ hôm nay.", 5)
+        agent.meter.record("chrome", 5 * 60)
+        grace = (await client.get("/status")).json()["decision"]
+        assert (grace["state"], grace["warning"]) == ("remind", 0)  # 60 giây ân hạn để lưu bài
+        agent.meter.record("chrome", 60)
         blocked = (await client.get("/status")).json()
-    assert blocked["decision"] == {"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}
+    assert blocked["decision"] == {"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay.", "warning": None}
     assert blocked["today"]["remainingMinutes"] == 0
 
 
@@ -301,3 +316,86 @@ async def test_uninstalling_works_even_when_the_server_cannot_be_reached(api: Lo
         reply = await client.post("/uninstall")
     assert reply.json() == {"informedServer": False}
     assert agent.store.state == "unpaired"
+
+
+# ---- Tray gửi mẫu cảm biến (lát 4, C1) ---------------------------------------------------------------------------
+
+
+async def test_the_tray_feeds_samples_to_an_agent_that_waits_for_them(store: LocalStore, server: FakeClient, clock: Clock, tmp_path: Path) -> None:
+    from ogk_agent.actions import LogOnlyActions
+    from ogk_agent.sensors.pushed import PushedSensor
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    store.save_policy(1, policy())
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, server, PushedSensor(), LogOnlyActions(), clock)
+    local = LocalApi(agent, tmp_path)
+    await local.start()
+    try:
+        async with http(local) as client:
+            reply = await client.post("/sample", json={"app": "chrome", "idleSeconds": 1.5, "locked": False, "path": None, "pid": None})
+            assert reply.status_code == 200
+            for bad in (
+                {"app": "chrome", "idleSeconds": 1, "locked": False, "title": "Tin nhắn riêng"},  # trường lạ: không nhận (dữ liệu tối thiểu)
+                {"app": "chrome", "idleSeconds": "1", "locked": False},
+                {"app": "chrome", "idleSeconds": -1, "locked": False},
+                {"app": "chrome", "idleSeconds": 1, "locked": "no"},
+            ):
+                assert (await client.post("/sample", json=bad)).status_code == 422, bad
+        agent.record_sample(agent.sensor.sample(), 3)
+        assert agent.meter.used_by_app_minutes() == {"chrome": 3 / 60}
+        assert agent._tray_seen is not None  # mẫu cũng là dấu hiệu Tray đang chạy (F5.9)
+    finally:
+        await local.stop()
+
+
+async def test_an_agent_that_samples_by_itself_tells_the_tray_to_stop_sending(api: LocalApi) -> None:
+    async with http(api) as client:
+        reply = await client.post("/sample", json={"app": "chrome", "idleSeconds": 0, "locked": False})
+    assert reply.status_code == 409
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Chỉ chạy trên Windows")
+async def test_a_real_sample_from_this_session_passes_the_real_process_check(store: LocalStore, server: FakeClient, clock: Clock, tmp_path: Path) -> None:
+    """Cảm biến Windows thật -> cổng nội bộ thật -> agent kiểm mã tiến trình bằng Win32 thật: mẫu thật phải được nhận."""
+    import asyncio
+
+    from ogk_agent.actions import LogOnlyActions
+    from ogk_agent.sensors.pushed import PushedSensor
+    from ogk_agent.sensors.windows import WindowsSensor
+    from ogk_agent.tray.client import LocalClient
+
+    sensor = WindowsSensor()
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, server, PushedSensor(verify=sensor.image_path), LogOnlyActions(), clock)
+    local = LocalApi(agent, tmp_path)
+    await local.start()
+    try:
+        seen = sensor.sample()
+        body = {"app": seen.app, "idleSeconds": seen.idle_seconds, "locked": seen.locked, "path": seen.path, "pid": seen.pid}
+        assert await asyncio.to_thread(LocalClient(tmp_path).send_sample, body) == {"ok": True}
+        assert agent.sensor.sample().app == seen.app
+    finally:
+        await local.stop()
+
+
+async def test_a_sample_is_judged_at_once_and_the_block_order_comes_back_to_the_tray(store: LocalStore, server: FakeClient, clock: Clock, tmp_path: Path) -> None:
+    """Lát 4: agent (dịch vụ ở session 0) chỉ ra lệnh; lệnh về Tray ngay trong phản hồi của lần gửi mẫu, nên khóa kịp trong vài giây."""
+    from ogk_agent.actions import TrayActions
+    from ogk_agent.sensors.pushed import PushedSensor
+
+    store.save_credentials("http://server", "dev1", "ogk_tok")
+    store.save_policy(1, policy(apps=[{"id": "game", "name": "Game", "group": "Trò chơi", "rule": "block"}]))
+    agent = Agent(AgentConfig(data_dir=tmp_path), store, server, PushedSensor(), TrayActions(), clock)
+    local = LocalApi(agent, tmp_path)
+    await local.start()
+    try:
+        async with http(local) as client:
+            reply = (await client.post("/sample", json={"app": "game", "idleSeconds": 0, "locked": False})).json()
+            assert reply["enforce"] == {
+                "state": "block", "scope": "app", "reason": "Bố mẹ đã chặn ứng dụng này.", "cause": "app", "app": "game", "disguised": False,
+            }
+            assert (await client.get("/status")).json()["enforcing"] is True
+        agent.actions.release()
+        assert agent.actions.order == {"state": "allow", "release": True}
+    finally:
+        await local.stop()

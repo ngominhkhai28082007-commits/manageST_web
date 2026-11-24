@@ -21,6 +21,7 @@ import ChildrenDevices from './parent/pages/ChildrenDevices.tsx'
 import Overview from './parent/pages/Overview.tsx'
 import ParentNotFound from './parent/pages/ParentNotFound.tsx'
 import Policy from './parent/pages/Policy.tsx'
+import Account from './parent/pages/Account.tsx'
 import QuotaSchedule from './parent/pages/QuotaSchedule.tsx'
 import Reports from './parent/pages/Reports.tsx'
 import Requests from './parent/pages/Requests.tsx'
@@ -50,6 +51,7 @@ const router = createBrowserRouter(
         <Route path="bao-cao" element={<Reports />} />
         <Route path="nhat-ky" element={<AuditLog />} />
         <Route path="chinh-sach" element={<Policy />} />
+        <Route path="tai-khoan" element={<Account />} />
         <Route path="*" element={<ParentNotFound />} />
       </Route>
       </Route>

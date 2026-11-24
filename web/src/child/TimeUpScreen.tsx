@@ -33,19 +33,22 @@ function whenLabel(unlockAt: string, now: string): string {
  */
 export function TimeUpScreen({ lock, now, used, quota, scheduleName, canRequest, hasPendingRequest, onRequestTime, onOpenStatus, onOpenTransparency }: Props) {
   const byQuota = lock.reason === 'quota'
-  const Icon = byQuota ? Lock : Moon
+  const byParent = lock.reason === 'parent'
+  const Icon = byQuota || byParent ? Lock : Moon
 
   return (
     <div role="alertdialog" aria-modal="false" aria-labelledby="timeup-title" className="fixed inset-x-0 top-0 bottom-[52px] z-[15] grid place-items-center bg-canvas/95 p-6">
       <section className="flex w-[420px] max-w-full flex-col items-center gap-3 rounded-[20px] border border-line bg-surface px-7 pt-8 pb-7 text-center shadow-float">
-        <span className={`grid size-[84px] place-items-center rounded-full ${byQuota ? 'bg-warning-soft text-warning' : 'bg-primary-soft text-primary'}`}>
+        <span className={`grid size-[84px] place-items-center rounded-full ${byQuota || byParent ? 'bg-warning-soft text-warning' : 'bg-primary-soft text-primary'}`}>
           <Icon className="size-10" aria-hidden />
         </span>
         <h1 id="timeup-title" className="mt-1 text-[26px] font-bold tracking-tight">
-          {byQuota ? 'Đã hết giờ hôm nay' : 'Đã tới giờ ngủ'}
+          {byParent ? 'Bố mẹ đã khóa máy' : byQuota ? 'Đã hết giờ hôm nay' : 'Đã tới giờ ngủ'}
         </h1>
         <p className="text-sm text-muted">
-          {byQuota
+          {byParent
+            ? 'Bố mẹ vừa khóa máy này từ xa.'
+            : byQuota
             ? quota > 0
               ? `Bạn đã dùng hết ${formatDuration(quota)} của hôm nay.`
               : 'Hôm nay bố mẹ chưa cho dùng máy.'
@@ -54,14 +57,18 @@ export function TimeUpScreen({ lock, now, used, quota, scheduleName, canRequest,
 
         <div className="w-full rounded-xl bg-gray-soft px-4 py-3.5 text-left text-[13px] text-muted">
           <b className="block text-sm text-ink">Vì sao máy bị khóa?</b>
-          {byQuota ? (
+          {byParent ? (
+            <span className="mt-1 block">Việc khóa máy có ghi trong nhật ký. Bạn xem được trong Màn hình minh bạch.</span>
+          ) : byQuota ? (
             <span className="mt-1 block tabular-nums">
               Đã dùng: {formatDuration(used)} · Quota hôm nay: {formatDuration(quota)}
             </span>
           ) : (
             <span className="mt-1 block">Đây là khung giờ nghỉ do bố mẹ đặt. Bạn thấy đúng quy tắc này trong Chính sách.</span>
           )}
-          <span className="mt-1 block font-semibold text-ink">Máy mở lại lúc {whenLabel(lock.unlockAt, now)}.</span>
+          <span className="mt-1 block font-semibold text-ink">
+            {lock.unlockAt === null ? 'Máy mở lại khi bố mẹ mở khóa.' : `Máy mở lại lúc ${whenLabel(lock.unlockAt, now)}.`}
+          </span>
         </div>
 
         <div className="mt-1 flex w-full flex-col gap-2">

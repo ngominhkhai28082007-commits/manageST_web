@@ -32,6 +32,7 @@ class FakeAgentClient:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.requests: list[dict] = []
+        self.missions: list[dict] = []
         self.error: Exception | None = None
 
     def _do(self, *call):  # noqa: ANN002, ANN202
@@ -52,6 +53,7 @@ class FakeAgentClient:
             "topApps": [{"name": "Chrome", "minutes": 90}], "topDomains": [{"domain": "wikipedia.org", "minutes": 20}],
             "last7": [{"label": "T6", "minutes": 210, "quota": 240}, {"label": "Hôm nay", "minutes": 135, "quota": 240}],
             "parentViews": [{"id": 1, "at": "2026-10-22T12:00:00Z", "action": "Xem báo cáo", "detail": "Bé An · 7 ngày"}],
+            "clockChanges": [{"id": 2, "at": "2026-10-22T13:00:00Z", "detail": "Giờ máy bị chỉnh lùi 3 giờ lúc 20:00 22/10."}],
             "requests": [{"id": "r1", "kind": "time", "minutes": 30, "reason": "Làm bài tập", "status": "approved"}],
         }
 
@@ -70,9 +72,21 @@ class FakeAgentClient:
         self.requests = [r for r in self.requests if r["id"] != request_id]
         return {"id": request_id, "status": "cancelled"}
 
+    def my_missions(self) -> list[dict]:
+        return list(self.missions)
+
+    def mission_done(self, mission_id: str) -> dict:
+        self._do("done", mission_id)
+        self.missions = [m | {"status": "done"} if m["id"] == mission_id else m for m in self.missions]
+        return next(m for m in self.missions if m["id"] == mission_id)
+
     def uninstall(self) -> dict:
         self._do("uninstall")
         return {"informedServer": True}
+
+    def send_sample(self, sample: dict) -> dict:
+        self._do("sample", sample)
+        return {"ok": True, **({"enforce": self.order} if getattr(self, "order", None) else {})}
 
 
 @pytest.fixture(scope="module")
@@ -96,7 +110,8 @@ def app(_tray: TrayApp) -> TrayApp:
         _tray._events.get_nowait()
     _tray.client = FakeAgentClient()
     _tray.status, _tray.requests = None, []
-    _tray._request_status, _tray._last_decision = {}, None
+    _tray.missions, _tray._mission_status = [], None
+    _tray._request_status, _tray._last_decision, _tray._blocked_seen = {}, None, None
     _tray.sent_notices.clear()
     return _tray
 
@@ -137,6 +152,7 @@ def test_the_clock_shows_time_left_groups_and_what_is_coming(app: TrayApp) -> No
 def test_the_clock_says_why_the_child_is_blocked_and_that_it_is_only_a_warning_for_now(app: TrayApp) -> None:
     app.on_status(active_status(decision={"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}))
     app.open_clock()
+    app.root.update_idletasks()  # cửa sổ đã tự mở và vừa vẽ lại: chạy lượt vẽ của tkinter trước khi đọc chữ đang hiện
     shown = " | ".join(texts(app.windows[ui.ClockWindow].top))
     assert "Bạn đã dùng hết giờ hôm nay." in shown
     assert "chưa khóa máy thật" in shown  # lát 2 chưa chặn thật: không được để trẻ hiểu nhầm là đã bị khóa
@@ -233,6 +249,7 @@ def test_the_transparency_window_lists_exactly_what_the_server_says_the_parent_s
     assert any(row[0] == "Ứng dụng: Chrome" for row in today) and any(row[0] == "Trang web: wikipedia.org" for row in today)
     assert [window.week.item(i, "values")[0] for i in window.week.get_children()] == ["T6", "Hôm nay"]
     assert window.views.item(window.views.get_children()[0], "values")[1] == "Xem báo cáo"
+    assert window.clock.item(window.clock.get_children()[0], "values")[1].startswith("Giờ máy bị chỉnh lùi 3 giờ")  # trẻ thấy như bố mẹ
     assert window.reqs.item(window.reqs.get_children()[0], "values")[1] == "Bố mẹ đã đồng ý"
     assert "Cập nhật lúc" in window.state.cget("text")
 
@@ -250,7 +267,7 @@ def test_the_transparency_window_explains_a_failure(app: TrayApp) -> None:
 def test_settings_tell_the_child_what_is_and_is_not_collected(app: TrayApp) -> None:
     app.open_settings()
     shown = " | ".join(texts(app.windows[ui.SettingsWindow].top))
-    assert "Phím bạn gõ" in shown and "Tên các trang web bạn vào (không có nội dung)" in shown
+    assert "Phím bạn gõ" in shown and "Tên các trang web bạn vào và khoảng bao lâu (không có nội dung)" in shown
     assert "không có nút từ chối" in shown  # phụ huynh chỉ xác nhận thu hồi (Quy định 4)
 
 
@@ -295,6 +312,54 @@ def test_the_child_is_told_the_moment_a_reminder_or_block_starts_but_not_again_a
     assert app.sent_notices == ["Còn 5 phút là hết giờ hôm nay."]
 
 
+def test_each_warning_milestone_pops_up_once_even_though_the_minutes_keep_changing(app: TrayApp) -> None:
+    """Đề F1.4: báo ở mốc 10, 5, 1 phút và lúc bắt đầu 60 giây ân hạn; không báo lại mỗi phút."""
+    app.on_status(active_status())
+
+    def remind(reason: str, warning: int) -> dict:
+        return active_status(decision={"state": "remind", "scope": None, "reason": reason, "warning": warning})
+
+    for minutes, mark in ((10, 10), (9, 10), (6, 10), (5, 5), (2, 5), (1, 1)):
+        app.on_status(remind(f"Còn {minutes} phút là hết giờ hôm nay.", mark))
+    app.on_status(remind("Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.", 0))
+    app.on_status(remind("Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 57 giây.", 0))
+    assert app.sent_notices == [
+        "Còn 10 phút là hết giờ hôm nay.",
+        "Còn 5 phút là hết giờ hôm nay.",
+        "Còn 1 phút là hết giờ hôm nay.",
+        "Đã hết giờ hôm nay. Lưu bài nhé, máy khóa sau 60 giây.",
+    ]
+
+
+def test_a_device_lock_opens_the_clock_with_the_reason_and_a_way_to_ask_for_time(app: TrayApp) -> None:
+    """B2: máy bị khóa thật thì trẻ mở khóa xong phải thấy ngay vì sao, không bị khóa trong im lặng."""
+    app.on_status(active_status())
+    locked = active_status(decision={"state": "block", "scope": "device", "reason": "Bạn đã dùng hết giờ hôm nay."}, enforcing=True)
+    app.on_status(locked)
+    window = app.windows[ui.ClockWindow]
+    assert window.notice_text.cget("text") == "Bạn đã dùng hết giờ hôm nay."
+    assert "khóa lại" in window.notice_note.cget("text")
+    window.close()
+    app.on_status(locked)  # vẫn đợt khóa đó: không bật lại cửa sổ trẻ vừa đóng
+    assert ui.ClockWindow not in app.windows
+
+
+def test_the_reason_window_opens_once_for_each_new_block_but_not_for_an_old_one(app: TrayApp) -> None:
+    """Đề F2.2: chặn ứng dụng thì có cửa sổ giải thích. Mở Tray sau một lần chặn cũ thì không bật lại chuyện cũ."""
+    def blocked(seq: int) -> dict:
+        return active_status(blockedApp={"seq": seq, "app": "game", "name": "Trò chơi A", "reason": "Bố mẹ đã chặn ứng dụng này."}, enforcing=True)
+
+    app.on_status(blocked(3))
+    assert ui.BlockedAppWindow not in app.windows
+    app.on_status(blocked(4))
+    window = app.windows[ui.BlockedAppWindow]
+    assert window.heading.cget("text") == "Trò chơi A đang bị chặn" and "Bố mẹ đã chặn" in window.reason.cget("text")
+    assert "đóng lại" in window.what.cget("text")
+    window.close()
+    app.on_status(blocked(4))  # vẫn lần chặn đó: không mở lại
+    assert ui.BlockedAppWindow not in app.windows
+
+
 def test_the_childs_answer_from_the_parent_pops_up(app: TrayApp) -> None:
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "pending"}])
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "approved", "grantedMinutes": 20}])
@@ -306,3 +371,112 @@ def test_a_refusal_carries_the_parents_message(app: TrayApp) -> None:
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "pending"}])
     app.on_requests([{"id": "r2", "kind": "time", "minutes": 30, "status": "rejected", "parentMessage": "Làm bài xong đã"}])
     assert "Bố mẹ không đồng ý" in app.sent_notices[0] and "Làm bài xong đã" in app.sent_notices[0]
+
+
+def test_the_tray_sends_what_its_sensor_sees_and_stops_when_the_agent_samples_by_itself(app: TrayApp) -> None:
+    from ogk_agent.sensors import Sample
+    from ogk_agent.tray.client import AgentError
+
+    class OneSensor:
+        def sample(self) -> Sample:
+            return Sample("chrome", 2.5, False, r"C:\Chrome\chrome.exe", 77)
+
+    app.sensor = OneSensor()
+    assert app.send_sample() is True
+    assert app.client.calls[-1] == ("sample", {"app": "chrome", "idleSeconds": 2.5, "locked": False, "path": r"C:\Chrome\chrome.exe", "pid": 77})
+    app.client.error = AgentError(409, "Agent đang tự lấy mẫu.")
+    assert app.send_sample() is False
+    app.sensor = None
+
+
+def test_the_tray_carries_out_the_agents_orders_and_lets_go_when_the_agent_is_gone(app: TrayApp) -> None:
+    """Lát 4: Tray đóng ứng dụng, khóa máy trong phiên của trẻ theo lệnh agent; agent không chạy nữa thì thôi mọi chặn."""
+    from ogk_agent.sensors import Sample
+    from ogk_agent.tray.client import AgentUnavailable
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.applied: list[tuple] = []
+            self.released = 0
+
+        def apply(self, decision, app, *, disguised=False) -> None:  # noqa: ANN001
+            self.applied.append((decision.state, decision.scope, decision.cause, app, disguised))
+
+        def release(self) -> None:
+            self.released += 1
+
+    class OneSensor:
+        def sample(self) -> Sample:
+            return Sample("notepad", 0)
+
+    recorder = Recorder()
+    app.sensor, app.enforcer = OneSensor(), recorder
+    app.client.order = {"state": "block", "scope": "app", "reason": "x", "cause": "app", "app": "notepad", "disguised": True}
+    app.send_sample()
+    assert recorder.applied == [("block", "app", "app", "notepad", True)]
+    app.client.order = {"state": "allow", "release": True}
+    app.send_sample()
+    assert recorder.released == 1
+    app.client.error = AgentUnavailable("agent đã tắt")
+    app.send_sample()
+    assert recorder.released == 2
+    app.sensor = app.enforcer = None
+
+
+def test_the_tray_reminds_the_child_to_rest_their_eyes_once_per_20_minutes(app: TrayApp) -> None:
+    """Đề F3.7: quy tắc 20-20-20. Chỉ nhắc, không khóa; mỗi lần agent đếm đủ 20 phút là một lời nhắc."""
+    app.on_status(active_status(eyeBreaks=0))
+    app.on_status(active_status(eyeBreaks=0))
+    app.on_status(active_status(eyeBreaks=1))
+    app.on_status(active_status(eyeBreaks=1))
+    assert app.sent_notices == ["Đến giờ nghỉ mắt: nhìn một vật ở xa khoảng 6 mét trong 20 giây nhé. (Quy tắc 20-20-20)"]
+
+
+def test_the_child_is_told_when_the_parents_pause_starts_and_ends(app: TrayApp) -> None:
+    """Đề F4 (điểm cộng): tạm nghỉ của phụ huynh. Trẻ biết lúc bắt đầu, tới mấy giờ, và lúc hết."""
+    until = "2026-10-22T15:30:00Z"
+    paused = active_status(pausedUntil=until, decision={"state": "allow", "scope": None, "reason": "Bố mẹ cho tạm nghỉ tới 22:30."})
+    app.on_status(active_status())
+    app.on_status(paused)
+    app.on_status(paused)
+    app.on_status(active_status(pausedUntil=None))
+    assert app.sent_notices == [
+        f"Bố mẹ cho tạm nghỉ tới {text.clock_text(until)}: trong lúc này không tính giới hạn thời gian.",
+        "Hết tạm nghỉ của bố mẹ: máy tính giờ như cũ.",
+    ]
+    assert text.tooltip(paused) == "Giờ Xanh: Bố mẹ cho tạm nghỉ tới 22:30."
+
+
+# ---- nhiệm vụ (đề F1, điểm cộng) ------------------------------------------------------------------------------
+
+
+def mission(mid: str, status: str = "open", title: str = "Dọn góc học tập") -> dict:
+    return {"id": mid, "title": title, "minutes": 15, "status": status, "createdAt": "2026-10-22T13:00:00Z"}
+
+
+def test_the_child_hears_about_a_new_mission_and_about_the_parents_answer(app: TrayApp) -> None:
+    app.on_missions([])
+    app.on_missions([mission("m1")])
+    app.on_missions([mission("m1", "done")])
+    app.on_missions([mission("m1", "approved")])
+    assert app.sent_notices == [
+        "Bố mẹ giao nhiệm vụ: Dọn góc học tập. Làm xong được thêm 15 phút.",
+        'Bố mẹ đã duyệt nhiệm vụ "Dọn góc học tập": bạn được thêm 15 phút.',
+    ]
+
+
+def test_old_missions_are_not_announced_again_when_the_tray_starts(app: TrayApp) -> None:
+    app.on_missions([mission("m1"), mission("m2", "approved")])
+    assert app.sent_notices == []
+
+
+def test_pressing_done_reports_the_mission_and_the_window_shows_it_waiting(app: TrayApp) -> None:
+    app.client.missions = [mission("m1"), mission("m2", title="Đọc 10 trang sách")]
+    app.open_missions()
+    settle(app)
+    window = app.windows[ui.MissionsWindow]
+    assert "Đọc 10 trang sách" in " | ".join(texts(window.top))
+    window._done("m1")
+    settle(app)
+    assert ("done", "m1") in app.client.calls
+    assert "Đã báo xong, chờ bố mẹ duyệt" in " | ".join(texts(window.top))

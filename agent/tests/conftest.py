@@ -12,12 +12,20 @@ START = datetime(2026, 10, 22, 13, 30, tzinfo=timezone.utc)
 
 
 class FakeNow:
-    """Đồng hồ giả: test chủ động tua giờ."""
+    """Đồng hồ giả: test chủ động tua giờ. `now` là giờ trên máy, `steady` là đồng hồ đơn điệu (giây)."""
 
     def __init__(self) -> None:
         self.now = START
+        self.steady = 0.0
 
     def advance(self, **kwargs: float) -> None:
+        """Thời gian thật trôi qua: cả giờ máy lẫn đồng hồ đơn điệu cùng đi."""
+        step = timedelta(**kwargs)
+        self.now += step
+        self.steady += step.total_seconds()
+
+    def set_system_clock(self, **kwargs: float) -> None:
+        """Có người đổi giờ máy: chỉ giờ máy nhảy, đồng hồ đơn điệu đứng yên."""
         self.now += timedelta(**kwargs)
 
 

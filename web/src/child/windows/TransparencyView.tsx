@@ -86,11 +86,14 @@ export function TransparencyView({ childId, onOpenPolicy }: Props) {
           {range === 'today' ? (
             <Card title="Thời gian dùng máy">
               <p className="text-[28px] leading-tight font-bold tracking-tight tabular-nums">{formatDuration(dash.used)}</p>
-              <p className="mb-3 text-[13px] text-muted">Quota {formatDuration(dash.quota)}</p>
+              <p className="mb-3 text-[13px] text-muted">
+                Quota {formatDuration(dash.quota)} · Bị chặn {dash.blockedToday} lần hôm nay
+              </p>
               <QuotaRing byGroup={today?.byGroup ?? weekByGroup} quota={dash.quota} />
             </Card>
           ) : (
             <Card title={`Thời gian dùng ${range === '30d' ? 30 : 7} ngày`}>
+              <p className="mb-3 text-[13px] text-muted">Bị chặn {range === '30d' ? dash.blocked30d : dash.blocked7d} lần {when}</p>
               <StackedTubes days={period.map((d) => ({ label: d.label, byGroup: d.byGroup, quota: d.quota }))} />
             </Card>
           )}

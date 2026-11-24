@@ -18,8 +18,12 @@ import re
 import secrets
 from pathlib import Path
 
+from . import acl
+from .actions import TrayActions
 from .agent import Agent
 from .api import ApiError, Revoked, Unauthorized, Unreachable
+from .sensors import Sample
+from .sensors.pushed import PushedSensor
 
 log = logging.getLogger("ogk_agent")
 
@@ -39,6 +43,7 @@ REASONS = {
     413: "Payload Too Large", 422: "Unprocessable Entity", 431: "Request Header Fields Too Large", 503: "Service Unavailable",
 }
 CANCEL_PATH = re.compile(r"^/requests/([A-Za-z0-9_-]{1,64})/cancel$")
+DONE_PATH = re.compile(r"^/missions/([A-Za-z0-9_-]{1,64})/done$")
 
 
 class HttpError(Exception):
@@ -53,9 +58,11 @@ def info_path(data_dir: Path) -> Path:
 
 
 class LocalApi:
-    def __init__(self, agent: Agent, data_dir: Path, *, port: int = 0) -> None:
+    def __init__(self, agent: Agent, data_dir: Path, *, port: int = 0, share_with_users: bool = False) -> None:
         self.agent = agent
         self.data_dir = data_dir
+        #: Thư mục cài cho cả máy chỉ SYSTEM và Administrators đọc được: mở riêng tệp cổng nội bộ cho Tray (tài khoản của trẻ) đọc.
+        self.share_with_users = share_with_users
         self.port = port
         self.token = secrets.token_urlsafe(32)
         self._server: asyncio.AbstractServer | None = None
@@ -69,6 +76,8 @@ class LocalApi:
         tmp = info_path(self.data_dir).with_suffix(".tmp")
         tmp.write_text(json.dumps({"host": HOST, "port": self.port, "token": self.token}), encoding="utf-8")
         os.replace(tmp, info_path(self.data_dir))  # ghi xong mới đổi tên: Tray không bao giờ đọc phải file nửa chừng
+        if self.share_with_users:
+            acl.let_users_read(info_path(self.data_dir))
 
     async def stop(self) -> None:
         if self._server is not None:
@@ -84,6 +93,7 @@ class LocalApi:
             try:
                 method, path, headers, body = await asyncio.wait_for(self._read_request(reader), READ_TIMEOUT)
                 self._authorize(headers)
+                self.agent.note_tray()  # chỉ Tray có mã bí mật: có yêu cầu hợp lệ là biểu tượng đang chạy (F5.9)
                 status, payload = await self._route(method, path, body)
             except HttpError as error:
                 status, payload = error.status, {"detail": error.detail}
@@ -148,7 +158,19 @@ class LocalApi:
         agent = self.agent
         if method == "GET" and path == "/status":
             return 200, agent.view()
-        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall") or CANCEL_PATH.match(path)
+        if method == "POST" and path == "/sample":
+            # Lát 4: Tray lấy mẫu trong phiên của trẻ rồi gửi về đây, vì dịch vụ ở session 0 không nhìn thấy cửa sổ.
+            if not isinstance(agent.sensor, PushedSensor):
+                raise HttpError(409, "Agent đang tự lấy mẫu, không cần Tray gửi.")
+            sample = _sample(body)
+            if not agent.sensor.push(sample):
+                raise HttpError(422, "Mẫu không khớp tiến trình nào đang chạy.")
+            agent.take_sample(sample)  # xử lý ngay để lệnh chặn (nếu có) về Tray trong chính phản hồi này
+            reply: dict = {"ok": True}
+            if isinstance(agent.actions, TrayActions):
+                reply["enforce"] = agent.actions.order
+            return 200, reply
+        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall", "/missions/mine") or CANCEL_PATH.match(path) or DONE_PATH.match(path)
         if not known:
             raise HttpError(404, "Không có đường dẫn này.")
         if agent.store.state != "active":
@@ -162,6 +184,11 @@ class LocalApi:
         cancel = CANCEL_PATH.match(path)
         if method == "POST" and cancel:
             return 200, await agent.cancel_request(cancel.group(1))
+        if method == "GET" and path == "/missions/mine":
+            return 200, await agent.my_missions()
+        done = DONE_PATH.match(path)
+        if method == "POST" and done:
+            return 200, await agent.mission_done(done.group(1))
         if method == "POST" and path == "/uninstall":
             return 200, {"informedServer": await agent.uninstall()}
         raise HttpError(404, "Không có đường dẫn này.")
@@ -179,6 +206,28 @@ class LocalApi:
             await writer.drain()
         except ConnectionError:
             pass
+
+
+def _sample(body: bytes) -> Sample:
+    """Mẫu cảm biến Tray gửi: chỉ đúng các trường agent cần, kiểm kiểu từng trường (dữ liệu tối thiểu, không nhận gì thêm)."""
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        raise HttpError(400, "Nội dung gửi lên không phải JSON.") from None
+    allowed = {"app", "idleSeconds", "locked", "path", "pid"}
+    if not isinstance(data, dict) or set(data) - allowed:
+        raise HttpError(422, "Mẫu cảm biến có trường lạ.")
+    app, idle, locked, path, pid = (data.get(k) for k in ("app", "idleSeconds", "locked", "path", "pid"))
+    valid = (
+        (app is None or (isinstance(app, str) and 0 < len(app) <= 64))
+        and isinstance(idle, (int, float)) and not isinstance(idle, bool) and idle >= 0
+        and isinstance(locked, bool)
+        and (path is None or (isinstance(path, str) and 0 < len(path) <= 1024))
+        and (pid is None or (isinstance(pid, int) and not isinstance(pid, bool) and pid > 0))
+    )
+    if not valid:
+        raise HttpError(422, "Mẫu cảm biến không hợp lệ.")
+    return Sample(app, float(idle), locked, path, pid)
 
 
 def _child_request(body: bytes) -> dict:

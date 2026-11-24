@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from sqlalchemy import select
+
+from ogk_server.models import UsageEvent
+
 from .helpers import bearer, enroll, full_policy, register
 
 
@@ -162,3 +166,148 @@ def test_a_device_cannot_ack_another_devices_command(client):
     two = enroll(client, parent, child_name="Bé Minh", device_name="Máy của Minh")
     cmd = one.post(f"/policy/{one.child_id}/bonus", {"minutes": 15}).json()
     assert two.dpost(f"/commands/{cmd['id']}/ack", {"state": "applied"}).status_code == 404
+
+
+# ---- lệnh khẩn: khóa ngay, mở khóa (đề F4.2, mục 4.3 gạch 3) ----------------------------------------------------
+
+
+def _locked(fam) -> bool:  # noqa: ANN001
+    [device] = [d for d in fam.get("/devices", params={"childId": fam.child_id}).json() if d["id"] == fam.device_id]
+    [synced] = [d for d in fam.get("/sync/parent").json()["devices"] if d["id"] == fam.device_id]
+    assert device["parentLocked"] == synced["parentLocked"]  # dashboard và danh sách máy nói cùng một điều
+    return device["parentLocked"]
+
+
+def _apply(fam, command_id: str) -> None:  # noqa: ANN001
+    assert fam.dpost(f"/commands/{command_id}/ack", {"state": "received"}).status_code == 200
+    assert fam.dpost(f"/commands/{command_id}/ack", {"state": "applied"}).status_code == 200
+
+
+def test_lock_now_reaches_the_device_and_counts_as_locked_only_once_the_device_applies_it(client):
+    fam = family(client)
+    lock = fam.post(f"/devices/{fam.device_id}/lock")
+    assert lock.status_code == 201 and lock.json()["kind"] == "lock-now"
+    assert [c["kind"] for c in fam.dget("/commands/pending").json()] == ["lock-now"]
+    assert _locked(fam) is False  # máy chưa áp dụng thì chưa nói là đang khóa
+    _apply(fam, lock.json()["id"])
+    assert _locked(fam) is True
+
+    unlock = fam.post(f"/devices/{fam.device_id}/unlock").json()
+    assert unlock["kind"] == "unlock"
+    _apply(fam, unlock["id"])
+    assert _locked(fam) is False
+
+
+def test_the_child_sees_every_lock_and_unlock_in_the_log(client):
+    fam = family(client)
+    fam.post(f"/devices/{fam.device_id}/lock")
+    fam.post(f"/devices/{fam.device_id}/unlock")
+    seen = [v["action"] for v in fam.dget("/transparency").json()["parentViews"]]
+    assert "Khóa máy ngay" in seen and "Mở khóa máy" in seen
+
+
+def test_a_revoked_device_cannot_be_locked_and_is_no_longer_counted_as_locked(client):
+    fam = family(client)
+    lock = fam.post(f"/devices/{fam.device_id}/lock").json()
+    _apply(fam, lock["id"])
+    assert fam.post(f"/devices/{fam.device_id}/revoke").status_code == 200
+    assert _locked(fam) is False
+    assert fam.post(f"/devices/{fam.device_id}/lock").status_code == 409
+
+
+def test_a_parent_cannot_lock_someone_elses_device(client):
+    fam = family(client)
+    other = register(client, username="nguoi.khac", phone="0987654321")
+    assert client.post(f"/devices/{fam.device_id}/lock", headers=other).status_code == 404
+    assert fam.dget("/commands/pending").json() == []
+
+
+# ---- tạm nghỉ của phụ huynh 2 giờ (đề F4, điểm cộng) ---------------------------------------------------------
+
+
+def _paused_until(fam) -> str | None:  # noqa: ANN001
+    [device] = [d for d in fam.get("/devices", params={"childId": fam.child_id}).json() if d["id"] == fam.device_id]
+    [synced] = [d for d in fam.dget("/sync/device").json()["devices"] if d["id"] == fam.device_id]
+    assert (device["pausedUntil"] is None) == ("pausedUntil" not in synced)  # trẻ thấy đúng điều phụ huynh thấy
+    return synced.get("pausedUntil")
+
+
+def test_a_two_hour_pause_starts_when_the_device_applies_it_and_ends_by_itself(client, clock):
+    fam = family(client)
+    pause = fam.post(f"/devices/{fam.device_id}/pause")
+    assert pause.status_code == 201 and pause.json()["kind"] == "pause" and pause.json()["payload"] == {"minutes": 120}
+    assert _paused_until(fam) is None  # máy chưa áp dụng thì chưa nói là đang tạm nghỉ
+    _apply(fam, pause.json()["id"])
+    assert _paused_until(fam) == "2026-10-22T22:30:00"  # giờ Việt Nam, 2 giờ sau lúc máy áp dụng
+    clock.advance(minutes=121)  # token máy (15 phút) đã hết hạn: xem bằng tài khoản phụ huynh
+    [device] = [d for d in fam.get("/sync/parent").json()["devices"] if d["id"] == fam.device_id]
+    assert "pausedUntil" not in device
+
+
+def test_ending_the_pause_early_and_both_steps_are_in_the_childs_log(client, app):
+    fam = family(client)
+    _apply(fam, fam.post(f"/devices/{fam.device_id}/pause").json()["id"])
+    _apply(fam, fam.post(f"/devices/{fam.device_id}/resume").json()["id"])
+    assert _paused_until(fam) is None
+    seen = [v["action"] for v in fam.dget("/transparency").json()["parentViews"]]
+    assert "Tạm nghỉ kiểm soát 2 giờ" in seen and "Kết thúc tạm nghỉ" in seen
+    with app.state.ctx.session_factory() as db:  # đề F3.1: phụ huynh cho vượt quy tắc là một sự kiện override_granted
+        granted = db.execute(select(UsageEvent.subject, UsageEvent.duration_sec).where(UsageEvent.type == "override_granted")).all()
+    assert [tuple(g) for g in granted] == [("device", 7200)]
+
+
+def test_a_parent_cannot_pause_someone_elses_device(client):
+    fam = family(client)
+    other = register(client, username="nguoi.khac", phone="0987654321")
+    assert client.post(f"/devices/{fam.device_id}/pause", headers=other).status_code == 404
+    assert fam.dget("/commands/pending").json() == []
+
+
+# ---- mã băm tệp chương trình (đề F2.1) ------------------------------------------------------------------------
+
+H1, H2, H3 = "a" * 64, "b" * 64, "c" * 64
+
+
+def _apps(fam) -> dict:  # noqa: ANN001
+    return {a["id"]: a for a in fam.dget("/policy/agent").json()["apps"]}
+
+
+def test_the_server_learns_each_programs_fingerprint_from_the_heartbeat(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    before = fam.dget("/policy/agent").json()["version"]
+    reply = fam.dpost("/events/heartbeat", {"policyVersion": before, "appHashes": [{"app": "game", "sha256": H1}, {"app": "lahoac", "sha256": H2}]}).json()
+    assert reply["policyStale"] is True  # chính sách vừa đổi: agent tải lại ngay trong lần đồng bộ này
+    apps = _apps(fam)
+    assert apps["game"]["sha256"] == [H1]
+    assert apps["lahoac"]["isNew"] is True and apps["lahoac"]["sha256"] == [H2]  # chưa có thì thêm như ứng dụng mới
+
+
+def test_a_fingerprint_belongs_to_one_app_and_each_app_keeps_the_latest_ten(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": H1}]})
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "khac", "sha256": H1}]})  # cùng tệp, tên khác: vẫn thuộc "game"
+    assert "khac" not in _apps(fam)
+    hashes = [f"{i:064x}" for i in range(12)]
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": h} for h in hashes]})
+    assert _apps(fam)["game"]["sha256"] == hashes[-10:]
+
+
+def test_saving_from_a_stale_dashboard_never_drops_learned_fingerprints(client):
+    fam = family(client)
+    fam.put(f"/policy/{fam.child_id}", full_policy())
+    stale = fam.get(f"/policy/{fam.child_id}").json()  # phụ huynh mở trang khi chưa có mã băm nào
+    fam.dpost("/events/heartbeat", {"appHashes": [{"app": "app-game-a", "sha256": H3}]})
+    body = {k: v for k, v in stale.items() if k not in ("version", "bonusToday", "quotaToday")}
+    body["apps"] = [a | {"sha256": [H1]} if a["id"] == "app-game-a" else a for a in body["apps"]]  # web gửi mã sai cũng bị bỏ qua
+    assert fam.put(f"/policy/{fam.child_id}", body).status_code == 200
+    assert _apps(fam)["app-game-a"]["sha256"] == [H3]
+    actions = [e["action"] for e in fam.get("/audit", params={"childId": fam.child_id, "pageSize": 50}).json()["items"]]
+    assert actions.count("Đổi quy tắc ứng dụng") == 1  # chỉ lần lưu đầu; mã băm không làm thành "thay đổi" của phụ huynh
+
+
+def test_fingerprints_must_be_real_sha256(client):
+    fam = family(client)
+    assert fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": "xyz"}]}).status_code == 422
+    assert fam.dpost("/events/heartbeat", {"appHashes": [{"app": "game", "sha256": "A" * 64}]}).status_code == 422

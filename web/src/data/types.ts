@@ -24,6 +24,10 @@ export type Device = {
   /** Lần cuối máy báo về. Chuỗi rỗng nếu chưa từng kết nối. */
   lastSeen: string
   consent: { parentAt?: string; childAt?: string }
+  /** Phụ huynh đã bấm "Khóa ngay" và máy đã áp dụng. Hết khi máy áp dụng lệnh "Mở khóa". */
+  parentLocked?: boolean
+  /** "Tạm nghỉ của phụ huynh": tới lúc này máy không tính giới hạn thời gian. Đặt khi máy áp dụng lệnh "pause". */
+  pausedUntil?: string
 }
 
 // ---- Chính sách của phụ huynh --------------------------------------------
@@ -68,7 +72,13 @@ export type AppEntry = {
   blockedBy?: string
   /** Ứng dụng vừa được phát hiện, chưa phân loại. */
   isNew?: boolean
+  /** SHA-256 các bản tệp chương trình đã gặp (đề F2.1). Máy chủ tự học từ máy trẻ; phụ huynh không sửa. */
+  sha256?: string[]
 }
+
+/** 6 nhóm tên miền (đề F2.4), khóa giống cột `nhom` của bảng phân loại. */
+export type DomainCategory = 'giao_duc' | 'giai_tri' | 'mang_xa_hoi' | 'tro_choi' | 'khong_phu_hop_lua_tuoi' | 'chua_phan_loai'
+export type CategoryRule = 'allow' | 'block'
 
 export type Policy = {
   quotaMode: 'same' | 'per-day'
@@ -81,7 +91,17 @@ export type Policy = {
   apps: AppEntry[]
   domainMode: 'blocklist' | 'allowlist'
   domains: string[]
+  /** Nhóm nào cho phép, nhóm nào chặn. Chỉ áp dụng ở chế độ "chặn danh sách". */
+  categoryRules: Record<DomainCategory, CategoryRule>
+  /** Ngoại lệ: luôn cho phép dù nhóm của nó bị chặn (vd trang phụ huynh vừa duyệt cho mở). */
+  allowDomains: string[]
+  /** Chặn theo đường dẫn ở proxy HTTP cục bộ (đề F2, điểm cộng), dạng "tên-miền/đường-dẫn". Chỉ có tác dụng với trang http://. */
+  blockedPaths?: string[]
   notifyNewApps: boolean
+  /** Ngân sách riêng của từng nhóm ứng dụng mỗi ngày, phút (đề F1.6, vd trò chơi 45 phút). Bộ đếm độc lập với quota chung. */
+  groupBudgets?: Partial<Record<AppGroup, number>>
+  /** Nhóm không tính vào quota chung, vẫn dùng được khi đã hết giờ (vd học tập). Giờ khóa máy vẫn áp dụng. */
+  quotaFreeGroups?: AppGroup[]
 }
 
 // ---- Dữ liệu sử dụng ------------------------------------------------------
@@ -93,6 +113,8 @@ export type UsageDay = {
   byApp: Record<string, number>
   /** Số phút theo từng tên miền. Chỉ lưu tên miền, không lưu nội dung trang. */
   byDomain: Record<string, number>
+  /** Số lần bị chặn trong ngày (mở ứng dụng bị chặn, máy bị khóa), đề F3.2. Không có nghĩa là 0. */
+  blocked?: number
 }
 
 // ---- Yêu cầu của trẻ và lệnh xuống máy ------------------------------------
@@ -118,7 +140,7 @@ export type ChildRequest = {
   commandId?: string
 }
 
-export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke'
+export type CommandKind = 'grant-time' | 'open-app' | 'open-site' | 'delete-data' | 'policy' | 'revoke' | 'lock-now' | 'unlock' | 'pause' | 'resume'
 export type CommandState = 'sent' | 'received' | 'applied' | 'failed' | 'cancelled'
 
 /** Lệnh đi từ phụ huynh xuống máy của trẻ: Đã gửi, Máy trẻ đã nhận, Đã áp dụng. */
@@ -144,10 +166,12 @@ export type AuditEntry = {
   childId?: string
   action: string
   detail: string
+  /** IP của phụ huynh khi làm việc này. Chỉ máy chủ thật có, và chỉ gửi cho phụ huynh, không bao giờ gửi cho máy trẻ. */
+  ip?: string
 }
 
 export type Pairing = {
-  /** 6 chữ số, không có dấu cách. */
+  /** 8 ký tự chữ in hoa và số (`PAIRING_ALPHABET`), không có dấu cách. */
   code: string
   expiresAt: string
   childId: string
@@ -172,6 +196,19 @@ export type Deletion = {
   commandId?: string
 }
 
+/** Nhiệm vụ có thưởng giờ (đề F1, điểm cộng): phụ huynh giao, trẻ báo xong, phụ huynh duyệt thì cộng giờ. */
+export type Mission = {
+  id: string
+  childId: string
+  title: string
+  /** Số phút thưởng khi được duyệt. */
+  minutes: number
+  status: 'open' | 'done' | 'approved' | 'cancelled'
+  createdAt: string
+  doneAt?: string
+  decidedAt?: string
+}
+
 export type AppState = {
   version: 1
   /** Giờ giả lập hiện tại (không có Z). */
@@ -182,10 +219,14 @@ export type AppState = {
   children: Child[]
   devices: Device[]
   policies: Record<string, Policy>
+  /** Bảng phân loại tên miền -> nhóm. Máy chủ gửi bản đủ; bản bấm thử dùng một phần nhỏ. */
+  domainCategories: Record<string, DomainCategory>
   usage: Record<string, UsageDay[]>
   requests: ChildRequest[]
   commands: Command[]
   audit: AuditEntry[]
   pairing?: Pairing
   deletions: Deletion[]
+  /** Không có ở dữ liệu lưu từ trước khi có nhiệm vụ: coi như rỗng. */
+  missions?: Mission[]
 }

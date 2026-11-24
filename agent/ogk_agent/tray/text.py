@@ -14,8 +14,10 @@ RETENTION_DAYS = 90
 COLLECTED_FOR_CHILD = (
     "Thời gian bạn dùng máy",
     "Tên ứng dụng bạn đang mở",
-    "Tên các trang web bạn vào (không có nội dung)",
+    "Tên các trang web bạn vào và khoảng bao lâu (không có nội dung)",
     "Yêu cầu xin thêm giờ của bạn",
+    "Những lần giờ trên máy bị chỉnh",
+    "Số lần bạn bị chặn (mở ứng dụng bị chặn, máy bị khóa)",
 )
 NOT_COLLECTED_FOR_CHILD = ("Tin nhắn của bạn", "Phím bạn gõ", "Ảnh chụp màn hình", "Camera và micro", "Mật khẩu")
 
@@ -27,6 +29,11 @@ REQUEST_STATUS = {
     "confirmed": "Bố mẹ đã xác nhận",
 }
 REQUEST_KIND = {"time": "Xin thêm giờ", "app": "Xin mở ứng dụng", "site": "Xin mở trang web", "revoke": "Thu hồi đồng thuận"}
+
+MISSION_NEW = "Bố mẹ giao nhiệm vụ: {title}. Làm xong được thêm {minutes} phút."
+MISSION_APPROVED = "Bố mẹ đã duyệt nhiệm vụ \"{title}\": bạn được thêm {minutes} phút."
+MISSION_RETURNED = "Bố mẹ trả lại nhiệm vụ \"{title}\": làm nốt rồi báo lại nhé."
+MISSION_STATUS = {"open": "Đang chờ bạn làm", "done": "Đã báo xong, chờ bố mẹ duyệt", "approved": "Đã được thưởng"}
 
 AGENT_DOWN = "Dịch vụ Giờ Xanh trên máy này đang không chạy, nên chưa xem được giờ còn lại."
 
@@ -84,9 +91,14 @@ def tooltip(status: dict | None) -> str:
     if today.get("remainingMinutes") is None:
         return "Giờ Xanh: đang chờ chính sách từ bố mẹ"
     decision = status.get("decision") or {}
-    if decision.get("state") == "block":
+    if decision.get("state") == "block" or (status.get("pausedUntil") and decision.get("reason")):
         return f"Giờ Xanh: {decision.get('reason', 'đang bị chặn')}"[:127]
     return f"Giờ Xanh: còn {format_minutes(today['remainingMinutes'])} hôm nay"[:127]
+
+
+def open_missions(missions: list[dict]) -> list[dict]:
+    """Nhiệm vụ còn việc để làm hoặc đang chờ duyệt, cũ trước mới sau."""
+    return sorted((m for m in missions if m.get("status") in ("open", "done")), key=lambda m: m.get("createdAt", ""))
 
 
 def pending_time_request(requests: list[dict]) -> dict | None:

@@ -6,5 +6,10 @@ export const API_URL: string = String(import.meta.env.VITE_API_URL ?? '').replac
 
 export const IS_REMOTE = API_URL !== ''
 
-/** Địa chỉ WebSocket cùng máy chủ: http -> ws, https -> wss. */
-export const WS_URL: string = API_URL.replace(/^http/, 'ws')
+/**
+ * Địa chỉ WebSocket cùng máy chủ: http -> ws, https -> wss. API_URL là đường dẫn cùng nguồn (vd "/api", qua proxy) thì ghép với
+ * địa chỉ trang đang mở.
+ */
+export const WS_URL: string = API_URL.startsWith('/')
+  ? `${typeof location !== 'undefined' && location.protocol === 'https:' ? 'wss' : 'ws'}://${typeof location !== 'undefined' ? location.host : ''}${API_URL}`
+  : API_URL.replace(/^http/, 'ws')

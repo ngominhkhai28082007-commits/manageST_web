@@ -9,9 +9,11 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..clock import DAY_KEYS, days_back, to_iso
 from ..context import AppContext
 from ..models import AuditEntry, Child, Policy, Request, UsageEvent
+from ..event_types import APP_USAGE, BLOCK_TYPES, DOMAIN_USAGE
 from . import devices as device_service
 from . import policy as policy_service
 
@@ -21,6 +23,10 @@ REPORT_GROUPS = ("Trò chơi", "Học tập", "Giải trí", "Khác")
 def report_group(group: str | None) -> str:
     """Biểu đồ chỉ chia bốn nhóm cho dễ đọc; các nhóm còn lại gộp vào "Khác"."""
     return group if group in ("Trò chơi", "Học tập", "Giải trí") else "Khác"
+
+
+#: Đề (F3.2): top 10 ứng dụng và top 10 tên miền.
+TOP_LIMIT = 10
 
 
 def _top(totals: dict[str, int], names: dict[str, str], limit: int) -> list[dict]:
@@ -34,6 +40,16 @@ def _top(totals: dict[str, int], names: dict[str, str], limit: int) -> list[dict
     return rows[:limit]
 
 
+def blocked_by_day(db: Session, child_id: str, since: date) -> dict[date, int]:
+    """Số lần bị chặn mỗi ngày: mỗi sự kiện blocked_app hay locked là một lần."""
+    rows = db.execute(
+        select(UsageEvent.local_date, func.count())
+        .where(UsageEvent.child_id == child_id, UsageEvent.type.in_(BLOCK_TYPES), UsageEvent.local_date >= since)
+        .group_by(UsageEvent.local_date)
+    ).all()
+    return {day: int(count) for day, count in rows}
+
+
 def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
     clock = ctx.clock
     today = clock.today()
@@ -43,15 +59,16 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
 
     window = days_back(today, 30)
     rows = db.execute(
-        select(UsageEvent.local_date, UsageEvent.kind, UsageEvent.name, func.sum(UsageEvent.minutes))
-        .where(UsageEvent.child_id == child.id, UsageEvent.local_date >= window[0])
-        .group_by(UsageEvent.local_date, UsageEvent.kind, UsageEvent.name)
+        select(UsageEvent.local_date, UsageEvent.type, UsageEvent.subject, func.sum(UsageEvent.duration_sec))
+        .where(UsageEvent.child_id == child.id, UsageEvent.local_date >= window[0], UsageEvent.type.in_((APP_USAGE, DOMAIN_USAGE)))
+        .group_by(UsageEvent.local_date, UsageEvent.type, UsageEvent.subject)
     ).all()
 
     by_app: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     by_domain: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for local_date, kind, name, minutes in rows:
-        (by_app if kind == "app" else by_domain)[local_date][name] += int(minutes)
+    for local_date, kind, name, seconds in rows:
+        (by_app if kind == APP_USAGE else by_domain)[local_date][name] += int(seconds) // 60
+    blocked = blocked_by_day(db, child.id, window[0])
 
     def day_usage(day: date, label: str) -> dict:
         groups = dict.fromkeys(REPORT_GROUPS, 0)
@@ -90,6 +107,7 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         )
 
     used = sum(by_app.get(today, {}).values())
+    counted = policy_service.minutes_toward_quota(policy.data, by_app.get(today, {}))
     quota = policy_service.quota_on(policy, today)
     device = device_service.primary_device(db, child.id)
 
@@ -110,23 +128,37 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
             .limit(100)
         )
     )
+    # Các lần giờ máy bị đổi: phụ huynh thấy trong nhật ký, nên trẻ cũng phải thấy (Quy định 4).
+    clock_changes = list(
+        db.scalars(
+            select(AuditEntry)
+            .where(AuditEntry.child_id == child.id, AuditEntry.action == audit.CLOCK_CHANGED)
+            .order_by(AuditEntry.id.desc())
+            .limit(20)
+        )
+    )
 
     return {
         "used": used,
         "quota": quota,
-        "remaining": max(0, quota - used),
-        "topApps": top_over(1, by_app, 4, True),
-        "topDomains": top_over(1, by_domain, 4, False),
-        "topApps7d": top_over(7, by_app, 5, True),
-        "topDomains7d": top_over(7, by_domain, 5, False),
-        "topApps30d": top_over(30, by_app, 5, True),
-        "topDomains30d": top_over(30, by_domain, 5, False),
+        "remaining": max(0, quota - counted),
+        "topApps": top_over(1, by_app, TOP_LIMIT, True),
+        "topDomains": top_over(1, by_domain, TOP_LIMIT, False),
+        "topApps7d": top_over(7, by_app, TOP_LIMIT, True),
+        "topDomains7d": top_over(7, by_domain, TOP_LIMIT, False),
+        "topApps30d": top_over(30, by_app, TOP_LIMIT, True),
+        "topDomains30d": top_over(30, by_domain, TOP_LIMIT, False),
         "last7": series(7),
         "last30": series(30),
         "requests": [_request(r) for r in requests],
         "parentViews": [
             {"id": e.id, "at": to_iso(e.at), "action": e.action, "detail": e.detail} for e in parent_views
         ],
+        # Số lần bị chặn (đề F3.2): mở ứng dụng bị chặn và máy bị khóa. Cùng hàm cho phụ huynh và trẻ.
+        "blockedToday": blocked.get(today, 0),
+        "blocked7d": sum(blocked.get(d, 0) for d in days_back(today, 7)),
+        "blocked30d": sum(blocked.get(d, 0) for d in window),
+        "clockChanges": [{"id": e.id, "at": to_iso(e.at), "detail": e.detail} for e in clock_changes],
         "lastSyncAt": to_iso(device.last_seen) if device else None,
     }
 
@@ -154,8 +186,8 @@ def period_comparison(db: Session, ctx: AppContext, child: Child, days: int) -> 
 
     def total(since: date, until: date) -> int:
         value = db.scalar(
-            select(func.coalesce(func.sum(UsageEvent.minutes), 0)).where(
-                UsageEvent.child_id == child.id, UsageEvent.kind == "app", UsageEvent.local_date >= since, UsageEvent.local_date <= until
+            select(func.coalesce(func.sum(UsageEvent.duration_sec), 0) / 60).where(
+                UsageEvent.child_id == child.id, UsageEvent.type == APP_USAGE, UsageEvent.local_date >= since, UsageEvent.local_date <= until
             )
         )
         return int(value or 0)

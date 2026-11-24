@@ -1,0 +1,7 @@
+﻿ten_mien,loai,hanh_dong_de_xuat,ghi_chu
+dns.google,diem_cuoi_doh,chan,điểm cuối DNS-over-HTTPS công khai; chặn để trình duyệt không vòng qua DNS proxy
+cloudflare-dns.com,diem_cuoi_doh,chan,điểm cuối DNS-over-HTTPS công khai; chặn để trình duyệt không vòng qua DNS proxy
+dns.quad9.net,diem_cuoi_doh,chan,điểm cuối DNS-over-HTTPS công khai; chặn để trình duyệt không vòng qua DNS proxy
+doh.opendns.com,diem_cuoi_doh,chan,điểm cuối DNS-over-HTTPS công khai; chặn để trình duyệt không vòng qua DNS proxy
+mozilla.cloudflare-dns.com,diem_cuoi_doh,chan,điểm cuối DNS-over-HTTPS công khai; chặn để trình duyệt không vòng qua DNS proxy
+use-application-dns.net,canary,tra_NXDOMAIN,"Firefox hỏi tên này; NXDOMAIN nghĩa là 'mạng có bộ lọc', Firefox tự tắt DoH"

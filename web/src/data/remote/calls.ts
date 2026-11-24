@@ -39,6 +39,22 @@ export function parentCall(action: Action, state: AppState): Call | null {
     case 'unlinkDevice':
     case 'removeDevice':
       return { method: 'DELETE', path: `/devices/${enc(action.deviceId)}` }
+    case 'lockDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/lock` }
+    case 'unlockDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/unlock` }
+    case 'assignMission':
+      return { method: 'POST', path: `/children/${enc(action.childId)}/missions`, body: { title: action.title.trim(), minutes: action.minutes } }
+    case 'approveMission':
+      return { method: 'POST', path: `/missions/${enc(action.missionId)}/approve` }
+    case 'returnMission':
+      return { method: 'POST', path: `/missions/${enc(action.missionId)}/return` }
+    case 'cancelMission':
+      return { method: 'DELETE', path: `/missions/${enc(action.missionId)}` }
+    case 'pauseDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/pause` }
+    case 'resumeDevice':
+      return { method: 'POST', path: `/devices/${enc(action.deviceId)}/resume` }
     case 'addBonusTime':
       return { method: 'POST', path: `/policy/${enc(action.childId)}/bonus`, body: { minutes: action.minutes } }
     case 'savePolicy':
@@ -51,6 +67,8 @@ export function parentCall(action: Action, state: AppState): Call | null {
       return { method: 'DELETE', path: `/children/${enc(action.childId)}/data` }
     case 'updateChild':
       return { method: 'PATCH', path: `/children/${enc(action.childId)}`, body: { name: action.name, birthYear: action.birthYear } }
+    case 'exportReport':
+      return { method: 'POST', path: `/reports/${enc(action.childId)}/export?range=${action.range}&format=${action.format}` }
     case 'logView':
       // Mở báo cáo hoặc nhật ký là một lần "xem": chính máy chủ ghi dấu vết cho trẻ thấy, trước khi trả dữ liệu.
       return action.what === 'Báo cáo'
@@ -120,6 +138,8 @@ export function deviceCall(action: Action, state: AppState): Call | null {
       return { method: 'POST', path: '/requests', body: compact({ kind: 'revoke', note: action.note }) }
     case 'cancelRequest':
       return { method: 'POST', path: `/requests/${enc(action.requestId)}/cancel` }
+    case 'missionDone':
+      return { method: 'POST', path: `/missions/${enc(action.missionId)}/done` }
     case 'uninstallApp':
       return { method: 'POST', path: '/devices/self/uninstall' }
     case 'demoAddUsage': {

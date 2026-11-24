@@ -5,10 +5,11 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
+from .field_crypto import Encrypted
 
 
 def new_id(prefix: str) -> str:
@@ -20,17 +21,39 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("acc"))
-    phone: Mapped[str | None] = mapped_column(String(10), unique=True)
+    #: Trường nhạy cảm mã hóa AES-GCM khi lưu (đề F5.5, `field_crypto.py`). Số điện thoại và email tra cứu lúc đăng nhập nên mã hóa tất định.
+    phone: Mapped[str | None] = mapped_column(Encrypted("accounts.phone", lookup=True), unique=True)
     username: Mapped[str] = mapped_column(String(64), unique=True)
     #: Tài khoản tạo bằng Google không có mật khẩu riêng.
     password_hash: Mapped[str | None] = mapped_column(String(255))
-    google_email: Mapped[str | None] = mapped_column(String(255), unique=True)
-    display_name: Mapped[str] = mapped_column(String(100))
+    google_email: Mapped[str | None] = mapped_column(Encrypted("accounts.google_email", lookup=True), unique=True)
+    display_name: Mapped[str] = mapped_column(Encrypted("accounts.display_name"))
     #: Tăng mỗi khi đổi mật khẩu: token cũ mang số cũ nên bị coi là hết hạn (đăng xuất mọi phiên cũ).
     token_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    #: Vai trò (đề F5.6): "parent" hoặc "admin". Máy của trẻ là vai trò "child-view" (token thiết bị), không phải tài khoản.
+    role: Mapped[str] = mapped_column(String(16), default="parent")
+    #: Xác thực hai bước (TOTP, đề F5.1 điểm cộng, `totp.py`). Khóa bí mật mã hóa AES-GCM như các trường nhạy cảm khác.
+    #: `totp_pending`: khóa vừa tạo, chờ phụ huynh nhập đúng một mã mới bật. `totp_last_step`: bước thời gian của mã dùng lần trước (chống dùng lại).
+    totp_secret: Mapped[str | None] = mapped_column(Encrypted("accounts.totp_secret"))
+    totp_pending: Mapped[str | None] = mapped_column(Encrypted("accounts.totp_pending"))
+    totp_last_step: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
     children: Mapped[list[Child]] = relationship(back_populates="account", cascade="all, delete-orphan")
+
+
+class ParentSession(Base):
+    """Một phiên đăng nhập của phụ huynh (đề F5.2, `sessions.py`). Chỉ lưu bản băm của mã phiên và mã CSRF."""
+
+    __tablename__ = "parent_sessions"
+
+    id_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    csrf_hash: Mapped[str] = mapped_column(String(64))
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    #: `token_epoch` của tài khoản lúc đăng nhập: đổi mật khẩu thì epoch tăng, phiên cũ tự mất hiệu lực.
+    epoch: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
 
 
 class OtpCode(Base):
@@ -51,7 +74,7 @@ class Child(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("chd"))
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(Encrypted("children.name"))
     birth_year: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -64,17 +87,23 @@ class Device(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("dev"))
     child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(Encrypted("devices.name"))  # thường có tên trẻ ("Máy của An")
     os: Mapped[str] = mapped_column(String(20))
     #: pending (chờ ghép nối) | online | offline | uninstalled (trẻ gỡ app) | revoked (đã thu hồi đồng thuận)
     status: Mapped[str] = mapped_column(String(16), default="pending")
     last_seen: Mapped[datetime | None] = mapped_column(DateTime)
     #: Chỉ lưu bản băm của token thiết bị; token thật chỉ trả về đúng một lần lúc trẻ đồng ý.
     token_hash: Mapped[str | None] = mapped_column(String(128), index=True)
+    #: SHA-256 của mã máy (agent băm MachineGuid trên máy trẻ), gửi lúc nhập mã. Không ai xem; chỉ để kiểm token làm mới.
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
     parent_consent_at: Mapped[datetime | None] = mapped_column(DateTime)
     child_consent_at: Mapped[datetime | None] = mapped_column(DateTime)
     consent_policy_version: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    #: Phụ huynh đã bấm "Khóa ngay" và máy đã áp dụng; hết khi máy áp dụng lệnh "Mở khóa" (đề F4.2, mục 4.3).
+    parent_locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: "Tạm nghỉ của phụ huynh" (đề F4, điểm cộng): tới lúc này máy không tính giới hạn thời gian. Đặt khi máy áp dụng lệnh "pause".
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime)
 
     child: Mapped[Child] = relationship(back_populates="devices")
     pairing: Mapped[Pairing | None] = relationship(back_populates="device", cascade="all, delete-orphan", uselist=False)
@@ -85,7 +114,7 @@ class Pairing(Base):
 
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
     #: Mã 6 số. Để nguyên văn vì phụ huynh cần xem lại ("Xem mã ghép nối"); sống ngắn và khóa khi nhập sai nhiều lần.
-    code: Mapped[str] = mapped_column(String(6), index=True)
+    code: Mapped[str] = mapped_column(String(8), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     #: waiting | code-entered | child-agreed | child-declined
     state: Mapped[str] = mapped_column(String(16), default="waiting")
@@ -110,7 +139,8 @@ class Policy(Base):
 
 
 class UsageEvent(Base):
-    """Một khoảng thời gian dùng một ứng dụng hoặc vào một tên miền, do agent gửi lên."""
+    """Một sự kiện theo lược đồ của đề F3.1: ts, device_id, child_id, type, subject, duration_sec, policy_id.
+    Thêm đúng hai cột kỹ thuật: client_event_id (chống đếm trùng khi gửi lại) và local_date (gom theo ngày của gia đình)."""
 
     __tablename__ = "usage_events"
     __table_args__ = (
@@ -124,12 +154,15 @@ class UsageEvent(Base):
     child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"))
     #: Agent tự đặt id cho mỗi sự kiện; gửi lại (mất mạng, thử lại) thì server nhận ra và bỏ qua, không đếm trùng.
     client_event_id: Mapped[str] = mapped_column(String(64))
-    at: Mapped[datetime] = mapped_column(DateTime)
+    ts: Mapped[datetime] = mapped_column(DateTime)
     local_date: Mapped[date] = mapped_column(Date)
-    #: app | domain. Chỉ lưu tên (id ứng dụng, tên miền), không lưu nội dung gì khác (dữ liệu tối thiểu).
-    kind: Mapped[str] = mapped_column(String(8))
-    name: Mapped[str] = mapped_column(String(255))
-    minutes: Mapped[int] = mapped_column(Integer)
+    #: Một trong 9 loại của đề (`event_types.EVENT_TYPES`).
+    type: Mapped[str] = mapped_column(String(20))
+    #: Mã ứng dụng hoặc tên miền cấp hai. Không lưu nội dung gì khác (dữ liệu tối thiểu).
+    subject: Mapped[str] = mapped_column(String(255))
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    #: Bản chính sách đang áp dụng trên máy lúc xảy ra sự kiện (sự kiện cũ, trước khi có trường này, thì để trống).
+    policy_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Request(Base):
@@ -156,6 +189,24 @@ class Request(Base):
     command_id: Mapped[str | None] = mapped_column(String(32))
 
 
+class Mission(Base):
+    """Nhiệm vụ phụ huynh giao, làm xong được thưởng giờ (đề F1, điểm cộng; `routers/missions.py`)."""
+
+    __tablename__ = "missions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("mis"))
+    child_id: Mapped[str] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(Encrypted("missions.title"))
+    #: Số phút thưởng khi phụ huynh duyệt.
+    minutes: Mapped[int] = mapped_column(Integer)
+    #: open | done | approved | cancelled
+    status: Mapped[str] = mapped_column(String(10), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    command_id: Mapped[str | None] = mapped_column(String(32))
+
+
 class Command(Base):
     """Lệnh từ phụ huynh xuống máy trẻ: sent -> received -> applied. Máy ngoại tuyến thì lệnh nằm chờ."""
 
@@ -163,7 +214,7 @@ class Command(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("cmd"))
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
-    #: grant-time | open-app | open-site | delete-data | policy | revoke
+    #: grant-time | open-app | open-site | delete-data | policy | revoke | lock-now | unlock | pause | resume
     kind: Mapped[str] = mapped_column(String(16))
     state: Mapped[str] = mapped_column(String(10), default="sent")  # sent | received | applied | failed | cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime)
@@ -184,6 +235,9 @@ class AuditEntry(Base):
     child_id: Mapped[str | None] = mapped_column(String(32), index=True)
     action: Mapped[str] = mapped_column(String(100))
     detail: Mapped[str] = mapped_column(Text, default="—")
+    #: Địa chỉ IP của phụ huynh lúc làm việc đó (đề F4.4). Chỉ ghi cho việc của phụ huynh, không ghi IP của máy trẻ;
+    #: chỉ phụ huynh thấy, Màn hình minh bạch của trẻ không có trường này.
+    ip: Mapped[str | None] = mapped_column(String(45))
 
 
 class Deletion(Base):

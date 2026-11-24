@@ -20,5 +20,5 @@ class AppContext:
     ws: ConnectionManager
     #: Đếm lần đăng nhập sai theo tên đăng nhập, để chặn đoán mật khẩu.
     login_failures: SlidingWindow
-    #: Đếm lần nhập mã ghép nối theo địa chỉ IP, để chặn đoán mã 6 số.
+    #: Đếm lần nhập mã ghép nối theo địa chỉ IP, để chặn đoán mã ghép nối.
     claim_attempts: SlidingWindow

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, categories, integrity
 from ..context import AppContext
 from ..deps import active_device, current_account, get_ctx, get_db, owned_child
 from ..models import Account, Child, Device, Policy
@@ -35,13 +37,23 @@ def agent_policy(
     db: Session = Depends(get_db),
     ctx: AppContext = Depends(get_ctx),
 ) -> Response | dict:
-    """Agent tải chính sách của trẻ mình quản lý. Gửi If-None-Match với số bản đang giữ: chưa đổi thì trả 304, nhẹ hơn nhiều."""
+    """Agent tải chính sách của trẻ mình quản lý. Gửi If-None-Match với số bản đang giữ: chưa đổi thì trả 304, nhẹ hơn nhiều.
+    Mỗi bản có `signature` (HMAC-SHA256 bằng khóa riêng của máy, đề F4.3): agent từ chối bản không khớp.
+    Kèm bảng phân loại tên miền (đề F2.4) nằm trong phần được ký, để agent xếp nhóm đúng như máy chủ và web."""
     policy = policy_service.ensure(db, device.child)
     etag = f'"{policy.version}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
     response.headers["ETag"] = etag
-    return _view(ctx, policy)
+    view = {**_view(ctx, policy), "domainCategories": categories.table()}
+    return {**view, "signature": integrity.sign(integrity.device_key(ctx.settings.secret_key, device.id), view)}
+
+
+@router.get("/agent/key")
+def agent_policy_key(device: Device = Depends(active_device), ctx: AppContext = Depends(get_ctx)) -> dict:
+    """Khóa để agent kiểm chữ ký chính sách khi đọc lại sổ tay. Chỉ chính máy đó lấy được (token thiết bị)."""
+    key = integrity.device_key(ctx.settings.secret_key, device.id)
+    return {"policyKey": base64.b64encode(key).decode("ascii")}
 
 
 @router.get("/{child_id}")
@@ -63,7 +75,7 @@ def put_policy(
     """Lưu chính sách. Có thay đổi thì: tăng số bản, ghi nhật ký từng thay đổi, và gửi lệnh "policy" xuống máy trẻ."""
     child = owned_child(db, account, child_id)
     policy = policy_service.ensure(db, child)
-    new = body.model_dump(by_alias=True, exclude_none=True)
+    new = policy_service.keep_learned_hashes(policy.data, body.model_dump(by_alias=True, exclude_none=True))
     if new == policy.data:
         return _view(ctx, policy)
     old = policy.data

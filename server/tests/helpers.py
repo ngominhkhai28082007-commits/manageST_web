@@ -18,7 +18,10 @@ class Family:
     child_id: str
     device_id: str
     device: dict[str, str]
+    #: Token truy cập 15 phút của thiết bị (đề F5.4), dùng cho mọi API và kênh chuông.
     device_token: str
+    #: Token làm mới: chỉ để xin token truy cập mới (POST /enroll/refresh).
+    refresh_token: str = ""
 
     def get(self, path: str, **kw):  # noqa: ANN003, ANN201
         return self.client.get(path, headers=self.parent, **kw)
@@ -62,8 +65,8 @@ def enroll(
     assert claim.status_code == 200, claim.text
     consent = client.post("/enroll/consent", json={"claimToken": claim.json()["claimToken"], "agree": True})
     assert consent.status_code == 200, consent.text
-    token = consent.json()["deviceToken"]
-    return Family(client, parent, pairing["childId"], pairing["deviceId"], bearer(token), token)
+    tokens = consent.json()
+    return Family(client, parent, pairing["childId"], pairing["deviceId"], bearer(tokens["accessToken"]), tokens["accessToken"], tokens["refreshToken"])
 
 
 def event(event_id: str, kind: str, name: str, minutes: int, at: str) -> dict:
@@ -83,6 +86,8 @@ def full_policy(**overrides) -> dict:  # noqa: ANN003
         ],
         "domainMode": "blocklist",
         "domains": ["game-online.example"],
+        "categoryRules": {"giao_duc": "allow", "giai_tri": "allow", "mang_xa_hoi": "block", "tro_choi": "allow", "khong_phu_hop_lua_tuoi": "block", "chua_phan_loai": "allow"},
+        "allowDomains": [],
         "notifyNewApps": True,
     }
     base.update(overrides)

@@ -25,7 +25,7 @@ export function Topbar({ title, actions }: Props) {
   return (
     <header className="flex min-h-12 flex-wrap items-center justify-between gap-3">
       <h1 className="text-[26px] font-bold tracking-tight">{title}</h1>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5 print:hidden">
         {actions}
         <ChildPicker />
         <Link

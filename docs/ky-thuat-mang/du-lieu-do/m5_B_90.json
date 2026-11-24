@@ -1,0 +1,52 @@
+{
+  "scenario": "B",
+  "outage_s": 90.0,
+  "counted_seconds_during_outage": 100.1,
+  "outbox_rows_at_end_of_outage": 0,
+  "failed_sync_attempts_logged": 3,
+  "sync_before_restore": "2026-11-17T03:44:07.269450+00:00",
+  "recovery_first_sync_s": 24.400032399993506,
+  "recovery_outbox_empty_s": 24.400032399993506,
+  "recovery_chime_reconnected_s": 9.401990300000762,
+  "agent_counted_total_s": 130.1,
+  "expected_whole_minutes": 2,
+  "server_minutes": 2,
+  "log": [
+    [
+      0.2,
+      "Kênh chuông đang ngắt (no close frame received or sent). Thử lại sau 3 giây."
+    ],
+    [
+      5.2,
+      "Kênh chuông đang ngắt ([WinError 1225] The remote computer refused the network connection). Thử lại sau 6 giây."
+    ],
+    [
+      13.2,
+      "Kênh chuông đang ngắt ([WinError 1225] The remote computer refused the network connection). Thử lại sau 12 giây."
+    ],
+    [
+      27.2,
+      "Kênh chuông đang ngắt ([WinError 1225] The remote computer refused the network connection). Thử lại sau 24 giây."
+    ],
+    [
+      42.0,
+      "Chưa kết nối được máy chủ (ConnectError: All connection attempts failed). Vẫn đang đếm giờ, sẽ gửi bù sau."
+    ],
+    [
+      53.2,
+      "Kênh chuông đang ngắt ([WinError 1225] The remote computer refused the network connection). Thử lại sau 48 giây."
+    ],
+    [
+      54.1,
+      "Chưa kết nối được máy chủ (ConnectError: All connection attempts failed). Vẫn đang đếm giờ, sẽ gửi bù sau."
+    ],
+    [
+      76.1,
+      "Chưa kết nối được máy chủ (ConnectError: All connection attempts failed). Vẫn đang đếm giờ, sẽ gửi bù sau."
+    ],
+    [
+      101.3,
+      "Đã nối kênh chuông với máy chủ."
+    ]
+  ]
+}

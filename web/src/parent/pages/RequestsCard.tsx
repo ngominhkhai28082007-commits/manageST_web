@@ -59,9 +59,9 @@ export function RequestsCard({ childId }: { childId: string }) {
                 : 'Máy này đã gỡ app hoặc đã thu hồi đồng thuận nên không gửi lệnh được.'
             return (
               <li key={r.id} className="flex flex-col gap-3 border-t border-line py-3.5 first:border-t-0 first:pt-0">
-                <div className="flex items-center gap-3.5">
+                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
                   <Avatar name={childName} />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-[1_1_160px]">
                     <p className="text-[15px] font-semibold">
                       {childName} xin thêm {formatDuration(r.minutes ?? 0)}
                     </p>
@@ -70,7 +70,7 @@ export function RequestsCard({ childId }: { childId: string }) {
                     </p>
                   </div>
                   {isPending ? (
-                    <div className="flex shrink-0 gap-2">
+                    <div className="ml-auto flex shrink-0 gap-2">
                       <Button size="sm" onClick={() => dispatch({ type: 'rejectRequest', requestId: r.id })}>
                         Từ chối
                       </Button>

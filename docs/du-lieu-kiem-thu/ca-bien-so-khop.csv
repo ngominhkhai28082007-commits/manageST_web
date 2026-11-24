@@ -1,0 +1,15 @@
+﻿ten_mien_truy_van,ky_vong_khi_chan_facebook.com,ly_do
+FACEBOOK.COM,chan,chữ hoa; tên miền không phân biệt hoa thường (RFC 4343)
+Www.Facebook.Com,chan,"chữ hoa lẫn thường, có tên miền con"
+facebook.com.,chan,dấu chấm cuối là tên miền tuyệt đối (FQDN)
+www.facebook.com.,chan,tên miền con kèm dấu chấm cuối
+  facebook.com  ,chan,"khoảng trắng hai đầu (web cắt, DNS thật không có)"
+a.b.c.d.facebook.com,chan,nhiều cấp tên miền con
+facebook.com.vn,cho_phep,"miền gốc khác (.vn), không phải tên miền con"
+xn--facebook-n3a.example,cho_phep,tên punycode trông giống nhưng là miền khác
+com,cho_phep,"chỉ có đuôi, không phải tên miền bị chặn"
+,cho_phep,chuỗi rỗng không được làm sập bộ lọc
+localhost,cho_phep,"tên một nhãn, không phải tên miền công khai"
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example,cho_phep,nhãn dài đúng 63 ký tự (giới hạn của một nhãn)
+-bad-.example,cho_phep,"nhãn bắt đầu bằng gạch nối không hợp lệ: không chặn nhầm, chỉ nên bỏ qua"
+use-application-dns.net,nxdomain_canary,tên miền canary của Firefox: trả NXDOMAIN để tắt DoH tự động

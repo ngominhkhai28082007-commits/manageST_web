@@ -1,4 +1,5 @@
 import { addMinutes, dateOf, dayKeyOf, shiftDays } from '../lib/time.ts'
+import { DEFAULT_CATEGORY_RULES, DEMO_DOMAIN_CATEGORIES } from './categories.ts'
 import type {
   AppEntry,
   AppState,
@@ -70,6 +71,8 @@ export function createDefaultPolicy(): Policy {
     apps: [],
     domainMode: 'blocklist',
     domains: [],
+    categoryRules: { ...DEFAULT_CATEGORY_RULES },
+    allowDomains: [],
     notifyNewApps: true,
   }
 }
@@ -84,6 +87,8 @@ function createPolicyAn(): Policy {
     apps: structuredClone(APPS),
     domainMode: 'blocklist',
     domains: [...BLOCKED_DOMAINS],
+    categoryRules: { ...DEFAULT_CATEGORY_RULES },
+    allowDomains: [],
     notifyNewApps: true,
   }
 }
@@ -138,6 +143,9 @@ function domainsOf(values: number[]): Record<string, number> {
 
 const FACTORS = [0.62, 0.85, 0.7, 0.55, 0.8, 0.9, 0.75, 0.66]
 
+/** Số lần bị chặn 6 ngày trước hôm nay (cũ nhất trước), để màn Báo cáo có số liệu mẫu. */
+const RECENT_BLOCKED = [1, 0, 3, 1, 0, 2]
+
 function createUsageAn(): UsageDay[] {
   const today = dateOf(SEED_NOW)
   const days: UsageDay[] = []
@@ -148,10 +156,11 @@ function createUsageAn(): UsageDay[] {
         date,
         byApp: { 'app-game-a': 50, 'app-browser': 40, 'app-online-learning': 25, 'app-video': 20 },
         byDomain: { [D.hoc]: 35, [D.tin]: 18, [D.video]: 12, [D.tra]: 6 },
+        blocked: 2,
       })
     } else if (back <= 6) {
       const recent = RECENT[6 - back]!
-      days.push({ date, byApp: appsFromGroups(recent.groups), byDomain: domainsOf(recent.domains) })
+      days.push({ date, byApp: appsFromGroups(recent.groups), byDomain: domainsOf(recent.domains), blocked: RECENT_BLOCKED[6 - back] })
     } else {
       const quota = ['T7', 'CN'].includes(dayKeyOf(`${date}T00:00:00`)) ? 300 : 240
       const total = Math.round((quota * FACTORS[back % FACTORS.length]!) / 5) * 5
@@ -261,6 +270,7 @@ export function createSeed(): AppState {
     ],
     devices: createDevices(),
     policies: { 'child-an': createPolicyAn(), 'child-minh': createDefaultPolicy() },
+    domainCategories: { ...DEMO_DOMAIN_CATEGORIES },
     usage: { 'child-an': createUsageAn(), 'child-minh': [] },
     requests: createRequests(),
     commands: createCommands(),

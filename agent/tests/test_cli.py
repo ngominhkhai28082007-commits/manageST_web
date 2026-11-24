@@ -25,8 +25,10 @@ def paired(tmp_path: Path) -> AgentConfig:
 def use_server(monkeypatch: pytest.MonkeyPatch, handler) -> list[str]:  # noqa: ANN001
     calls: list[str] = []
 
-    def fake(base_url: str, token: str | None = None) -> ServerClient:
+    def fake(base_url: str, token: str | None = None, **_kwargs: object) -> ServerClient:
         def recording(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/enroll/refresh":
+                return httpx.Response(200, json={"accessToken": "ogka_acc", "expiresIn": 900})  # xin token truy cập (E2)
             calls.append(f"{request.method} {request.url.path}")
             return handler(request)
 
@@ -89,3 +91,18 @@ def test_status_reports_a_paired_machine(tmp_path: Path, capsys: pytest.CaptureF
     out = capsys.readouterr().out
     assert "đang được quản lý" in out and "http://server" in out
     assert "ogk_tok" not in out  # không bao giờ in token ra màn hình
+
+
+def test_run_samples_often_enough_to_lock_within_5_seconds(tmp_path: Path) -> None:
+    """Đề F1.2: hết khung cho phép thì khóa trong 5 giây. Chu kỳ lấy mẫu mặc định không được dài hơn 5 giây."""
+    args = cli.build_parser().parse_args(["--data-dir", str(tmp_path), "run"])
+    config = cli._config(args)
+    assert config.sample_seconds == AgentConfig(data_dir=tmp_path).sample_seconds == 5.0
+    assert config.sample_seconds <= 5
+
+
+def test_real_blocking_is_off_unless_asked_for(tmp_path: Path) -> None:
+    """Chặn thật chỉ bật khi chạy `run --enforce`: lỗi lúc phát triển không được đóng nhầm ứng dụng trên máy thật."""
+    parser = cli.build_parser()
+    assert parser.parse_args(["--data-dir", str(tmp_path), "run"]).enforce is False
+    assert parser.parse_args(["--data-dir", str(tmp_path), "run", "--enforce"]).enforce is True

@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, Inbox, LayoutDashboard, LayoutGrid, ScrollText, ShieldCheck, Users } from 'lucide-react'
+import { CalendarDays, ChartColumn, Inbox, KeyRound, LayoutDashboard, LayoutGrid, ScrollText, ShieldCheck, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type NavItem = {
@@ -19,4 +19,5 @@ export const NAV_ITEMS: NavItem[] = [
   { path: 'bao-cao', label: 'Báo cáo', icon: ChartColumn },
   { path: 'nhat-ky', label: 'Nhật ký truy cập', icon: ScrollText },
   { path: 'chinh-sach', label: 'Cài đặt và đồng thuận', icon: ShieldCheck },
+  { path: 'tai-khoan', label: 'Tài khoản và bảo mật', icon: KeyRound },
 ]

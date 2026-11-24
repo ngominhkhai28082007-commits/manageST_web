@@ -8,7 +8,7 @@ Giao diện web của hệ thống quản lý thời gian sử dụng màn hình
 | Lệnh | Dữ liệu | Cần máy chủ? |
 |---|---|---|
 | `npm run dev` | "Máy chủ giả" trong trình duyệt (`localStorage`), có dữ liệu mẫu và đồng hồ giả | Không |
-| `npm run dev:api` | OGK-Server thật qua HTTP và WebSocket (địa chỉ trong `.env.api`) | Có: chạy `server/` trước (xem `server/README.md`) |
+| `npm run dev:api` | OGK-Server thật qua HTTP và WebSocket, gọi cùng nguồn `/api` qua proxy của Vite tới `http://127.0.0.1:8000` (đổi bằng `OGK_API_TARGET`) để cookie phiên phụ huynh đi kèm | Có: chạy `server/` trước (xem `server/README.md`) |
 
 Mở `http://localhost:5173` (đúng là `localhost`, vì máy chủ chỉ cho phép địa chỉ này gọi API). Hai tab cạnh nhau (phụ huynh và máy trẻ)
 sẽ thấy nhau: bản giả đồng bộ qua `localStorage`, bản thật đồng bộ qua máy chủ.

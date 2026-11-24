@@ -1,0 +1,107 @@
+# Kết quả kiểm thử chặn tên miền và DNS (F2.3, F2.6, F2.7)
+
+> Đo ngày 23/11/2026 trên máy Windows 11. Phần lớn phép thử chạy ở **tài khoản quản trị** của người thử; riêng các phép thử
+> "trẻ có tự đổi được không" (mục F2.7-5) chạy bằng tài khoản `phuc` (người dùng tiêu chuẩn, `whoami` ra
+> `desktop-eusu2se\phuc`). Chỗ nào chưa kiểm chứng bằng thực nghiệm đều được đánh dấu.
+
+## Cơ chế
+
+Dịch vụ của agent chạy dưới tài khoản SYSTEM, mở DNS proxy ở `127.0.0.1:53` và `[::1]:53`, rồi trỏ DNS của card mạng đang dùng
+về proxy. Tên miền nằm trong danh sách chặn (và mọi tên miền con của nó) được trả lời `NXDOMAIN` kèm bản ghi SOA với thời gian
+lưu đệm âm 30 giây, để khi phụ huynh cho mở lại thì máy trẻ vào được nhanh. Tên không bị chặn được chuyển tiếp lên máy DNS vốn
+đang dùng.
+
+Để truy vấn không đi vòng qua proxy, trình cài đặt thêm ba luật tường lửa chặn chiều đi ra của UDP 53, TCP 53 và TCP 853
+(DNS-over-TLS) cho tiến trình của người dùng đăng nhập, đồng thời đặt chính sách tắt DNS-over-HTTPS cho Chrome, Edge, Brave
+và Firefox.
+
+## Kết quả đo
+
+| Phép thử | Kết quả |
+|---|---|
+| Dịch vụ `GioXanhAgent`; DNS của Wi-Fi | `RUNNING`; `{127.0.0.1}` |
+| Dừng rồi bật lại dịch vụ | DNS về `8.8.8.8, 8.8.4.4` rồi lại về `127.0.0.1` |
+| `nslookup example.org` (đã chặn) | `Non-existent domain` |
+| `nslookup example.com` (không chặn) | Có địa chỉ IP |
+| `nslookup example.org 8.8.8.8` (hỏi thẳng DNS ngoài, F2.7) | `DNS request timed out`, do tường lửa chặn; bản TCP (`nslookup -vc`) cũng bị chặn |
+| 3 luật tường lửa `GioXanh-DNS-UDP`, `GioXanh-DNS-TCP`, `GioXanh-DoT` | `Enabled`, `Outbound`, `Block` |
+| `taskkill /F` tiến trình dịch vụ, lần hỏng thứ 2 trong ngày (M5; chờ 5 giây theo Service Recovery) | Proxy ngừng trả lời sau 244 ms; dịch vụ `RUNNING` với PID mới (`37632` thành `404`) sau **5,5 giây**. Mốc proxy trả lời lại không đo được lần này (lỗi script, đã sửa) |
+| `taskkill /F` lần hỏng thứ 3 trong ngày (M5; chờ 60 giây) | Proxy ngừng sau 306 ms; dịch vụ `RUNNING` (PID `404` thành `37988`) sau **60,6 giây**; proxy trả lời lại sau 63,3 giây; tên bị chặn ra NXDOMAIN lại ngay khi proxy trả lời (63,3 giây). Cửa sổ mất DNS: **63 giây** |
+| DNS của card mạng trong lúc proxy chết (M5) | Vẫn là `127.0.0.1` (dịch vụ chết ngang thì không có ai trả DNS về), nên cả máy không phân giải được tên nào trong cả khoảng đó |
+| 882 truy vấn A, AAAA, HTTPS qua `127.0.0.1` và `::1` trong 76 giây cho `www.youtube.com`, `youtube.com`, `m.youtube.com` (đã chặn) | 0 truy vấn lọt qua |
+| `getaddrinfo` và `Resolve-DnsName` cho các tên YouTube, 3 vòng | 9/9 lần bị chặn |
+| Edge hồ sơ mới, tải `https://www.youtube.com` hai lần | Cả hai lần `ERR_NAME_NOT_RESOLVED` |
+| Edge cửa sổ InPrivate, mở địa chỉ chưa từng truy cập | Bị chặn |
+| Tài khoản `phuc`: `Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ServerAddresses 8.8.8.8` (F2.7-5) | Từ chối: `Access to a CIM resource was not available to the client`, `PermissionDenied`, `MI RESULT 2` (cả IPv4 lẫn IPv6) |
+| Tài khoản `phuc`: `Get-DnsClientServerAddress` ngay sau đó | Vẫn là `{127.0.0.1}`, DNS không bị đổi |
+| Tài khoản `phuc`: `sc.exe stop GioXanhAgent` | `OpenService FAILED 5: Access is denied`, không tắt được dịch vụ |
+| Tài khoản `phuc`: `Get-Content C:\ProgramData\OGK-Agent\agent.db` | `UnauthorizedAccessException`, `Access to the path ... is denied`, không đọc được sổ tay chứa token |
+| Tài khoản `phuc`: `Set-Content C:\ProgramData\OGK-Agent\thu.txt` (tạo file mới, F5.7) | `Access to the path ... is denied`, `UnauthorizedAccessException` |
+| Tài khoản `phuc`: `Remove-Item C:\ProgramData\OGK-Agent\local_api.json` (xóa, F5.7) | `Cannot remove item ...: Access to the path ... is denied` |
+| Tài khoản `phuc`: `Set-Content C:\ProgramData\OGK-Agent\local_api.json` (ghi đè, F5.7) | `Access to the path ... is denied` |
+| `icacls C:\ProgramData\OGK-Agent` (F5.7) | `BUILTIN\Users:(RX)` chỉ trên thư mục (không kế thừa xuống tệp); `Administrators` và `SYSTEM` `(OI)(CI)(F)` toàn quyền |
+| `icacls` trên `local_api.json` và `agent.db` (F5.7) | `local_api.json`: `Users:(R)` chỉ đọc; `agent.db`: tài khoản `phuc` không đọc được cả bảng quyền (`Access is denied`) |
+| Tài khoản `phuc`: `nslookup example.org` và `nslookup example.org 8.8.8.8` | `Non-existent domain` và hết thời gian chờ |
+| Chrome, `chrome://policy` (F2.6) | `DnsOverHttpsMode = off`, nguồn Platform, phạm vi Machine, mức Mandatory, trạng thái OK |
+| Chrome, Cài đặt > Bảo mật > "Sử dụng DNS bảo mật" (F2.6, cố bật DoH) | Công tắc tắt và bị khóa, có biểu tượng "do tổ chức quản lý" nên không bật được |
+| Chrome, mở `https://dns.google/resolve?name=example.org` (F2.6, thử vượt) | `DNS_PROBE_STARTED`, không tìm thấy địa chỉ máy chủ DoH |
+| `dns.google`, `cloudflare-dns.com`, `mozilla.cloudflare-dns.com`, `use-application-dns.net` qua `getaddrinfo` | Cả bốn đều bị chặn |
+| `nslookup www.google.com 127.0.0.1` (F2.5, sau bản sửa ổ cắm UDP) | `Name: forcesafesearch.google.com`, `Aliases: www.google.com` |
+| `nslookup www.bing.com 127.0.0.1` (F2.5) | `Name: strict.bing.com`, `Aliases: www.bing.com` |
+| `nslookup duckduckgo.com 127.0.0.1` (F2.5) | `Name: safe.duckduckgo.com`, `Aliases: duckduckgo.com` |
+| `nslookup example.com 127.0.0.1` (F2.5, đối chứng, không nằm trong danh sách ép) | Địa chỉ bình thường, không có `Aliases` |
+| Chrome ẩn danh, `google.com/preferences` (F2.5) | Mục "Tìm kiếm an toàn" có biểu tượng ổ khóa và ghi "Tính năng lọc đang bật", không có công tắc để tắt |
+| Edge InPrivate, `bing.com/account/general` (F2.5) | Mục SafeSearch không có lựa chọn nào để đổi; dòng giải thích ghi "Your country or region requires a strict Bing SafeSearch setting" |
+| Cùng trang Bing, sau khi `sc.exe stop GioXanhAgent` (đối chứng F2.5; DNS về `8.8.8.8, 8.8.4.4`) | Hiện đủ ba lựa chọn Strict, Moderate, Off và đang để Moderate: việc khóa SafeSearch ở Bing là do proxy, không phải quy định quốc gia |
+| Chrome hồ sơ chính, mở một video YouTube (đã chặn, F2.6) | Khung trang hiện từ bộ nhớ đệm, nhưng video không phát được và báo "Couldn't reach YouTube" |
+
+## Giới hạn đã biết
+
+1. **Kết nối và bộ đệm có sẵn.** Chặn ở DNS ngăn kết nối *mới* tới tên miền bị chặn. Trong hồ sơ trình duyệt chính, trang đã nằm
+   trong bộ nhớ đệm hoặc kết nối đang mở trước khi chặn vẫn có thể hiện khi tải lại, cho tới khi xóa bộ nhớ đệm hoặc đóng kết
+   nối. Trên hồ sơ mới hoặc InPrivate thì bị chặn đúng. Trường hợp cụ thể đã gặp: hồ sơ chính của Chrome và Edge đã đăng ký
+   Service Worker của `www.youtube.com` từ trước, nên khung trang vẫn hiện khi tải lại từ bộ nhớ cục bộ, không cần hỏi DNS;
+   nội dung cần mạng (luồng video từ `googlevideo.com`) thì không tải được. Ảnh xem trước (`i.ytimg.com`) và API
+   (`youtubei.googleapis.com`) vẫn phân giải được vì chưa nằm trong danh sách chặn; muốn chặn cả khung trang thì thêm hai tên
+   miền đó. Đây là suy luận từ dấu vết trong hồ sơ trình duyệt, chưa kiểm chứng từ bên trong trình duyệt.
+2. **Chỉ chặn theo tên miền với HTTPS.** Không chặn riêng được một đường dẫn (ví dụ `youtube.com/shorts`) vì nội dung HTTPS
+   không được giải mã. Chặn theo đường dẫn chỉ áp dụng cho trang `http://`.
+3. **Quyền quản trị.** Quản trị viên đổi được DNS của card mạng, tắt được luật tường lửa và dịch vụ. Vì vậy tài khoản của trẻ
+   phải là người dùng tiêu chuẩn (trình cài kiểm tra và cảnh báo qua `--child-user`).
+4. **Luật tường lửa chỉ áp cho tiến trình của người dùng đăng nhập.** Truy vấn do dịch vụ DNS Client của Windows (chạy dưới
+   `NetworkService`) gửi đi không nằm trong luật. **Đã kiểm chứng (23/11, 13:38):** sau khi máy kết nối lại Wi-Fi
+   (`HCMUS-Public 2`, lúc 13:30:37), DNS của card quay về `10.126.0.1` do mạng cấp; lúc đó `getaddrinfo` phân giải được cả
+   `example.org` và `www.youtube.com` (đã chặn) trong khi `nslookup` vẫn hết giờ vì luật tường lửa. Nghĩa là chỉ cần DNS của card
+   không còn là `127.0.0.1` thì tên bị chặn lọt qua. Bản agent lúc đó chỉ trỏ DNS một lần lúc khởi động, nên bộ lọc im lặng ngừng
+   hoạt động cho tới khi dịch vụ khởi động lại; đổi mạng xảy ra mà không cần ai làm gì. **Đã sửa:** `DnsKeeper` (system_dns.py) kiểm
+   DNS của card mỗi 15 giây khi proxy đang trả lời, card nào không còn trỏ về proxy thì trỏ lại (card mới xuất hiện được ghi vào bản
+   sao lưu để lúc trả lại còn biết trả về đâu), và đưa DNS do mạng mới cấp lên đầu danh sách thượng nguồn của proxy. Có test. **Đã thử
+   lại trên máy thật (23/11, 14:02):** `Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ResetServerAddresses` (giả lập mạng đổi)
+   làm DNS về `10.126.0.1`; `service.log` ghi `DNS của Wi-Fi không còn trỏ về proxy (mạng đổi?): đã trỏ lại.` lúc 14:02:42, không
+   khởi động lại gì; sau đó DNS là `127.0.0.1` và `example.org`, `www.youtube.com` lại báo "No such host is known".
+5. **Phạm vi.** VPN, thiết bị khác trong mạng, và trình duyệt không nằm trong danh sách đã tắt DoH không bị luật này chặn.
+6. **Điều kiện hoạt động.** Agent chỉ chặn khi biểu tượng khay đang chạy (quá 60 giây không thấy thì tự tạm dừng, đúng yêu cầu
+   minh bạch).
+7. **Thời gian tự sống lại của dịch vụ (M5).** Service Recovery chạy lại dịch vụ sau 5 giây ở lần hỏng thứ 1 và 2, nhưng **60 giây ở lần
+   thứ 3** (số lần hỏng chỉ đếm lại sau 24 giờ không hỏng). Trong lúc dịch vụ chết ngang, DNS của card vẫn trỏ vào proxy đã chết nên
+   cả máy không vào được trang nào (đã đo: 63 giây ở lần thứ 3; ước tính cỡ 8 giây ở lần 1 và 2 = 5,5 giây dựng lại dịch vụ cộng
+   khoảng 2,6 giây để proxy trả lời, con số này **suy ra, chưa đo trọn**). Chỉ quản trị viên mới tắt ngang được tiến trình SYSTEM;
+   với trẻ thì chỉ gặp khi chương trình tự sập. Cách giảm: đặt lần hỏng thứ 3 cũng chờ 5 giây, hoặc rút ngắn thời gian đếm lại.
+
+## Lỗi gặp phải và đã sửa
+
+- **Trình cài đặt dừng giữa chừng.** `Remove-NetFirewallRule -ErrorAction SilentlyContinue` vẫn trả mã thoát 1 khi luật chưa tồn
+  tại, nên `install-service` dừng trước khi thêm luật tường lửa và khởi động dịch vụ. Đã thêm `; exit 0` (commit `39e596d`);
+  lần cài lại chạy trọn một mạch.
+- **Ổ cắm UDP của proxy ngừng nhận gói.** Với asyncio (Proactor, Python 3.12.10), một lần nhận gói thất bại khiến ổ cắm UDP
+  ngừng nhận vĩnh viễn, trong khi TCP vẫn tốt. Khi DNS máy trỏ vào proxy, mọi tên miền đều không phân giải. Nguyên nhân cơ chế
+  đã xác nhận bằng mã nguồn (`proactor_events.py`, hàm `_loop_reading`) và một test tái hiện. Đã thêm khả năng tự hồi phục: kiểm
+  và mở lại ổ cắm khi có lỗi, người gác kiểm mỗi 10 giây, và nếu mở lại 3 lần vẫn hỏng thì trả DNS về như cũ để máy không mất
+  mạng; lỗi được ghi cảnh báo vào `service.log` (commit `12427f1`).
+- **Nguyên nhân thật của lỗi nhận gói (`service.log`, 23/11 lúc 12:46).** Lần sau đó người gác ghi được: `ConnectionResetError
+  10054` khi proxy nhận gói. Đây là hành vi của Windows: proxy trả lời một máy hỏi đã đóng cổng (ví dụ `nslookup` đã hết giờ và
+  thoát) nên nhận ICMP "cổng không tồn tại", và lần nhận gói kế tiếp của chính proxy báo 10054. Test ở mức hệ điều hành xác nhận
+  ổ cắm UDP trần cũng bị. Tiếp đó việc mở lại ổ cắm báo `WinError 10048` (cổng còn bị giữ) 15 lần liền: asyncio quăng ngoại lệ ngay
+  lúc đóng nên ổ cắm cũ không bao giờ được đóng, người gác bỏ cuộc và trả DNS về `8.8.8.8` (cơ chế tự cứu hoạt động đúng, máy không
+  mất mạng, chỉ tạm thời không lọc). Đã sửa hai chỗ: tắt `SIO_UDP_CONNRESET` trên ổ cắm để Windows không báo 10054 giả, và proxy tự
+  tạo ổ cắm UDP để đóng thẳng khi mở lại. Chưa thử lại trên máy thật sau bản sửa.

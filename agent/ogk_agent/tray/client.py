@@ -75,5 +75,15 @@ class LocalClient:
     def cancel_request(self, request_id: str) -> dict:
         return self._call("POST", f"/requests/{request_id}/cancel")
 
+    def my_missions(self) -> list[dict]:
+        return self._call("GET", "/missions/mine")
+
+    def mission_done(self, mission_id: str) -> dict:
+        return self._call("POST", f"/missions/{mission_id}/done")
+
     def uninstall(self) -> dict:
         return self._call("POST", "/uninstall")
+
+    def send_sample(self, sample: dict) -> dict:
+        """Lát 4: gửi mẫu cảm biến (ứng dụng trước nhất, rảnh tay, máy khóa) cho agent đang chạy ở session 0."""
+        return self._call("POST", "/sample", sample)

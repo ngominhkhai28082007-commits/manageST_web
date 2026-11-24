@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { LinkButton } from '../components/ui/LinkButton.tsx'
 import { OtpInput } from '../components/ui/OtpInput.tsx'
-import { validatePairingCode } from '../data/validation.ts'
+import { PAIRING_LENGTH, normalizePairingCode, validatePairingCode } from '../data/validation.ts'
 import { WindowTitleBar } from './ChildWindow.tsx'
 
 /** none: chưa có mã nào để nhập. code: nhập mã. consent: đọc và quyết định. agreed / declined: đã xong. */
@@ -39,14 +39,14 @@ export function PairingView(props: Props) {
   const [lastTried, setLastTried] = useState<string | null>(null)
   const [understood, setUnderstood] = useState(false)
 
-  const formatError = code.length === 6 ? null : validatePairingCode(code)
+  const formatError = validatePairingCode(code)
   const serverError = codeError && lastTried === code ? codeError : undefined
 
   let body: ReactNode
   if (phase === 'none') {
     body = (
       <Message title="Chưa có mã ghép nối nào" actions={<LinkButton to="/may-tre">Về màn hình máy</LinkButton>}>
-        Nhờ bố mẹ mở mục “Trẻ em và thiết bị”, chọn “Thêm thiết bị” để lấy mã gồm 6 số. Sau đó bạn quay lại đây để nhập.
+        Nhờ bố mẹ mở mục “Trẻ em và thiết bị”, chọn “Thêm thiết bị” để lấy mã gồm 8 ký tự. Sau đó bạn quay lại đây để nhập.
       </Message>
     )
   } else if (phase === 'code') {
@@ -63,11 +63,19 @@ export function PairingView(props: Props) {
         <div>
           <h1 className="text-[28px] font-bold tracking-tight">Nhập mã ghép nối</h1>
           <p className="mt-1.5 text-sm text-muted">
-            Mã gồm 6 số, bố mẹ đọc trên màn hình của bố mẹ.
+            Mã gồm 8 ký tự (chữ và số), bố mẹ đọc trên màn hình của bố mẹ.
             {deviceName ? ` Máy này sẽ được ghép là “${deviceName}”.` : ''}
           </p>
         </div>
-        <OtpInput value={code} onChange={setCode} label="Mã ghép nối 6 số" invalid={Boolean(serverError)} autoFocus />
+        <OtpInput
+          value={code}
+          onChange={(next) => setCode(normalizePairingCode(next))}
+          length={PAIRING_LENGTH}
+          charset="code"
+          label="Mã ghép nối 8 ký tự"
+          invalid={Boolean(serverError)}
+          autoFocus
+        />
         <p role="alert" className="min-h-5 text-sm font-semibold text-danger">
           {serverError}
         </p>

@@ -1,4 +1,4 @@
-"""Các cửa sổ cho trẻ (tkinter): Đồng hồ, Xin thêm giờ, Màn hình minh bạch, Cài đặt và đồng thuận.
+"""Các cửa sổ cho trẻ (tkinter): Đồng hồ, Xin thêm giờ, Màn hình minh bạch, Cài đặt và đồng thuận, Ứng dụng bị chặn.
 
 Mỗi cửa sổ chỉ vẽ và gửi lệnh; dữ liệu và việc gọi agent do `TrayApp` (app.py) lo. Cửa sổ nào cũng là cửa sổ bình thường, hiện rõ,
 có thể đóng bằng nút X: đóng cửa sổ không làm biểu tượng ở khay biến mất (Quy định 4)."""
@@ -152,8 +152,11 @@ class ClockWindow(BaseWindow):
         row.pack(anchor="w", pady=(14, 0))
         button(row, "Xin thêm giờ", self.app.open_request, f, primary=True).pack(side="left")
         button(row, "Màn hình minh bạch", self.app.open_transparency, f).pack(side="left", padx=(8, 0))
+        self.missions_link = tk.Label(b, text="Nhiệm vụ của bạn", font=f.bold, fg=PRIMARY, bg=WHITE, cursor="hand2")
+        self.missions_link.pack(anchor="w", pady=(10, 0))
+        self.missions_link.bind("<Button-1>", lambda _e: self.app.open_missions())
         link = tk.Label(b, text="Cài đặt và đồng thuận", font=f.body, fg=PRIMARY, bg=WHITE, cursor="hand2")
-        link.pack(anchor="w", pady=(10, 0))
+        link.pack(anchor="w", pady=(6, 0))
         link.bind("<Button-1>", lambda _e: self.app.open_settings())
 
     def refresh(self) -> None:
@@ -182,12 +185,19 @@ class ClockWindow(BaseWindow):
             message, tone = "Máy này đã ngừng được quản lý. Giờ Xanh không ghi gì nữa.", "offline"
         elif remaining is None:
             message, tone = "Đang chờ bố mẹ đặt chính sách. Chưa có giờ nào bị giới hạn.", "offline"
+        elif view.get("pausedUntil") and decision.get("state") == "allow":
+            message, tone = decision["reason"], "offline"  # tạm nghỉ của bố mẹ: báo bình thường, không phải cảnh báo
+            note = "Thời gian vẫn được ghi như mọi khi. Ứng dụng và trang web bị chặn vẫn bị chặn."
         elif decision.get("state") in ("remind", "block"):
             message, tone = decision["reason"], decision["state"]
             if decision["state"] == "block" and not view.get("enforcing"):
                 note = "Bản này chưa khóa máy thật: nó chỉ báo cho bạn biết."
+            elif decision["state"] == "block" and decision.get("scope") == "device":
+                note = "Máy sẽ tự khóa lại sau ít giây. Bạn vẫn xin thêm giờ được ở nút bên dưới."
         self._set_notice(message, note, tone)
 
+        todo = [m for m in text.open_missions(self.app.missions) if m["status"] == "open"]
+        self.missions_link.config(text=f"Nhiệm vụ của bạn ({len(todo)} việc đang chờ)" if todo else "Nhiệm vụ của bạn")
         lock = (view or {}).get("upcomingLock")
         self.upcoming.config(text=f"Sắp tới: {lock['name']} từ {lock['from']}." if lock else "")
         pending = text.pending_time_request(self.app.requests)
@@ -217,6 +227,54 @@ class ClockWindow(BaseWindow):
             self.notice_note.pack(anchor="w", pady=(4, 0))
         self.notice_text.pack(anchor="w")
         self.notice.pack(anchor="w", fill="x", pady=(12, 0), before=self.info)
+
+
+# ---- Nhiệm vụ (đề F1, điểm cộng) ---------------------------------------------------------------------------
+
+
+class MissionsWindow(BaseWindow):
+    """Danh sách nhiệm vụ bố mẹ giao. Làm xong thì bấm "Xong rồi"; bố mẹ duyệt là được cộng giờ."""
+
+    title = "Nhiệm vụ"
+
+    def build(self) -> None:
+        f = self.fonts
+        label(self.body, "Làm xong nhiệm vụ bố mẹ giao để được thêm giờ.", font=f.body, colour=MUTED, wrap=320)
+        self.list = tk.Frame(self.body, bg=WHITE)
+        self.list.pack(anchor="w", fill="x", pady=(8, 0))
+        self.error = label(self.body, "", font=f.body, colour=DANGER, wrap=320)
+        self.error.pack_forget()
+        self._shown: list[tuple] = []
+        self.app.refresh_missions()
+
+    def refresh(self) -> None:
+        missions = text.open_missions(self.app.missions)
+        shown = [(m["id"], m["status"]) for m in missions]
+        if shown == self._shown:
+            return  # không vẽ lại khi không đổi: nút đang bấm dở không bị mất
+        self._shown = shown
+        for child in self.list.winfo_children():
+            child.destroy()
+        if not missions:
+            label(self.list, "Chưa có nhiệm vụ nào.", font=self.fonts.body, colour=MUTED)
+        for mission in missions:
+            row = tk.Frame(self.list, bg=GRAY_SOFT, padx=12, pady=10)
+            row.pack(anchor="w", fill="x", pady=(0, 6))
+            label(row, mission["title"], font=self.fonts.bold, wrap=300, bg=GRAY_SOFT)
+            label(row, f"+{mission['minutes']} phút · {text.MISSION_STATUS.get(mission['status'], '')}", font=self.fonts.small, colour=MUTED, bg=GRAY_SOFT)
+            if mission["status"] == "open":
+                done = button(row, "Xong rồi", lambda m=mission["id"]: self._done(m), self.fonts, primary=True)
+                done.pack(anchor="w", pady=(6, 0))
+        self.place()
+
+    def _done(self, mission_id: str) -> None:
+        self.error.pack_forget()
+        self.app.background(lambda: self.app.client.mission_done(mission_id), lambda _r: self.app.refresh_missions(), self._failed)
+
+    def _failed(self, error: Exception) -> None:
+        self.error.config(text=explain(error))
+        self.error.pack(anchor="w", pady=(6, 0))
+        self.app.refresh_missions()
 
 
 # ---- Xin thêm giờ -------------------------------------------------------------------------------------------
@@ -349,6 +407,7 @@ class TransparencyWindow(BaseWindow):
         self.today = self._tab("Hôm nay", (("what", "Mục", 300), ("value", "Thời gian", 140)))
         self.week = self._tab("7 ngày", (("day", "Ngày", 120), ("used", "Đã dùng", 160), ("quota", "Quota", 160)))
         self.views = self._tab("Bố mẹ đã xem", (("at", "Lúc", 100), ("action", "Việc", 160), ("detail", "Chi tiết", 200)))
+        self.clock = self._tab("Giờ máy", (("at", "Lúc", 100), ("detail", "Chi tiết", 360)))
         self.reqs = self._tab("Yêu cầu của bạn", (("kind", "Yêu cầu", 260), ("status", "Trạng thái", 180)))
         self.load()
 
@@ -375,6 +434,8 @@ class TransparencyWindow(BaseWindow):
         self._fill(self.today, self._today_rows(data))
         self._fill(self.week, [(d["label"], text.format_minutes(d["minutes"]), text.format_minutes(d["quota"])) for d in data.get("last7", [])])
         self._fill(self.views, [(text.day_time(v["at"]), v["action"], v["detail"]) for v in data.get("parentViews", [])] or [("", "Chưa có lần xem nào", "")])
+        # Bố mẹ thấy các lần giờ máy bị đổi trong nhật ký, nên bạn cũng thấy y như vậy (Quy định 4).
+        self._fill(self.clock, [(text.day_time(c["at"]), c["detail"]) for c in data.get("clockChanges", [])] or [("", "Giờ máy chưa bị đổi lần nào")])
         self._fill(self.reqs, [(text.describe_request(r), text.REQUEST_STATUS.get(r["status"], r["status"])) for r in data.get("requests", [])] or [("Bạn chưa gửi yêu cầu nào", "")])
 
     @staticmethod
@@ -447,3 +508,35 @@ class SettingsWindow(BaseWindow):
     def _uninstall_failed(self, error: Exception) -> None:
         self.uninstall_button.config(state="normal")
         self._say(explain(error), error=True)
+
+
+# ---- Ứng dụng bị chặn (đề F2.2: chặn thì nói rõ lý do, không đóng ứng dụng trong im lặng) --------------------------
+
+
+class BlockedAppWindow(BaseWindow):
+    title = "Ứng dụng bị chặn"
+    width = 380
+
+    def build(self) -> None:
+        f, b = self.fonts, self.body
+        self.heading = label(b, "", font=f.title, wrap=360)
+        label(b, "Bố mẹ đã đặt quy tắc cho ứng dụng này.", font=f.body, colour=MUTED, wrap=360, pady=(4, 8))
+        box = tk.Frame(b, bg=GRAY_SOFT, padx=12, pady=10)
+        box.pack(fill="x")
+        self.reason = label(box, "", font=f.body, wrap=330, bg=GRAY_SOFT)
+        self.what = label(b, "", font=f.small, colour=MUTED, wrap=360, pady=(8, 10))
+        row = tk.Frame(b, bg=WHITE)
+        row.pack(fill="x")
+        button(row, "Màn hình minh bạch", self.app.open_transparency, f).pack(side="left")
+        button(row, "Đã hiểu", self.close, f, primary=True).pack(side="right")
+
+    def refresh(self) -> None:
+        blocked = (self.app.status or {}).get("blockedApp") or {}
+        self.heading.config(text=f"{blocked.get('name') or blocked.get('app') or 'Ứng dụng'} đang bị chặn")
+        self.reason.config(text=blocked.get("reason", ""))
+        enforcing = (self.app.status or {}).get("enforcing")
+        self.what.config(
+            text="Giờ Xanh đã yêu cầu ứng dụng đóng lại. Nếu bạn đang làm dở, ứng dụng có thể hỏi bạn lưu bài trước."
+            if enforcing
+            else "Bản thử nghiệm: Giờ Xanh chưa đóng ứng dụng thật, chỉ ghi lại."
+        )

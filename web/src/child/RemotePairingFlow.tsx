@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError, api } from '../api/http.ts'
+import { deviceFingerprint } from '../api/session.ts'
 import { useRemote } from '../data/remote/useRemote.ts'
 import { PairingView } from './PairingView.tsx'
 import type { PairingPhase } from './PairingView.tsx'
@@ -12,11 +13,11 @@ type Claim = {
   notCollected: string[]
 }
 
-type Consent = { agreed: boolean; deviceToken?: string; deviceId?: string }
+type Consent = { agreed: boolean; refreshToken?: string; deviceId?: string }
 
 /**
  * Bản máy chủ thật của màn ghép nối, theo đúng hai bước của /enroll:
- *   1. POST /enroll/claim: gửi mã 6 số. Đúng thì nhận về nội dung để đọc và một claimToken dùng một lần.
+ *   1. POST /enroll/claim: gửi mã 8 ký tự kèm dấu vân tay của máy. Đúng thì nhận về nội dung để đọc và một claimToken dùng một lần.
  *   2. POST /enroll/consent: trẻ đồng ý hoặc không. CHỈ khi đồng ý, máy chủ mới trả token thiết bị (một lần duy nhất),
  *      và máy lưu lại token đó. Chưa đồng ý thì không có token, nên máy không gửi được gì lên máy chủ.
  */
@@ -31,7 +32,7 @@ export default function RemotePairingFlow() {
     setBusy(true)
     setError(undefined)
     try {
-      setClaim(await api<Claim>('POST', '/enroll/claim', { body: { code } }))
+      setClaim(await api<Claim>('POST', '/enroll/claim', { body: { code, deviceFingerprint: deviceFingerprint() } }))
       setPhase('consent')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Không thực hiện được. Hãy thử lại.')
@@ -46,8 +47,9 @@ export default function RemotePairingFlow() {
     setError(undefined)
     try {
       const reply = await api<Consent>('POST', '/enroll/consent', { body: { claimToken: claim.claimToken, agree } })
-      if (reply.agreed && reply.deviceToken && reply.deviceId) {
-        await remote.pair({ token: reply.deviceToken, deviceId: reply.deviceId })
+      if (reply.agreed && reply.refreshToken && reply.deviceId) {
+        // Chỉ giữ token làm mới; token truy cập 15 phút do api() tự xin khi cần (đề F5.4).
+        await remote.pair({ token: reply.refreshToken, deviceId: reply.deviceId })
         setPhase('agreed')
       } else {
         setPhase('declined')

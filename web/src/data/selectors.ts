@@ -1,7 +1,9 @@
 import { addMinutes, dateOf, dayKeyOf, formatClock, formatDate, formatDuration, minuteOfDay, minutesOfDay, shiftDays } from '../lib/time.ts'
+import { categoryOf } from './categories.ts'
 import { isScheduleActive } from './schedule.ts'
 import { REPORT_GROUPS, reportGroupOf } from './types.ts'
-import type { AppState, AuditEntry, ChildRequest, Device, ReportGroup, UsageDay } from './types.ts'
+import type { AppGroup, AppState, AuditEntry, ChildRequest, Device, DomainCategory, Mission, Policy, ReportGroup, UsageDay } from './types.ts'
+import { normalizeDomain } from './validation.ts'
 
 // Mọi màn hình chỉ đọc dữ liệu qua các hàm ở đây. Màn Tổng quan của phụ huynh và Màn hình minh bạch
 // của trẻ cùng gọi getChildDashboard, nên trẻ luôn thấy đúng những gì phụ huynh thấy (Quy định 4).
@@ -38,9 +40,27 @@ export function usedToday(s: AppState, childId: string): number {
   return day ? sum(Object.values(day.byApp)) : 0
 }
 
+/** Phút tính vào quota chung hôm nay: bỏ các nhóm "không tính vào quota" (đề F1.6). Giống máy chủ và agent. */
+export function countedToday(s: AppState, childId: string): number {
+  const policy = s.policies[childId]
+  const free = new Set(policy?.quotaFreeGroups ?? [])
+  const day = usageOf(s, childId, dateOf(s.now))
+  if (!day) return 0
+  if (free.size === 0) return sum(Object.values(day.byApp))
+  const groupOf = new Map((policy?.apps ?? []).map((a) => [a.id, a.group]))
+  return sum(Object.entries(day.byApp).map(([app, minutes]) => (free.has(groupOf.get(app) as AppGroup) ? 0 : minutes)))
+}
+
+/** Bộ đếm riêng của một nhóm ứng dụng hôm nay (đề F1.6). */
+export function groupUsedToday(s: AppState, childId: string, group: AppGroup): number {
+  const members = new Set((s.policies[childId]?.apps ?? []).filter((a) => a.group === group).map((a) => a.id))
+  const day = usageOf(s, childId, dateOf(s.now))
+  return day ? sum(Object.entries(day.byApp).map(([app, minutes]) => (members.has(app) ? minutes : 0))) : 0
+}
+
 /** Số phút còn lại hôm nay. Dùng quá quota thì là 0, không bao giờ âm. */
 export function remainingToday(s: AppState, childId: string): number {
-  return Math.max(0, quotaToday(s, childId) - usedToday(s, childId))
+  return Math.max(0, quotaToday(s, childId) - countedToday(s, childId))
 }
 
 function dateRange(s: AppState, days: number): string[] {
@@ -90,6 +110,14 @@ function daysOfRange(s: AppState, childId: string, range: UsageRange): UsageDay[
   const dates = new Set(dateRange(s, RANGE_DAYS[range]))
   return (s.usage[childId] ?? []).filter((u) => dates.has(u.date))
 }
+
+/** Số lần bị chặn trong khoảng (đề F3.2). Cùng con số cho dashboard phụ huynh và Màn hình minh bạch của trẻ. */
+export function blockedCount(s: AppState, childId: string, range: UsageRange): number {
+  return sum(daysOfRange(s, childId, range).map((u) => u.blocked ?? 0))
+}
+
+/** Đề (F3.2): top 10 ứng dụng và top 10 tên miền. Server dùng cùng con số (`TOP_LIMIT`). */
+export const TOP_LIMIT = 10
 
 /** Ứng dụng dùng nhiều nhất. `share` là tỉ lệ trên tổng thời gian dùng trong khoảng đó (0 đến 1). */
 export function topApps(s: AppState, childId: string, range: UsageRange, limit: number): TopApp[] {
@@ -188,6 +216,7 @@ export function activeAppBlock(
   if (temporarilyAllowed) return null
 
   if (app.rule === 'block') return { reason: 'Bố mẹ đã chặn ứng dụng này.', until: null }
+  if (pauseEnd(s, childId)) return null // tạm nghỉ chỉ bỏ giới hạn thời gian
 
   const schedule = app.blockedBy ? policy.schedules.find((sch) => sch.id === app.blockedBy) : undefined
   if (schedule && isScheduleActive(schedule, s.now)) {
@@ -200,6 +229,10 @@ export function activeAppBlock(
     if (usedToday >= app.limitMinutes) {
       return { reason: `Bạn đã dùng hết ${formatDuration(app.limitMinutes)} hôm nay cho ứng dụng này.`, until: '00:00' }
     }
+  }
+  const budget = policy.groupBudgets?.[app.group]
+  if (budget !== undefined && groupUsedToday(s, childId, app.group) >= budget) {
+    return { reason: `Bạn đã dùng hết ${formatDuration(budget)} hôm nay cho nhóm ${app.group}.`, until: '00:00' }
   }
   return null
 }
@@ -221,6 +254,10 @@ export type ChildDashboard = {
   requests: ChildRequest[]
   parentViews: AuditEntry[]
   lastSyncLabel: string
+  /** Số lần bị chặn hôm nay, 7 ngày, 30 ngày (đề F3.2). */
+  blockedToday: number
+  blocked7d: number
+  blocked30d: number
 }
 
 /** Còn lệnh nào đang đi xuống một máy online không? Nếu không thì không cần chạy đồng hồ đẩy lệnh. */
@@ -239,36 +276,65 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
     used: usedToday(s, childId),
     quota: quotaToday(s, childId),
     remaining: remainingToday(s, childId),
-    topApps: topApps(s, childId, 'today', 4),
-    topDomains: topDomains(s, childId, 'today', 4),
-    topApps7d: topApps(s, childId, '7d', 5),
-    topDomains7d: topDomains(s, childId, '7d', 5),
+    topApps: topApps(s, childId, 'today', TOP_LIMIT),
+    topDomains: topDomains(s, childId, 'today', TOP_LIMIT),
+    topApps7d: topApps(s, childId, '7d', TOP_LIMIT),
+    topDomains7d: topDomains(s, childId, '7d', TOP_LIMIT),
     last30: usageByDay(s, childId, 30),
-    topApps30d: topApps(s, childId, '30d', 5),
-    topDomains30d: topDomains(s, childId, '30d', 5),
+    topApps30d: topApps(s, childId, '30d', TOP_LIMIT),
+    topDomains30d: topDomains(s, childId, '30d', TOP_LIMIT),
     last7: usageByDay(s, childId, 7),
     requests: s.requests.filter((r) => r.childId === childId && r.kind !== 'revoke'),
     parentViews: parentViewsOfChild(s, childId),
     lastSyncLabel: device?.lastSeen ? formatClock(device.lastSeen) : '',
+    blockedToday: blockedCount(s, childId, 'today'),
+    blocked7d: blockedCount(s, childId, '7d'),
+    blocked30d: blockedCount(s, childId, '30d'),
   }
 }
 
 // ---- Khóa máy, nhắc giờ, chặn tên miền, so sánh kỳ báo cáo ---------------------------------
 
-/** Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn tên miền có trong danh sách; "chỉ cho phép" chặn mọi tên miền khác. */
+/** `domain` là chính `entry` hay tên miền con của nó? "www.facebook.com" thuộc "facebook.com"; "notfacebook.com" thì không, vì thiếu dấu chấm ở ranh giới. */
+function isSameOrSubdomain(domain: string, entry: string): boolean {
+  return domain === entry || domain.endsWith(`.${entry}`)
+}
+
+/**
+ * Tên miền này đang bị chặn với trẻ không? Chế độ "chặn danh sách" chặn các tên miền trong danh sách và mọi tên miền con của chúng,
+ * rồi chặn theo nhóm (đề F2.4) trừ các ngoại lệ "luôn cho phép". "Chỉ cho phép" chặn mọi tên miền không thuộc danh sách
+ * (tên miền con của một mục được phép thì cũng được phép), nhóm không áp dụng. Cùng thuật toán với agent (domain_filter.is_blocked).
+ */
 export function isDomainBlocked(s: AppState, childId: string, domain: string): boolean {
   const policy = s.policies[childId]
   if (!policy) return false
-  const d = domain.trim().toLowerCase()
-  return policy.domainMode === 'blocklist' ? policy.domains.includes(d) : !policy.domains.includes(d)
+  return domainBlockReason(policy, s.domainCategories, domain) !== null
 }
 
-export type LockInfo = {
-  /** quota: dùng hết giờ hôm nay. schedule: đang trong khung giờ khóa máy (giờ ngủ). */
-  reason: 'quota' | 'schedule'
-  /** Lúc máy dùng lại được. */
-  unlockAt: string
+/** Vì sao tên miền bị chặn: nằm trong danh sách, thuộc một nhóm bị chặn, hay không bị chặn (null). */
+export function domainBlockReason(
+  policy: Policy,
+  table: Record<string, DomainCategory>,
+  domain: string,
+): { kind: 'list' } | { kind: 'category'; category: DomainCategory } | null {
+  const d = normalizeDomain(domain)
+  const listed = policy.domains.some((entry) => isSameOrSubdomain(d, entry))
+  if (policy.domainMode === 'allowlist') return listed ? null : { kind: 'list' }
+  if (listed) return { kind: 'list' }
+  if (policy.allowDomains.some((entry) => isSameOrSubdomain(d, entry))) return null
+  const category = categoryOf(d, table)
+  return policy.categoryRules[category] === 'block' ? { kind: 'category', category } : null
 }
+
+export type LockInfo =
+  | {
+      /** quota: dùng hết giờ hôm nay. schedule: đang trong khung giờ khóa máy (giờ ngủ). */
+      reason: 'quota' | 'schedule'
+      /** Lúc máy dùng lại được. */
+      unlockAt: string
+    }
+  /** Phụ huynh bấm "Khóa ngay": không có giờ mở lại, máy mở khi phụ huynh mở khóa. */
+  | { reason: 'parent'; unlockAt: null }
 
 const MINUTES_PER_HOUR = 60
 const LOOKAHEAD_MINUTES = 48 * MINUTES_PER_HOUR
@@ -291,8 +357,32 @@ function findUnlock(s: AppState, childId: string, fromIso: string, quotaGoneToda
   return null
 }
 
+/** Nhiệm vụ của một trẻ để hiện: chờ duyệt trước, rồi đang làm, rồi vài nhiệm vụ đã thưởng gần nhất. Bỏ nhiệm vụ đã hủy. */
+export function missionsOf(s: AppState, childId: string, approvedShown = 5): Mission[] {
+  const mine = (s.missions ?? []).filter((m) => m.childId === childId)
+  const by = (status: Mission['status']) => mine.filter((m) => m.status === status).sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+  return [...by('done'), ...by('open'), ...by('approved').reverse().slice(0, approvedShown)]
+}
+
+/** "Tạm nghỉ của phụ huynh" kéo dài chừng này phút (đề F4, điểm cộng), khớp máy chủ (`children.PAUSE_MINUTES`). */
+export const PAUSE_MINUTES = 120
+
+/**
+ * Lúc hết "tạm nghỉ của phụ huynh" nếu một máy của trẻ đang tạm nghỉ, không thì null. Trong lúc tạm nghỉ không tính giới hạn thời gian
+ * (quota, giờ khóa, giới hạn ứng dụng, ngân sách nhóm); ứng dụng bị chặn hẳn vẫn bị chặn. Giống agent (`policy._paused`).
+ */
+export function pauseEnd(s: AppState, childId: string): string | null {
+  const ends = s.devices
+    .filter((d) => d.childId === childId && isDeviceActive(d) && d.pausedUntil !== undefined && d.pausedUntil > s.now)
+    .map((d) => d.pausedUntil as string)
+  return ends.sort().at(-1) ?? null
+}
+
 /** Máy đang bị khóa không (hết quota hoặc tới giờ khóa), và khi nào dùng lại được. null nghĩa là đang dùng được. */
 export function lockInfo(s: AppState, childId: string): LockInfo | null {
+  // Lệnh khẩn của phụ huynh thắng mọi lý do khác, giống agent (policy.evaluate).
+  if (s.devices.some((d) => d.childId === childId && d.parentLocked && isDeviceActive(d))) return { reason: 'parent', unlockAt: null }
+  if (pauseEnd(s, childId)) return null
   const policy = s.policies[childId]
   if (!policy) return null
   const quotaGone = remainingToday(s, childId) === 0
@@ -309,7 +399,7 @@ export type Reminder =
 /** Lời nhắc sắp tới giờ khóa hoặc sắp hết quota, theo số phút "Nhắc trẻ trước" của phụ huynh. null nếu chưa cần nhắc hoặc đã tắt nhắc. */
 export function activeReminder(s: AppState, childId: string): Reminder | null {
   const policy = s.policies[childId]
-  if (!policy || policy.reminderMinutes <= 0 || lockInfo(s, childId)) return null
+  if (!policy || policy.reminderMinutes <= 0 || lockInfo(s, childId) || pauseEnd(s, childId)) return null
 
   const lock = nextLock(s, childId)
   if (lock) {

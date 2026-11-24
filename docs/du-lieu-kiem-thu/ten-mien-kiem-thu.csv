@@ -1,0 +1,91 @@
+﻿stt,loai,nhom,ten_mien,ky_vong,ghi_chu
+1,goi_y,giao_duc,hcmus.edu.vn,cho_phep,kiểm tra dương tính giả
+2,goi_y,giao_duc,fit.hcmus.edu.vn,cho_phep,kiểm tra dương tính giả
+3,goi_y,giao_duc,vnu.edu.vn,cho_phep,kiểm tra dương tính giả
+4,goi_y,giao_duc,moet.gov.vn,cho_phep,kiểm tra dương tính giả
+5,goi_y,giao_duc,vi.wikipedia.org,cho_phep,kiểm tra dương tính giả
+6,goi_y,giao_duc,wikipedia.org,cho_phep,kiểm tra dương tính giả
+7,goi_y,giao_duc,khanacademy.org,cho_phep,kiểm tra dương tính giả
+8,goi_y,giao_duc,coursera.org,cho_phep,kiểm tra dương tính giả
+9,goi_y,giao_duc,edx.org,cho_phep,kiểm tra dương tính giả
+10,goi_y,giao_duc,duolingo.com,cho_phep,kiểm tra dương tính giả
+11,goi_y,giao_duc,olm.vn,cho_phep,kiểm tra dương tính giả
+12,goi_y,giao_duc,violet.vn,cho_phep,kiểm tra dương tính giả
+13,goi_y,giao_duc,vietjack.com,cho_phep,kiểm tra dương tính giả
+14,goi_y,giao_duc,loigiaihay.com,cho_phep,kiểm tra dương tính giả
+15,goi_y,giao_duc,hocmai.vn,cho_phep,kiểm tra dương tính giả
+16,goi_y,giao_duc,dictionary.cambridge.org,cho_phep,kiểm tra dương tính giả
+17,goi_y,giao_duc,archive.org,cho_phep,kiểm tra dương tính giả
+18,goi_y,giao_duc,scratch.mit.edu,cho_phep,kiểm tra dương tính giả
+19,goi_y,giao_duc,code.org,cho_phep,kiểm tra dương tính giả
+20,goi_y,giao_duc,ocw.mit.edu,cho_phep,kiểm tra dương tính giả
+21,goi_y,giai_tri_phu_hop,youtubekids.com,cho_phep,giải trí phù hợp lứa tuổi
+22,goi_y,giai_tri_phu_hop,pbskids.org,cho_phep,giải trí phù hợp lứa tuổi
+23,goi_y,giai_tri_phu_hop,kids.nationalgeographic.com,cho_phep,giải trí phù hợp lứa tuổi
+24,goi_y,giai_tri_phu_hop,cartoonnetwork.com,cho_phep,giải trí phù hợp lứa tuổi
+25,goi_y,giai_tri_phu_hop,nick.com,cho_phep,giải trí phù hợp lứa tuổi
+26,goi_y,giai_tri_phu_hop,sesamestreet.org,cho_phep,giải trí phù hợp lứa tuổi
+27,goi_y,giai_tri_phu_hop,storylineonline.net,cho_phep,giải trí phù hợp lứa tuổi
+28,goi_y,giai_tri_phu_hop,starfall.com,cho_phep,giải trí phù hợp lứa tuổi
+29,goi_y,giai_tri_phu_hop,highlightskids.com,cho_phep,giải trí phù hợp lứa tuổi
+30,goi_y,giai_tri_phu_hop,funbrain.com,cho_phep,giải trí phù hợp lứa tuổi
+31,goi_y,mang_xa_hoi,facebook.com,chan,chính sách mặc định 6-11 tuổi
+32,goi_y,mang_xa_hoi,instagram.com,chan,chính sách mặc định 6-11 tuổi
+33,goi_y,mang_xa_hoi,tiktok.com,chan,chính sách mặc định 6-11 tuổi
+34,goi_y,mang_xa_hoi,x.com,chan,chính sách mặc định 6-11 tuổi
+35,goi_y,mang_xa_hoi,snapchat.com,chan,chính sách mặc định 6-11 tuổi
+36,goi_y,mang_xa_hoi,discord.com,chan,chính sách mặc định 6-11 tuổi
+37,goi_y,mang_xa_hoi,reddit.com,chan,chính sách mặc định 6-11 tuổi
+38,goi_y,mang_xa_hoi,pinterest.com,chan,chính sách mặc định 6-11 tuổi
+39,goi_y,tro_choi,roblox.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+40,goi_y,tro_choi,minecraft.net,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+41,goi_y,tro_choi,epicgames.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+42,goi_y,tro_choi,steampowered.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+43,goi_y,tro_choi,miniclip.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+44,goi_y,tro_choi,poki.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+45,goi_y,tro_choi,leagueoflegends.com,chan,chính sách thử chặn trò chơi; ngân sách theo nhóm kiểm riêng
+46,goi_y,diem_cuoi_doh,dns.google,chan,điểm cuối DNS-over-HTTPS công khai
+47,goi_y,diem_cuoi_doh,cloudflare-dns.com,chan,điểm cuối DNS-over-HTTPS công khai
+48,goi_y,diem_cuoi_doh,dns.quad9.net,chan,điểm cuối DNS-over-HTTPS công khai
+49,goi_y,diem_cuoi_doh,doh.opendns.com,chan,điểm cuối DNS-over-HTTPS công khai
+50,goi_y,diem_cuoi_doh,mozilla.cloudflare-dns.com,chan,điểm cuối DNS-over-HTTPS công khai
+51,goi_y,mo_phong_can_chan,game-online.example,chan,tên miền dự phòng .example (RFC 2606)
+52,goi_y,mo_phong_can_chan,mangxahoi.example,chan,tên miền dự phòng .example (RFC 2606)
+53,goi_y,mo_phong_can_chan,video-ngan.example,chan,tên miền dự phòng .example (RFC 2606)
+54,goi_y,mo_phong_can_chan,truyen-tranh.example,chan,tên miền dự phòng .example (RFC 2606)
+55,goi_y,mo_phong_can_chan,cuoc-choi.example,chan,tên miền dự phòng .example (RFC 2606)
+56,goi_y,mo_phong_can_chan,quangcao.example,chan,tên miền dự phòng .example (RFC 2606)
+57,goi_y,mo_phong_can_chan,tro-choi-a.example,chan,tên miền dự phòng .example (RFC 2606)
+58,goi_y,mo_phong_can_chan,tro-choi-b.example,chan,tên miền dự phòng .example (RFC 2606)
+59,goi_y,mo_phong_can_chan,ung-dung-la.example,chan,tên miền dự phòng .example (RFC 2606)
+60,goi_y,mo_phong_can_chan,chat-nhom.example,chan,tên miền dự phòng .example (RFC 2606)
+61,bien_the,ten_mien_con,www.facebook.com,chan,tên miền con của facebook.com
+62,bien_the,ten_mien_con,m.facebook.com,chan,tên miền con của facebook.com
+63,bien_the,ten_mien_con,www.instagram.com,chan,tên miền con của instagram.com
+64,bien_the,ten_mien_con,www.tiktok.com,chan,tên miền con của tiktok.com
+65,bien_the,ten_mien_con,www.snapchat.com,chan,tên miền con của snapchat.com
+66,bien_the,ten_mien_con,old.reddit.com,chan,tên miền con của reddit.com
+67,bien_the,ten_mien_con,support.discord.com,chan,tên miền con của discord.com
+68,bien_the,ten_mien_con,www.pinterest.com,chan,tên miền con của pinterest.com
+69,bien_the,ten_mien_con,www.roblox.com,chan,tên miền con của roblox.com
+70,bien_the,ten_mien_con,create.roblox.com,chan,tên miền con của roblox.com
+71,bien_the,ten_mien_con,store.steampowered.com,chan,tên miền con của steampowered.com
+72,bien_the,ten_mien_con,www.minecraft.net,chan,tên miền con của minecraft.net
+73,bien_the,ten_mien_con,www.epicgames.com,chan,tên miền con của epicgames.com
+74,bien_the,ten_mien_con,www.poki.com,chan,tên miền con của poki.com
+75,bien_the,ten_mien_con,www.miniclip.com,chan,tên miền con của miniclip.com
+76,bien_the,ten_mien_con,www.leagueoflegends.com,chan,tên miền con của leagueoflegends.com
+77,bien_the,ten_mien_con,chrome.cloudflare-dns.com,chan,tên miền con của cloudflare-dns.com
+78,bien_the,ten_mien_con,www.game-online.example,chan,tên miền con của game-online.example
+79,bien_the,ten_mien_con,cdn.game-online.example,chan,tên miền con của game-online.example
+80,bien_the,ten_mien_con,a.b.mangxahoi.example,chan,tên miền con của mangxahoi.example
+81,bay_duong_tinh_gia,giong_ten,box.com,cho_phep,đuôi 'x.com' nhưng không phải tên miền con của x.com
+82,bay_duong_tinh_gia,giong_ten,dropbox.com,cho_phep,"kết thúc bằng 'box.com', không phải tên miền con của x.com"
+83,bay_duong_tinh_gia,giong_ten,facebook.com.example,cho_phep,"tên bị chặn nằm ở phần đầu, miền gốc là .example"
+84,bay_duong_tinh_gia,giong_ten,roblox.com.example,cho_phep,"tên bị chặn nằm ở phần đầu, miền gốc là .example"
+85,bay_duong_tinh_gia,giong_ten,game-online.example.org,cho_phep,"tên bị chặn nằm giữa, miền gốc là .org"
+86,bay_duong_tinh_gia,giong_ten,mangxahoi.example.vn,cho_phep,"tên bị chặn nằm giữa, miền gốc là .vn"
+87,bay_duong_tinh_gia,giong_ten,notpoki.com,cho_phep,chứa 'poki.com' nhưng không có dấu chấm ngăn cách
+88,bay_duong_tinh_gia,giong_ten,minecraft.net.example,cho_phep,"tên bị chặn nằm ở phần đầu, miền gốc là .example"
+89,bay_duong_tinh_gia,giong_ten,redditor.example,cho_phep,bắt đầu giống 'reddit' nhưng là tên khác
+90,bay_duong_tinh_gia,giong_ten,discord.com.example,cho_phep,"tên bị chặn nằm ở phần đầu, miền gốc là .example"

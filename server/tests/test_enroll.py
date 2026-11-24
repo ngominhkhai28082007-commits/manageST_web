@@ -21,7 +21,7 @@ def test_parent_must_agree_before_a_code_is_created(client):
 def test_full_pairing_needs_both_sides_and_the_device_token_is_only_given_after_the_child_agrees(client):
     parent = register(client)
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
-    assert len(pairing["code"]) == 6 and pairing["state"] == "waiting"
+    assert len(pairing["code"]) == 8 and pairing["state"] == "waiting"
 
     # Chưa có token thì máy không làm được gì, kể cả sau khi phụ huynh đã đồng ý.
     device = client.get("/devices", headers=parent).json()[0]
@@ -37,10 +37,11 @@ def test_full_pairing_needs_both_sides_and_the_device_token_is_only_given_after_
     assert client.post("/events", json={"events": []}).status_code == 401
 
     consent = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True}).json()
-    assert consent["agreed"] is True and consent["deviceToken"].startswith("ogk_")
+    assert consent["agreed"] is True and consent["refreshToken"].startswith("ogk_") and consent["accessToken"].startswith("ogka_")
+    assert consent["expiresIn"] == 15 * 60  # đề F5.4: token truy cập 15 phút
     device = client.get("/devices", headers=parent).json()[0]
     assert device["status"] == "online" and device["childConsentAt"] and device["parentConsentAt"]
-    assert client.post("/events", headers=bearer(consent["deviceToken"]), json={"events": []}).status_code == 200
+    assert client.post("/events", headers=bearer(consent["accessToken"]), json={"events": []}).status_code == 200
 
     # Claim token dùng một lần: không đồng ý lại được để lấy thêm token.
     again = client.post("/enroll/consent", json={"claimToken": body["claimToken"], "agree": True})
@@ -52,7 +53,7 @@ def test_child_declining_keeps_the_device_inactive(client):
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
     claim = client.post("/enroll/claim", json={"code": pairing["code"]}).json()
     declined = client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": False}).json()
-    assert declined == {"agreed": False, "deviceToken": None, "deviceId": None}
+    assert declined == {"agreed": False, "deviceId": None, "refreshToken": None, "accessToken": None, "expiresIn": None}
     assert client.get(f"/enroll/{pairing['deviceId']}", headers=parent).json()["state"] == "child-declined"
     assert client.get("/devices", headers=parent).json()[0]["status"] == "pending"
     # Phụ huynh tạo mã mới thì thử lại được.
@@ -63,7 +64,7 @@ def test_child_declining_keeps_the_device_inactive(client):
 def test_wrong_and_expired_codes_get_clear_errors(client, clock):
     parent = register(client)
     pairing = client.post("/enroll/start", headers=parent, json=START_BODY).json()
-    wrong = "000000" if pairing["code"] != "000000" else "111111"
+    wrong = "AAAAAAAA" if pairing["code"] != "AAAAAAAA" else "BBBBBBBB"
     r = client.post("/enroll/claim", json={"code": wrong})
     assert r.status_code == 404 and "Mã chưa đúng" in r.json()["detail"]
     clock.advance(minutes=11)  # mã sống 10 phút
@@ -75,8 +76,22 @@ def test_wrong_and_expired_codes_get_clear_errors(client, clock):
 
 def test_guessing_codes_is_throttled(client):
     for _ in range(10):
-        client.post("/enroll/claim", json={"code": "123456"})
-    assert client.post("/enroll/claim", json={"code": "123456"}).status_code == 429
+        client.post("/enroll/claim", json={"code": "AAAA2222"})
+    assert client.post("/enroll/claim", json={"code": "AAAA2222"}).status_code == 429
+
+
+def test_the_pairing_code_has_8_easy_to_read_characters_and_forgives_how_it_is_typed(client):
+    """Đề mục 4.3 P1: mã 8 ký tự. Bỏ 0/O, 1/I/L, U để đọc qua điện thoại không nhầm; gõ chữ thường, có gạch hay cách đều được."""
+    from ogk_server.security import PAIRING_ALPHABET
+
+    assert not set("0O1ILU") & set(PAIRING_ALPHABET)
+    parent = register(client)
+    code = client.post("/enroll/start", headers=parent, json=START_BODY).json()["code"]
+    assert len(code) == 8 and set(code) <= set(PAIRING_ALPHABET)
+    typed = f"{code[:4].lower()} - {code[4:]}"
+    assert client.post("/enroll/claim", json={"code": typed}).status_code == 200
+    bad = client.post("/enroll/claim", json={"code": "12345"})
+    assert bad.status_code == 422 and "8 ký tự" in bad.text
 
 
 def test_old_code_stops_working_after_regenerate(client):
@@ -131,3 +146,21 @@ def test_rate_limit_middleware_answers_429_with_retry_after():
     with TestClient(create_app(settings, engine=make_engine(settings.database_url))) as c:
         codes = [c.get("/healthz").status_code for _ in range(7)]
     assert codes[:5] == [200] * 5 and codes[5:] == [429, 429]
+
+
+def test_the_web_consent_text_says_exactly_what_the_agent_shows():
+    """Quy định 4: màn đồng thuận trên web và trên máy trẻ phải liệt kê cùng những thứ, cùng số bản chính sách."""
+    from pathlib import Path
+
+    from ogk_server import content
+
+    web = Path(__file__).resolve().parents[2] / "web" / "src" / "content" / "policy.ts"
+    if not web.exists():
+        import pytest
+
+        pytest.skip("Không có mã web cạnh máy chủ.")
+    source = web.read_text(encoding="utf-8")
+    for line in (*content.COLLECTED_FOR_CHILD, *content.NOT_COLLECTED_FOR_CHILD):
+        assert f"forChild: '{line}'" in source, line
+    assert source.count("forChild: '") == len(content.COLLECTED_FOR_CHILD) + len(content.NOT_COLLECTED_FOR_CHILD)
+    assert f"POLICY_VERSION = '{content.POLICY_VERSION}'" in source

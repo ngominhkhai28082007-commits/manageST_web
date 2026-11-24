@@ -2,8 +2,8 @@ import { CloudOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { WS_URL } from '../../api/config.ts'
-import { ApiError, api } from '../../api/http.ts'
-import { deviceCreds, DEVICE_CREDS_KEY, parentToken, PARENT_TOKEN_KEY, selectedChild } from '../../api/session.ts'
+import { ApiError, api, deviceAccessToken } from '../../api/http.ts'
+import { deviceCreds, DEVICE_CREDS_KEY, PARENT_SESSION, parentToken, PARENT_TOKEN_KEY, selectedChild } from '../../api/session.ts'
 import type { DeviceCreds } from '../../api/session.ts'
 import { Button } from '../../components/ui/Button.tsx'
 import { Card } from '../../components/ui/Card.tsx'
@@ -188,8 +188,16 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
     let socket: WebSocket | null = null
     let pingTimer: number | undefined
     let retryTimer: number | undefined
-    const connect = () => {
-      socket = new WebSocket(`${WS_URL}/ws/agent?token=${encodeURIComponent(token)}`)
+    const connect = async () => {
+      let access: string
+      try {
+        access = await deviceAccessToken(token) // kênh chuông cũng dùng token truy cập 15 phút, xin mới mỗi lần nối
+      } catch {
+        if (!closed) retryTimer = window.setTimeout(() => void connect(), RECONNECT_MS)
+        return
+      }
+      if (closed) return
+      socket = new WebSocket(`${WS_URL}/ws/agent?token=${encodeURIComponent(access)}`)
       socket.onopen = () => {
         window.clearInterval(pingTimer)
         pingTimer = window.setInterval(() => socket?.send('ping'), PING_MS)
@@ -199,13 +207,13 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
       }
       socket.onclose = () => {
         window.clearInterval(pingTimer)
-        if (!closed) retryTimer = window.setTimeout(connect, RECONNECT_MS)
+        if (!closed) retryTimer = window.setTimeout(() => void connect(), RECONNECT_MS)
       }
     }
 
     void beat()
     const heartbeatTimer = window.setInterval(() => void beat(), HEARTBEAT_MS)
-    connect()
+    void connect()
     return () => {
       closed = true
       window.clearInterval(heartbeatTimer)
@@ -216,7 +224,11 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
   }, [kind, token, agentOnline, deviceActive, sync])
 
   // ---- Ghi dữ liệu ---------------------------------------------------------------------------------------------
-  const signOut = useCallback(() => dropCreds(null), [dropCreds])
+  const signOut = useCallback(() => {
+    // Đăng xuất là hủy phiên phía máy chủ (đề F5.2), không chỉ quên ở trình duyệt. Mất mạng thì vẫn quên ở đây; cookie hết hạn sau 12 giờ.
+    if (kind === 'parent' && token === PARENT_SESSION) void api('POST', '/auth/logout', { token }).catch(() => undefined)
+    dropCreds(null)
+  }, [dropCreds, kind, token])
 
   const run = useCallback(
     async (action: Action) => {
@@ -256,11 +268,11 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
   const dispatch = useCallback((action: Action) => void run(action), [run])
 
   const signIn = useCallback(
-    async (newToken: string) => {
-      parentToken.set(newToken)
-      const snapshot = await api<AppState>('GET', `/sync/parent?usageDays=${wantDays.current}`, { token: newToken })
+    async () => {
+      parentToken.set()
+      const snapshot = await api<AppState>('GET', `/sync/parent?usageDays=${wantDays.current}`, { token: PARENT_SESSION })
       accept(snapshot)
-      setCreds({ token: newToken, deviceId: '' })
+      setCreds({ token: PARENT_SESSION, deviceId: '' })
       setOffline(false)
       setReady(true)
     },

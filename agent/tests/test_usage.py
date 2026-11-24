@@ -30,11 +30,11 @@ def test_flush_reports_only_whole_minutes_and_keeps_the_remainder(store: LocalSt
     meter.record("chrome", 130)  # 2 phút 10 giây
     assert meter.flush() == 1
     [event] = store.outbox_batch(10)
-    assert (event["kind"], event["name"], event["minutes"]) == ("app", "chrome", 2)
+    assert (event["type"], event["subject"], event["durationSec"]) == ("app_stop", "chrome", 120)
     assert meter.flush() == 0  # gọi lại ngay: không có gì mới, không báo trùng
     meter.record("chrome", 50)  # 10 + 50 = đủ thêm một phút
     assert meter.flush() == 1
-    assert [e["minutes"] for e in store.outbox_batch(10)] == [2, 1]
+    assert [e["durationSec"] for e in store.outbox_batch(10)] == [120, 60]
 
 
 def test_nothing_is_reported_below_one_minute(store: LocalStore, clock: Clock) -> None:
@@ -58,7 +58,7 @@ def test_event_time_is_now_for_today(store: LocalStore, clock: Clock, now: FakeN
     meter.record("chrome", 60)
     meter.flush()
     [event] = store.outbox_batch(10)
-    assert event["at"] == "2026-10-22T13:30:00Z"
+    assert event["ts"] == "2026-10-22T13:30:00Z"
 
 
 def test_minutes_from_yesterday_are_stamped_inside_yesterday(store: LocalStore, clock: Clock, now: FakeNow) -> None:
@@ -68,7 +68,7 @@ def test_minutes_from_yesterday_are_stamped_inside_yesterday(store: LocalStore, 
     now.advance(hours=6)  # 02:30 ngày 23 giờ Việt Nam
     meter.flush()
     [event] = store.outbox_batch(10)
-    stamped = datetime.fromisoformat(event["at"].replace("Z", "+00:00"))
+    stamped = datetime.fromisoformat(event["ts"].replace("Z", "+00:00"))
     assert clock.local_date(stamped).isoformat() == DAY
     assert stamped <= datetime(2026, 10, 22, 16, 59, tzinfo=timezone.utc)
 

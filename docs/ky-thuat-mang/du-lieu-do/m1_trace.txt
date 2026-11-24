@@ -1,0 +1,37 @@
+=== TÊN BỊ CHẶN (chặn facebook.com, hỏi www.facebook.com) ===
+Trình duyệt (stub resolver) -> 127.0.0.1:15353 (UDP), thời gian trọn vòng: 0.45 ms
+  +   0.51 ms  browser->proxy  Standard query 0xb61e A www.facebook.com
+  +   0.53 ms  proxy->browser  Standard query response 0xb61e NXDOMAIN A www.facebook.com
+Gói truy vấn (từ trình duyệt):
+  ID=0xb61e QR=0 Opcode=0 AA=0 TC=0 RD=1 RA=0 RCODE=0 QD=1 AN=0 NS=0 AR=0
+0000  b6 1e 01 00 00 01 00 00 00 00 00 00 03 77 77 77  .............www
+0010  08 66 61 63 65 62 6f 6f 6b 03 63 6f 6d 00 00 01  .facebook.com...
+0020  00 01                                            ..
+Gói phản hồi (trả về trình duyệt):
+  ID=0xb61e QR=1 Opcode=0 AA=0 TC=0 RD=1 RA=1 RCODE=3 QD=1 AN=0 NS=0 AR=0
+0000  b6 1e 81 83 00 01 00 00 00 00 00 00 03 77 77 77  .............www
+0010  08 66 61 63 65 62 6f 6f 6b 03 63 6f 6d 00 00 01  .facebook.com...
+0020  00 01                                            ..
+
+=== TÊN ĐƯỢC PHÉP (www.wikipedia.org) ===
+Trình duyệt (stub resolver) -> 127.0.0.1:15353 (UDP), thời gian trọn vòng: 59.19 ms
+  +   0.44 ms  browser->proxy  Standard query 0xdfd3 A www.wikipedia.org
+  +   0.68 ms  proxy->upstream Standard query 0xdfd3 A www.wikipedia.org
+  +  59.05 ms  upstream->proxy Standard query response 0xdfd3 NOERROR A www.wikipedia.org CNAME (TTL 7223), A 103.102.166.224 (TTL 180)
+  +  59.11 ms  proxy->browser  Standard query response 0xdfd3 NOERROR A www.wikipedia.org CNAME (TTL 7223), A 103.102.166.224 (TTL 180)
+Gói truy vấn (từ trình duyệt):
+  ID=0xdfd3 QR=0 Opcode=0 AA=0 TC=0 RD=1 RA=0 RCODE=0 QD=1 AN=0 NS=0 AR=0
+0000  df d3 01 00 00 01 00 00 00 00 00 00 03 77 77 77  .............www
+0010  09 77 69 6b 69 70 65 64 69 61 03 6f 72 67 00 00  .wikipedia.org..
+0020  01 00 01                                         ...
+Gói phản hồi (trả về trình duyệt):
+  ID=0xdfd3 QR=1 Opcode=0 AA=0 TC=0 RD=1 RA=1 RCODE=0 QD=1 AN=2 NS=0 AR=0
+0000  df d3 81 80 00 01 00 02 00 00 00 00 03 77 77 77  .............www
+0010  09 77 69 6b 69 70 65 64 69 61 03 6f 72 67 00 00  .wikipedia.org..
+0020  01 00 01 c0 0c 00 05 00 01 00 00 1c 37 00 11 04  ............7...
+0030  64 79 6e 61 09 77 69 6b 69 6d 65 64 69 61 c0 1a  dyna.wikimedia..
+0040  c0 2f 00 01 00 01 00 00 00 b4 00 04 67 66 a6 e0  ./..........gf..
+
+=== MỐC: không có proxy, hỏi thẳng bộ phân giải của mạng (UDP 53) ===
+  truy vấn : Standard query 0x9425 A www.wikipedia.org
+  phản hồi : Standard query response 0x9425 NOERROR A www.wikipedia.org CNAME (TTL 19061), A 103.102.166.224 (TTL 180)  (51.09 ms)

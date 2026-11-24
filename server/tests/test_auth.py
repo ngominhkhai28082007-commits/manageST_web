@@ -21,6 +21,10 @@ def test_register_validation_messages_match_the_web_app(client):
 
     short = client.post("/auth/register", json={"phone": "0987654321", "username": "be.na", "password": "123"})
     assert short.status_code == 422
+    nine = client.post("/auth/register", json={"phone": "0987654321", "username": "be.na", "password": "matkhau12"})
+    assert nine.status_code == 422  # đề: tối thiểu 10 ký tự, 9 chưa đủ
+    ten = client.post("/auth/register", json={"phone": "0987654321", "username": "be.na", "password": "matkhau123"})
+    assert ten.status_code == 201
 
 
 def test_register_duplicates_are_rejected_even_with_phone_spacing(client):
@@ -46,10 +50,30 @@ def test_login_by_username_or_phone_and_one_generic_failure_message(client):
 
 def test_repeated_failed_logins_are_throttled(client):
     register(client)
-    for _ in range(10):
+    for _ in range(5):
         assert client.post("/auth/login", json={"id": "an.me", "password": "sai"}).status_code == 401
     blocked = client.post("/auth/login", json={"id": "an.me", "password": "matkhau123"})
-    assert blocked.status_code == 429
+    assert blocked.status_code == 429  # đủ 5 lần sai thì ngay cả mật khẩu đúng cũng bị khóa tạm
+
+
+def test_four_wrong_passwords_do_not_lock_and_a_right_one_clears_the_count(client):
+    register(client)
+    for _ in range(4):
+        assert client.post("/auth/login", json={"id": "an.me", "password": "sai"}).status_code == 401
+    assert client.post("/auth/login", json={"id": "an.me", "password": "matkhau123"}).status_code == 200
+    # Đăng nhập đúng đã xóa số lần sai: lại phải sai đủ 5 lần mới bị khóa.
+    for _ in range(5):
+        assert client.post("/auth/login", json={"id": "an.me", "password": "sai"}).status_code == 401
+    assert client.post("/auth/login", json={"id": "an.me", "password": "matkhau123"}).status_code == 429
+
+
+def test_the_reset_password_must_also_have_at_least_ten_characters(client):
+    register(client)
+    code = client.post("/auth/password/forgot", json={"id": "an.me"}).json()["devCode"]
+    token = client.post("/auth/password/verify", json={"id": "an.me", "code": code}).json()["resetToken"]
+    nine = client.post("/auth/password/reset", json={"resetToken": token, "password": "matkhau12"})
+    assert nine.status_code == 422
+    assert client.post("/auth/password/reset", json={"resetToken": token, "password": "matkhau123"}).status_code == 204
 
 
 def test_protected_routes_need_a_valid_unexpired_token(client, clock):
