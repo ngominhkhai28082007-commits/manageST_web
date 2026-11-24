@@ -3,6 +3,7 @@ PowerShell giả (ghi lại lệnh); phần đọc card mạng chạy thật."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -58,6 +59,90 @@ def test_a_restart_after_a_crash_never_backs_up_the_proxy_address(tmp_path: Path
     restored = FakePowerShell([])
     system_dns.restore(tmp_path, run=restored)
     assert "@('8.8.8.8','8.8.4.4')" in restored.commands[1]  # vẫn trả đúng DNS gốc, không trả 127.0.0.1
+
+
+def test_a_network_change_that_resets_the_dns_is_pointed_back_at_the_proxy(tmp_path: Path) -> None:
+    """Đã gặp (23/11, kết nối lại Wi-Fi): DNS của card quay về DNS do mạng cấp, tên bị chặn lọt qua vì dịch vụ DNS Client của
+    Windows không bị luật tường lửa chặn. Chỉ trỏ một lần lúc khởi động thì bộ lọc im lặng ngừng hoạt động."""
+    system_dns.point_to_proxy(tmp_path, ipv6=False, run=FakePowerShell([WIFI]))
+    changed = FakePowerShell([{**WIFI, "v4": ["10.126.0.1"], "static4": False}])
+    assert system_dns.repoint_if_changed(tmp_path, ipv6=False, run=changed) == ["10.126.0.1"]  # DNS của mạng mới, để làm thượng nguồn
+    assert changed.commands == ["Set-DnsClientServerAddress -InterfaceIndex 19 -ServerAddresses @('127.0.0.1')", "Clear-DnsClientCache"]
+    restored = FakePowerShell([])
+    system_dns.restore(tmp_path, run=restored)
+    assert "@('8.8.8.8','8.8.4.4')" in restored.commands[1]  # vẫn trả đúng cấu hình gốc, không phải DNS của mạng vừa gặp
+
+
+def test_nothing_is_touched_while_the_dns_still_points_at_the_proxy_or_after_it_was_given_back(tmp_path: Path) -> None:
+    system_dns.point_to_proxy(tmp_path, ipv6=False, run=FakePowerShell([WIFI]))
+    fine = FakePowerShell([{**WIFI, "v4": ["127.0.0.1"]}])
+    assert system_dns.repoint_if_changed(tmp_path, ipv6=False, run=fine) is None
+    assert fine.commands == []
+    system_dns.restore(tmp_path, run=FakePowerShell([]))
+    gone = FakePowerShell([WIFI])  # đã trả DNS (dịch vụ dừng, proxy hỏng, gỡ): tuyệt đối không trỏ lại
+    assert system_dns.repoint_if_changed(tmp_path, ipv6=False, run=gone) is None
+    assert gone.commands == []
+
+
+def test_a_card_that_shows_up_later_is_pointed_at_the_proxy_and_remembered_for_the_restore(tmp_path: Path) -> None:
+    system_dns.point_to_proxy(tmp_path, ipv6=False, run=FakePowerShell([WIFI]))
+    plugged = FakePowerShell([{**WIFI, "v4": ["127.0.0.1"]}, LAN])  # cắm dây mạng sau khi dịch vụ đã chạy
+    assert system_dns.repoint_if_changed(tmp_path, ipv6=False, run=plugged) == ["192.168.1.1", "fe80::1"]
+    assert plugged.commands == ["Set-DnsClientServerAddress -InterfaceIndex 7 -ServerAddresses @('127.0.0.1')", "Clear-DnsClientCache"]
+    restored = FakePowerShell([])
+    system_dns.restore(tmp_path, run=restored)
+    assert "Set-DnsClientServerAddress -InterfaceIndex 7 -ResetServerAddresses" in restored.commands  # Ethernet do DHCP: trả về tự động
+
+
+class KeeperProxy:
+    def __init__(self, healthy: bool = True) -> None:
+        self.is_healthy, self.upstreams = healthy, [("8.8.8.8", 53)]
+
+    async def healthy(self) -> bool:
+        return self.is_healthy
+
+
+async def test_the_keeper_repoints_dns_and_prefers_the_new_networks_dns_as_upstream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(system_dns, "repoint_if_changed", lambda data_dir, *, ipv6: calls.append("repoint") or ["10.126.0.1"])
+    proxy = KeeperProxy()
+    keeper = system_dns.DnsKeeper(tmp_path, [proxy], ipv6=False, interval=0.05)
+    keeper.start()
+    try:
+        await asyncio.sleep(0.3)
+    finally:
+        await keeper.stop()
+    assert calls and proxy.upstreams == [("10.126.0.1", 53), ("8.8.8.8", 53)]  # mạng mới ưu tiên, DNS cũ giữ làm dự phòng
+
+
+async def test_the_keeper_leaves_dns_alone_while_the_proxy_is_not_answering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Proxy đang hỏng thì trỏ DNS vào nó là làm cả máy mất mạng: để người gác của proxy xử lý."""
+    calls: list[str] = []
+    monkeypatch.setattr(system_dns, "repoint_if_changed", lambda data_dir, *, ipv6: calls.append("repoint") or None)
+    keeper = system_dns.DnsKeeper(tmp_path, [KeeperProxy(healthy=False)], ipv6=False, interval=0.05)
+    keeper.start()
+    try:
+        await asyncio.sleep(0.3)
+    finally:
+        await keeper.stop()
+    assert calls == []
+
+
+async def test_a_failing_check_does_not_kill_the_keeper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def flaky(data_dir, *, ipv6):  # noqa: ANN001, ANN202
+        calls.append(1)
+        raise OSError("PowerShell lỗi")
+
+    monkeypatch.setattr(system_dns, "repoint_if_changed", flaky)
+    keeper = system_dns.DnsKeeper(tmp_path, [KeeperProxy()], ipv6=False, interval=0.05)
+    keeper.start()
+    try:
+        await asyncio.sleep(0.4)
+    finally:
+        await keeper.stop()
+    assert len(calls) >= 2  # lỗi một lần không làm dừng việc kiểm các lần sau
 
 
 def test_upstreams_skip_the_proxy_itself_and_fall_back_when_nothing_is_left() -> None:

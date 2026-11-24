@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from ogk_agent.dns_proxy import FORMERR, NXDOMAIN, SERVFAIL, DnsProxy, parse_query, reply
+from ogk_agent.dns_proxy import FORMERR, NXDOMAIN, SERVFAIL, DnsProxy, disable_udp_connreset, parse_query, reply
 
 ANSWER_IP = bytes([192, 0, 2, 1])
 
@@ -225,6 +225,58 @@ async def test_a_failed_receive_does_not_leave_the_udp_socket_deaf(upstream) -> 
         fail_pending_receive(proxy)
         await asyncio.sleep(1.5)  # kiểm (0,3 giây) rồi mở lại ổ cắm
         assert (await ask_udp(proxy.port, build_query(2, "sau.example"))).endswith(ANSWER_IP)
+    finally:
+        await proxy.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="SIO_UDP_CONNRESET chỉ có ở Windows")
+def test_a_udp_socket_no_longer_reports_the_icmp_reset_of_its_own_replies() -> None:
+    """Bằng chứng trên máy (service.log, 23/11): `ConnectionResetError 10054` khi proxy nhận gói, sau khi trả lời một máy đã đóng cổng.
+    Không tắt thì ổ cắm UDP trần cũng bị: đây là phép thử ở mức hệ điều hành, không qua asyncio."""
+
+    def hear_after_replying_to_a_closed_port(disable: bool) -> str:
+        server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            if disable:
+                disable_udp_connreset(server)
+            server.bind(("127.0.0.1", 0))
+            server.settimeout(0.5)
+            client.bind(("127.0.0.1", 0))
+            client.sendto(b"hoi", server.getsockname())
+            client.close()
+            _data, addr = server.recvfrom(100)
+            server.sendto(b"tra-loi", addr)  # vào cổng đã đóng: Windows nhận ICMP "không có cổng"
+            try:
+                server.recvfrom(100)
+            except socket.timeout:
+                return "yen"
+            except ConnectionResetError:
+                return "10054"
+            return "co-goi"
+        finally:
+            server.close()
+
+    assert hear_after_replying_to_a_closed_port(disable=False) == "10054"  # đúng là Windows có hành vi này
+    assert hear_after_replying_to_a_closed_port(disable=True) == "yen"
+
+
+async def test_reopening_really_closes_the_old_socket_so_the_port_is_free(upstream) -> None:  # noqa: ANN001
+    """service.log: mở lại báo WinError 10048 (cổng còn bị giữ) 15 lần liền, vì asyncio quăng ngoại lệ ngay lúc đóng nên ổ cắm cũ
+    không bao giờ được đóng. Proxy tự giữ ổ cắm để đóng thẳng."""
+    _fake, address = upstream
+    proxy = DnsProxy([address], port=0, probe_timeout=0.3)
+    await proxy.start()
+    try:
+        old = proxy._udp_sock  # noqa: SLF001
+        transport = proxy._udp  # noqa: SLF001
+        transport.get_protocol().error_received = lambda exc: None  # giả như lỗi không được báo
+        transport.close = transport.abort = lambda: None  # type: ignore[method-assign]  # giả asyncio đóng hỏng như trong nhật ký
+        fail_pending_receive(proxy)
+        await asyncio.sleep(0.1)
+        assert await proxy._repair() is False  # noqa: SLF001 - phải mở lại được ngay, không dính 10048
+        assert old.fileno() == -1  # ổ cắm cũ đã đóng thật
+        assert (await ask_udp(proxy.port, build_query(5, "mo-lai.example"))).endswith(ANSWER_IP)
     finally:
         await proxy.stop()
 

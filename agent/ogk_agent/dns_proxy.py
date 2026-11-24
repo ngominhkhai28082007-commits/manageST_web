@@ -12,11 +12,34 @@ import asyncio
 import contextlib
 import logging
 import secrets
+import socket
 import struct
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
 log = logging.getLogger("ogk_agent")
+
+#: WSAIoctl: mặc định Windows báo `WSAECONNRESET` (10054) cho lần nhận gói kế tiếp khi một gói UDP mình gửi đi nhận về ICMP "cổng
+#: không tồn tại". Với máy chủ UDP (trả lời một máy hỏi đã đóng cổng, ví dụ `nslookup` hết giờ) đó là lỗi giả, mà asyncio gặp lỗi
+#: khi nhận gói thì ngừng nhận vĩnh viễn.
+SIO_UDP_CONNRESET = 0x9800000C
+
+
+def disable_udp_connreset(sock: socket.socket) -> None:
+    """Bảo Windows đừng báo ICMP "không có cổng" của gói đã gửi đi thành lỗi của lần nhận gói sau. Chỗ khác thì không làm gì."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    ws2 = ctypes.WinDLL("ws2_32", use_last_error=True)
+    ws2.WSAIoctl.argtypes = [ctypes.c_size_t, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                             ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+    ws2.WSAIoctl.restype = ctypes.c_int
+    off, returned = wintypes.DWORD(0), wintypes.DWORD(0)
+    if ws2.WSAIoctl(sock.fileno(), SIO_UDP_CONNRESET, ctypes.byref(off), ctypes.sizeof(off), None, 0, ctypes.byref(returned), None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 HEADER = struct.Struct("!HHHHHH")
 QR, OPCODE_MASK, TC, RD, RA = 0x8000, 0x7800, 0x0200, 0x0100, 0x0080
@@ -107,6 +130,7 @@ class DnsProxy:
         #: Chỉ đếm, không ghi tên miền: đủ cho số đo M4 mà không giữ dữ liệu về trẻ.
         self.stats = {"queries": 0, "answered_locally": 0, "rewritten": 0, "forwarded": 0, "failed": 0}
         self._udp: asyncio.DatagramTransport | None = None
+        self._udp_sock: socket.socket | None = None
         self._tcp: asyncio.AbstractServer | None = None
         self._stopping = False
         self._repair_lock = asyncio.Lock()
@@ -116,9 +140,29 @@ class DnsProxy:
     # ---- bật, tắt ----------------------------------------------------------------------------------
 
     async def _open_udp(self) -> None:
+        """Ổ cắm do proxy tự tạo (không để asyncio tạo) để tắt lỗi 10054 giả và để còn đóng thẳng được khi cần mở lại."""
         loop = asyncio.get_running_loop()
-        self._udp, _ = await loop.create_datagram_endpoint(lambda: _UdpServer(self), local_addr=(self.host, self.port))
-        self.port = self._udp.get_extra_info("sockname")[1]  # cổng 0 trong test: lấy cổng hệ điều hành cấp
+        sock = socket.socket(socket.AF_INET6 if ":" in self.host else socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            disable_udp_connreset(sock)
+            sock.bind((self.host, self.port))
+            sock.setblocking(False)
+            self._udp, _ = await loop.create_datagram_endpoint(lambda: _UdpServer(self), sock=sock)
+        except BaseException:
+            sock.close()
+            raise
+        self._udp_sock = sock
+        self.port = sock.getsockname()[1]  # cổng 0 trong test: lấy cổng hệ điều hành cấp
+
+    def _close_udp(self) -> None:
+        """Đóng ổ cắm UDP cho chắc: asyncio đóng hỏng khi ổ cắm đang có lỗi (nhật ký: ngoại lệ ngay lúc đóng, cổng không được nhả)."""
+        transport, sock, self._udp, self._udp_sock = self._udp, self._udp_sock, None, None
+        if transport is not None:
+            with contextlib.suppress(Exception):
+                transport.abort()
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.close()
 
     async def start(self) -> None:
         await self._open_udp()
@@ -131,9 +175,7 @@ class DnsProxy:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
-        if self._udp is not None:
-            self._udp.close()
-            self._udp = None
+        self._close_udp()
         if self._tcp is not None:
             self._tcp.close()
             await self._tcp.wait_closed()
@@ -155,15 +197,16 @@ class DnsProxy:
             return False
         return response[:2] == probe[:2]
 
+    async def healthy(self) -> bool:
+        return await self._healthy()
+
     async def _repair(self) -> bool:
         """True nếu ổ cắm UDP đang nghe tốt; False nếu vừa phải mở lại."""
         async with self._repair_lock:
             if self._stopping or await self._healthy():
                 return True
             log.warning("DNS proxy: ổ cắm UDP %s:%s không trả lời, mở lại.", self.host, self.port)
-            old, self._udp = self._udp, None
-            if old is not None:
-                old.close()
+            self._close_udp()
             for attempt in range(5):  # hệ điều hành cần chút thời gian để nhả cổng cũ
                 await asyncio.sleep(0.1 * (attempt + 1))
                 try:

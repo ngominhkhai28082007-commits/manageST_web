@@ -363,6 +363,10 @@ async def _start_dns(config: AgentConfig, agent: Agent, *, enforce: bool, own_dn
             log.warning("Không trỏ được DNS của card mạng về proxy (%s).", error)
     for proxy in proxies:  # proxy điếc mà DNS của máy vẫn trỏ vào nó thì cả máy không vào được trang nào
         proxy.start_watchdog(on_unhealthy=lambda: _give_back_dns(config.data_dir))
+    if own_dns:  # mạng đổi (kết nối lại Wi-Fi...) có thể trả DNS của card về DNS do mạng cấp: trỏ lại, không thì tên bị chặn lọt qua
+        keeper = system_dns.DnsKeeper(config.data_dir, list(proxies), ipv6=len(proxies) == 2)
+        keeper.start()
+        proxies.append(keeper)  # tắt cùng các proxy
     return proxies
 
 
