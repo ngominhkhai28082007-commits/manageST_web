@@ -158,7 +158,7 @@ Quy định về dữ liệu kiểm thử: **đã tuân thủ**. Dữ liệu m�
 - **Độ bền dữ liệu:** hàng đợi sự kiện, khóa chống trùng `client_event_id`, chuyển phút sang hàng đợi và đánh dấu đã báo trong một giao dịch; "xóa trước, gửi sau" để dữ liệu không sống lại.
 - **Cổng nội bộ của Tray an toàn hơn mức đề yêu cầu:** mã bí mật cục bộ, từ chối mọi yêu cầu có `Origin` (chống trang web gọi), kiểm tra `Host` (chống DNS rebinding), giới hạn kích thước và thời gian đọc (`agent/local_api.py`).
 - **Dữ liệu tối thiểu thật sự:** không đọc tiêu đề cửa sổ, schema từ chối trường lạ.
-- **798 test** (22/11/2026: web 211, server 186, agent 401), trong đó 22 kịch bản e2e chạy agent thật với server thật; 36 wireframe (SVG và PNG); báo cáo kỹ thuật web; tài liệu luồng.
+- **810 test** (24/11/2026: web 211, server 186, agent 413), trong đó 22 kịch bản e2e chạy agent thật với server thật; 36 wireframe (SVG và PNG); báo cáo kỹ thuật web; tài liệu luồng.
 - **Mã hóa AES-GCM theo cột** cho tên trẻ, số điện thoại, email, tên máy, khóa TOTP, tên nhiệm vụ; cột tra cứu mã hóa tất định để vẫn đăng nhập bằng số điện thoại được.
 - **Cả năm điểm cộng** (nhiệm vụ, proxy HTTP(S), 20-20-20, tạm nghỉ 2 giờ, TOTP) và hai mục NÊN CÓ ngoài DNS (xuất báo cáo, ngân sách nhóm).
 
@@ -191,7 +191,7 @@ Mọi việc AI làm được trong kế hoạch đã xong ngày 22/11/2026 (b�
 ```bash
 cd web    && npm test                                   # 211 test
 cd server && .venv/Scripts/python.exe -m pytest         # 186 test
-cd agent  && .venv/Scripts/python.exe -m pytest         # 401 test
+cd agent  && .venv/Scripts/python.exe -m pytest         # 413 test
 ```
 
 Thử web ở chế độ mô phỏng: `npm run dev` rồi mở `http://127.0.0.1:5173`, đăng nhập `an.me` / `matkhau123`. Dùng `127.0.0.1` thay `localhost` nếu trình duyệt báo `ERR_NETWORK_IO_SUSPENDED`.
