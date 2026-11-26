@@ -131,4 +131,6 @@ của router và card Wi-Fi ở dòng "Ethernet II" (chỉ là thông tin mạng
   ổ cắm UDP trần cũng bị. Tiếp đó việc mở lại ổ cắm báo `WinError 10048` (cổng còn bị giữ) 15 lần liền: asyncio quăng ngoại lệ ngay
   lúc đóng nên ổ cắm cũ không bao giờ được đóng, người gác bỏ cuộc và trả DNS về `8.8.8.8` (cơ chế tự cứu hoạt động đúng, máy không
   mất mạng, chỉ tạm thời không lọc). Đã sửa hai chỗ: tắt `SIO_UDP_CONNRESET` trên ổ cắm để Windows không báo 10054 giả, và proxy tự
-  tạo ổ cắm UDP để đóng thẳng khi mở lại. Chưa thử lại trên máy thật sau bản sửa.
+  tạo ổ cắm UDP để đóng thẳng khi mở lại (commit `4fbbc1f`). Ngày 26/11 dịch vụ được cài lại với bản đã sửa và proxy trả lời
+  đúng trong suốt buổi bắt gói Wireshark (mục M1): tên bị chặn ra NXDOMAIN, tên được phép đi lên `8.8.8.8`. Chưa cố ý tái hiện
+  lỗi 10054 (để `nslookup` hết giờ rồi thoát, sau đó hỏi tiếp) để kiểm riêng bản sửa này.

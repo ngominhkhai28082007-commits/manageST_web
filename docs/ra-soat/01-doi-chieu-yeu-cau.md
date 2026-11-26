@@ -178,7 +178,7 @@ Mọi việc AI làm được trong kế hoạch đã xong ngày 22/11/2026 (b�
 
 | # | Việc | Gỡ lỗ hổng | Ai |
 |---|---|---|---|
-| 1 | Cài dịch vụ bằng cửa sổ quản trị (`setup-folder`, `install-service --enforce --child-user <tên>`), rồi kiểm: DNS card mạng trỏ `127.0.0.1`, `nslookup` tên bị chặn ra NXDOMAIN, `nslookup ... 8.8.8.8` hết thời gian chờ, Chrome bật DoH vẫn bị chặn, gỡ xong DNS và tường lửa về như cũ, `taskkill` dịch vụ thì tự sống lại | F2.3, F2.5 đến F2.7, F5.7, M5 | Người |
+| 1 | **Đã làm 23/11** (cài lại 26/11): cài dịch vụ bằng cửa sổ quản trị (`setup-folder`, `install-service --enforce --child-user phuc`); đã kiểm DNS card mạng trỏ `127.0.0.1`, `nslookup` tên bị chặn ra NXDOMAIN, `nslookup ... 8.8.8.8` hết thời gian chờ, Chrome không bật được DoH, `taskkill` dịch vụ thì tự sống lại. Kết quả ở `docs/ky-thuat-mang/ket-qua-chan-dns.md`. **Còn thiếu:** chưa ghi lại phép thử gỡ dịch vụ xong thì DNS và tường lửa về như cũ | F2.3, F2.5 đến F2.7, F5.7, M5 | Xong (trừ phép thử gỡ) |
 | 2 | **Đã làm 26/11:** chụp ảnh Wireshark luồng DNS thật (4 ảnh ở `docs/ky-thuat-mang/anh/`), đã chèn vào báo cáo mạng (M1.3) và xuất lại PDF | M1 | Xong |
 | 3 | Bấm giờ một giờ dùng liên tục để đo sai số đếm giờ | F1.3 | Người |
 | 4 | Thử VPN, khởi động USB, Safe Mode | M3 | Người |
