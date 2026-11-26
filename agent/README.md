@@ -146,7 +146,7 @@ gửi lại không đếm trùng, đổi chính sách qua chuông, cộng giờ,
 | 2 | Tray UI: đồng hồ, xin thêm giờ, Màn hình minh bạch, gỡ app, gửi yêu cầu thu hồi | **Xong** (chạy bằng `tray`; cài thành dịch vụ thì tự chạy khi đăng nhập) |
 | 3 | Chặn thật: khóa máy, đóng ứng dụng, nhận ứng dụng bằng SHA-256 | Có, bật bằng `run --enforce` |
 | 4 | Windows Service (SYSTEM), trình cài và gỡ, quyền thư mục dữ liệu | **Đã cài và thử trên máy thật** (`install-service`, `setup-folder`, trẻ tự gỡ từ biểu tượng khay) |
-| 5 | DNS Proxy `127.0.0.1:53` và `[::1]:53`: chặn tên miền, ép SafeSearch, trỏ DNS card mạng, luật tường lửa, tự hồi phục | **Đã thử trên máy thật**: chặn tên miền, hỏi thẳng DNS ngoài bị chặn, DoH của Chrome bị khóa. Còn lại: SafeSearch trên trình duyệt, Wireshark, VPN, khởi động USB và Safe Mode |
+| 5 | DNS Proxy `127.0.0.1:53` và `[::1]:53`: chặn tên miền, ép SafeSearch, trỏ DNS card mạng, luật tường lửa, tự hồi phục | **Đã thử trên máy thật**: chặn tên miền, hỏi thẳng DNS ngoài bị chặn, DoH của Chrome bị khóa, ảnh Wireshark luồng DNS (26/11). Còn lại: SafeSearch trên trình duyệt, VPN, khởi động USB và Safe Mode |
 
 **Rủi ro đã biết cho các lát sau:**
 
