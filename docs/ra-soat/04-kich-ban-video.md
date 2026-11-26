@@ -292,7 +292,7 @@ Không cắt S1, S3, S4, S5, S7, S8, S9: đó là phần chứng minh đồng th
 | "DNS proxy chặn trên máy thật", "SafeSearch" khi chưa quay cảnh thật | DNS proxy có trong mã và đã đo độ trễ trên cổng cao; chạy ở cổng 53 chỉ được nói sau khi thành viên A kiểm xong. Chặn website ở tab web là mô phỏng |
 | "Chạy được trên điện thoại" | **Nói được** (từ 22/11/2026 dashboard dùng được ở 390 px), nhưng chỉ khi video có cảnh thu nhỏ cửa sổ hoặc dùng chế độ thiết bị của Chrome |
 | "Đăng nhập Google thật", "gửi SMS thật" | Cả hai đang giả lập |
-| Con số độ trễ, CPU, RAM, sai số đếm giờ | Chỉ nói số **đã đo thật** trong báo cáo kỹ thuật mạng (agent rảnh 0,05% một lõi và 39 MB RAM; chính sách tới máy trẻ 0,375 giây khi có chuông; DNS qua proxy thật thêm khoảng 1,5 ms ở p50; đo trên một máy). **Không** nói "sai số ±30 giây mỗi giờ đã đạt" cho tới khi thành viên B hoàn thành phép bấm giờ một giờ |
+| Con số độ trễ, CPU, RAM, sai số đếm giờ | Chỉ nói số **đã đo thật** trong báo cáo kỹ thuật mạng (agent rảnh 0,05% một lõi và 39 MB RAM; chính sách tới máy trẻ 0,375 giây khi có chuông; DNS qua proxy thật thêm khoảng 1,5 ms ở p50; đo trên một máy; sai số đếm giờ +0,2 giây trong một giờ đo thật ngày 26/11/2026, một lần, so với đồng hồ máy). Nói kèm "một lần đo", không nói "đã bấm tay" |
 | Bất kỳ thông tin cá nhân thật nào trên màn hình | Chỉ dùng tài khoản mẫu `an.me`; che email, số điện thoại thật |
 
 ## 8. Phụ đề, xuất file và kiểm tra cuối
