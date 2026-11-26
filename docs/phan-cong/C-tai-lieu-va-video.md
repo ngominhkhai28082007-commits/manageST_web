@@ -99,7 +99,7 @@ Phần này **phụ thuộc kết quả của A và B**:
 - Câu kết luận: chọn **đúng một** trong hai câu ở bước 4 của S11 (đã thử hoặc chưa thử trên máy thật). **Không được nói điều chưa làm.**
 
 ### 5.4. Điều cấm nói (mục 7 của file kịch bản)
-- Đừng nói "sai số ±30 giây đã đạt" trước khi B có bảng số liệu.
+- Sai số đếm giờ chỉ nói đúng số đã đo: +0,2 giây trong một giờ (26/11/2026, một lần, so với đồng hồ máy). Đừng nói "đã bấm tay".
 - Đừng nói "đăng nhập Google thật" hoặc "gửi SMS thật" (cả hai là giả lập).
 - Đừng nói "agent chặn được máy" nếu video chỉ có cảnh mô phỏng trên web.
 - Không lộ thông tin cá nhân thật.

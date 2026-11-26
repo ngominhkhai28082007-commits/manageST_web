@@ -124,11 +124,11 @@ Khởi động lại bình thường để trả máy về trạng thái cũ.
 
 ## Bảng ghi kết quả F1.3
 
-**Máy thử:** ______________ · hệ điều hành ______________ · chu kỳ lấy mẫu 5 giây
+**Máy thử:** máy Windows của nhóm, dịch vụ GioXanhAgent đã cài · hệ điều hành Windows 11 (10.0.26200) · chu kỳ lấy mẫu 5 giây
 
 | Lần | Điều kiện | Đồng hồ máy (giây) | Đồng hồ điện thoại (phút:giây) | Agent tính (giây) | Sai số quy ra mỗi giờ (giây) | Trong ±30? |
 |---|---|---|---|---|---|---|
-| 1 | | | | | | ☐ Có ☐ Không |
+| 1 (26/11, 21:06 đến 22:06) | Wi-Fi, màn hình luôn sáng, chơi Roblox bằng chuột và phím, `--thu 60` tự dừng | 3600,0 | (không bấm, công cụ tự dừng) | 3600,2 | +0,2 | ☑ Có ☐ Không |
 | 2 | | | | | | ☐ Có ☐ Không |
 | 3 | | | | | | ☐ Có ☐ Không |
 | Máy khóa (1.4) | | | | | (không áp dụng) | |
@@ -136,7 +136,7 @@ Khởi động lại bình thường để trả máy về trạng thái cũ.
 
 **Kết luận (3 đến 5 câu):**
 
-______________________________________________________________
+Lần 1 (26/11/2026): một giờ chơi Roblox liên tục, agent tính 3600,2 giây so với 3600,0 giây của đồng hồ đơn điệu trên máy, sai số +0,2 giây mỗi giờ, nằm trong ±30 giây. Mốc so là đồng hồ của chính máy (công cụ tự dừng sau 60 phút), chưa bấm song song đồng hồ điện thoại. Các lần 2, 3 và hai phép thử khóa máy, rảnh tay ở mục 1.4 chưa làm.
 
 ## Bảng ghi kết quả M3
 
