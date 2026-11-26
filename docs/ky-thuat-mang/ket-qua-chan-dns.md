@@ -55,6 +55,29 @@ và Firefox.
 | Cùng trang Bing, sau khi `sc.exe stop GioXanhAgent` (đối chứng F2.5; DNS về `8.8.8.8, 8.8.4.4`) | Hiện đủ ba lựa chọn Strict, Moderate, Off và đang để Moderate: việc khóa SafeSearch ở Bing là do proxy, không phải quy định quốc gia |
 | Chrome hồ sơ chính, mở một video YouTube (đã chặn, F2.6) | Khung trang hiện từ bộ nhớ đệm, nhưng video không phát được và báo "Couldn't reach YouTube" |
 
+## M1: bắt gói bằng Wireshark (26/11/2026)
+
+Máy Windows 11, dịch vụ `GioXanhAgent` cài bằng `install-service --enforce --child-user phuc`, DNS của Wi-Fi là `127.0.0.1`,
+danh sách chặn có `example.org`. Wireshark 4 kèm Npcap, chạy bằng quyền quản trị, bắt **cùng lúc hai card**: "Adapter for
+loopback traffic capture" (luồng giữa máy và proxy) và Wi-Fi (luồng ra mạng). Bộ lọc hiển thị `dns.qry.name contains "example"`.
+Mỗi thí nghiệm bắt lại từ đầu, chạy `ipconfig /flushdns` rồi `nslookup`.
+
+| Thí nghiệm | Thấy trên Wireshark | Ảnh |
+|---|---|---|
+| 1. `nslookup example.org` (bị chặn) | 8 gói, **tất cả** `127.0.0.1 → 127.0.0.1` trên card loopback: 4 cặp hỏi và đáp (A, AAAA, mỗi loại hai lần), ID khớp từng cặp (`0x0002` đến `0x0005`). Gói đáp: `Flags 0x8183`, `Reply code: No such name (3)`, `Answer RRs: 0`, một bản ghi SOA `blocked.gioxanh.invalid` (thời gian lưu đệm âm 30 giây), trả lời sau 3,4 ms. **Không có gói nào cho tên này trên card Wi-Fi** | `anh/m1-ten-bi-chan-danh-sach.png`, `anh/m1-ten-bi-chan-giai-ma.png` |
+| 2. `nslookup example.com` (được phép) | Bản ghi A: máy hỏi proxy qua loopback (55,692 s), proxy hỏi tiếp `8.8.8.8` qua Wi-Fi từ `192.168.10.35` (55,696 s), 8.8.8.8 trả lời `172.66.147.243`, `104.20.23.154` (55,820 s), proxy trả lại máy qua loopback (55,821 s). Bản ghi AAAA đi y hệt (8.8.8.8 trả lời sau 128 ms, `Flags 0x8180 No error`, `Answer RRs: 2`). Phần proxy tự xử lý khoảng 1 ms; phần lớn thời gian là đường ra 8.8.8.8 | `anh/m1-ten-duoc-phep-danh-sach.png`, `anh/m1-ten-duoc-phep-giai-ma.png` |
+
+Trước khi chụp đã kiểm lại bằng `tshark` (bắt hai card, bộ lọc giống trên) và ra cùng kết quả. Ảnh thí nghiệm 2 có địa chỉ MAC
+của router và card Wi-Fi ở dòng "Ethernet II" (chỉ là thông tin mạng nội bộ).
+
+**Hai điều gặp khi chuẩn bị:**
+- Cài dịch vụ khi đang đăng nhập sẵn thì biểu tượng khay chưa chạy (khay chỉ tự bật lúc đăng nhập), nên sau 60 giây agent tự
+  dừng và không nhận chính sách mới: `example.org` vẫn phân giải được dù server đã lưu. Bật khay
+  (`pythonw -m ogk_agent tray`) hoặc đăng xuất rồi đăng nhập lại là agent làm tiếp. Đúng thiết kế (giới hạn 6 bên dưới).
+- Chặn `www.facebook.com` không chặn `facebook.com` hay `m.facebook.com` (quy tắc khớp tên đó và tên con của nó, không khớp tên
+  cha). Đổi sang chặn `facebook.com` thì cả `www.` lẫn `m.` đều ra NXDOMAIN, nhưng trình duyệt đang mở trang vẫn vào được,
+  nhiều khả năng do dùng lại kết nối HTTPS và bộ nhớ đệm cũ (giới hạn 1).
+
 ## Giới hạn đã biết
 
 1. **Kết nối và bộ đệm có sẵn.** Chặn ở DNS ngăn kết nối *mới* tới tên miền bị chặn. Trong hồ sơ trình duyệt chính, trang đã nằm
@@ -63,7 +86,11 @@ và Firefox.
    Service Worker của `www.youtube.com` từ trước, nên khung trang vẫn hiện khi tải lại từ bộ nhớ cục bộ, không cần hỏi DNS;
    nội dung cần mạng (luồng video từ `googlevideo.com`) thì không tải được. Ảnh xem trước (`i.ytimg.com`) và API
    (`youtubei.googleapis.com`) vẫn phân giải được vì chưa nằm trong danh sách chặn; muốn chặn cả khung trang thì thêm hai tên
-   miền đó. Đây là suy luận từ dấu vết trong hồ sơ trình duyệt, chưa kiểm chứng từ bên trong trình duyệt.
+   miền đó. Đây là suy luận từ dấu vết trong hồ sơ trình duyệt, chưa kiểm chứng từ bên trong trình duyệt. Ngày 26/11 gặp lại
+   với Facebook: sau khi chặn `facebook.com`, cả DNS của Windows lẫn proxy đều trả "DNS name does not exist", nhưng cửa sổ trình
+   duyệt đang mở vẫn tải được trang. Lý do có thể: Chrome và Edge dùng chung một kết nối HTTP/2 cho các tên cùng IP và cùng chứng
+   chỉ, và có bộ nhớ DNS riêng (chưa kiểm từ bên trong trình duyệt). Cách thử đúng: cửa sổ ẩn danh mới, hoặc
+   `chrome://net-internals` (Clear host cache, Flush socket pools) trước khi mở lại trang.
 2. **Chỉ chặn theo tên miền với HTTPS.** Không chặn riêng được một đường dẫn (ví dụ `youtube.com/shorts`) vì nội dung HTTPS
    không được giải mã. Chặn theo đường dẫn chỉ áp dụng cho trang `http://`.
 3. **Quyền quản trị.** Quản trị viên đổi được DNS của card mạng, tắt được luật tường lửa và dịch vụ. Vì vậy tài khoản của trẻ
