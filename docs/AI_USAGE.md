@@ -1,7 +1,7 @@
 # AI_USAGE: khai báo sử dụng công cụ AI
 
 > Soạn ngày 2026-11-17, cập nhật 2026-11-27. **Nhóm đã đọc và duyệt ngày 27/11/2026**, kể cả các chỗ trước đó đánh dấu "nhóm xác nhận" (thông tin không kiểm chứng được từ kho mã). Còn các ô nhóm phải tự điền: dòng "Phần không dùng AI" (mục 3) và bảng xác nhận (mục 6).
-> Số liệu lấy từ lịch sử git của kho, tính ngày 2026-11-27 (trước các commit tài liệu cuối): nhánh `main` có **71 commit** (mỗi Pull Request được Squash and Merge thành một commit), **70 commit** có dòng `Co-Authored-By: Claude` (Claude Sonnet 5.5 và Claude Opus 5.5); tính cả các nhánh chưa gộp thì có 147 commit từ 2026-10-23 đến 2026-11-26, trong đó 144 commit có dòng đồng tác giả. Commit không có dòng đó là một commit gộp nhánh.
+> Số liệu lấy từ lịch sử git của kho, tính ngày 2026-11-27 trên `main` tại commit `1c479e2` (chưa tính commit cập nhật số liệu này): nhánh `main` có **73 commit** (mỗi Pull Request được Squash and Merge thành một commit), **70 commit** có dòng `Co-Authored-By: Claude` (Claude Sonnet 5.5 và Claude Opus 5.5); tính cả các nhánh chưa gộp thì có 153 commit từ 2026-10-23 đến 2026-11-27, trong đó 148 commit có dòng đồng tác giả. Trên `main`, 3 commit không có dòng đó: một commit gộp nhánh (#11) và hai Pull Request chỉ sửa tài liệu (#9, #14).
 > Đề yêu cầu nêu rõ: **phần nào, công cụ nào, đã kiểm chứng ra sao**.
 
 ## 1. Tóm tắt
@@ -12,7 +12,7 @@ Nhóm dùng AI **ở mức cao**: AI (chủ yếu Claude Code) viết phần l�
 
 | Công cụ | Dùng ở đâu | Nguồn thông tin |
 |---|---|---|
-| **Claude Code** (Anthropic), mô hình Claude Sonnet 5.5 và Claude Opus 5.5 | Viết mã `web/`, `server/`, `agent/`; viết test; sửa lỗi; viết tài liệu; chạy test và thử giao diện | Dòng `Co-Authored-By` trong 70 commit của `main` |
+| **Claude Code** (Anthropic), mô hình Claude Sonnet 5.5 và Claude Opus 5.5 | Viết mã `web/`, `server/`, `agent/`; viết test; sửa lỗi; viết tài liệu; chạy test và thử giao diện | Dòng `Co-Authored-By` trong 70 trên 73 commit của `main` |
 | Các skill của Claude Code: `ui-ux-pro-max` (bảng màu, font, khoảng cách), `emil-design-eng` (chuyển động, tương tác) | Chọn nền thiết kế và rà soát độ hoàn thiện giao diện | Quy định 2 trong `CLAUDE.md` |
 | Quy trình lập kế hoạch của Claude Code (brainstorming, writing-plans) | Thiết kế và kế hoạch giao diện | kế hoạch tạm đã xóa khỏi kho sau khi làm xong, còn trong lịch sử git (thư mục `docs/superpowers/`) |
 | **Claude** trên giao diện thiết kế (canvas) | Bộ wireframe (36 màn trong kho, nay lưu ở `wireframe/`) | Ghi chú dự án (nhóm đã xác nhận) |
