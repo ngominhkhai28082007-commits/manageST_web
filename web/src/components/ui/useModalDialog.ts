@@ -12,7 +12,11 @@ export function useModalDialog(open: boolean, onClose: () => void) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (open && !el.open) el.showModal()
+    if (open && !el.open) {
+      el.showModal()
+      // `autoFocus` của React chạy lúc phần tử gắn vào, khi hộp còn đóng nên không focus được; ô nào cần focus ngay khi hộp mở thì đánh dấu data-autofocus.
+      el.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    }
     if (!open && el.open) el.close()
   }, [open])
 

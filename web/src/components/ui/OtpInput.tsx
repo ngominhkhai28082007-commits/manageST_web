@@ -100,7 +100,12 @@ export function OtpInput({ value, onChange, length = 6, label, invalid = false, 
           aria-invalid={invalid || undefined}
           className={cn(
             'rounded-xl border bg-surface p-0 text-center font-semibold tabular-nums transition-[border-color] duration-150 focus:border-2 focus:border-primary',
-            charset === 'code' ? 'h-12 w-8 text-lg min-[400px]:h-[52px] min-[400px]:w-9 min-[400px]:text-xl sm:h-[60px] sm:w-12 sm:text-2xl' : 'h-12 w-10 text-xl min-[440px]:h-[60px] min-[440px]:w-14 min-[440px]:text-2xl',
+            // Mã dài hơn 8 ký tự (mã dự phòng 10 ký tự) dùng ô nhỏ cố định để vừa cả trong hộp thoại hẹp.
+            charset === 'code' && length > 8
+              ? 'h-11 w-8 text-lg'
+              : charset === 'code'
+                ? 'h-12 w-8 text-lg min-[400px]:h-[52px] min-[400px]:w-9 min-[400px]:text-xl sm:h-[60px] sm:w-12 sm:text-2xl'
+                : 'h-12 w-10 text-xl min-[440px]:h-[60px] min-[440px]:w-14 min-[440px]:text-2xl',
             charset === 'code' && i === length / 2 && 'ml-2 sm:ml-3',
             invalid ? 'border-2 border-danger-solid' : 'border-axis',
           )}
