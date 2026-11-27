@@ -11,6 +11,7 @@ dependencies = [
   "pyjwt>=2.8",
   "tzdata>=2024.1",
   "cryptography>=42",
+  "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +23,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["ogk_server*"]
+
+[tool.setuptools.package-data]
+ogk_server = ["migrations/script.py.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

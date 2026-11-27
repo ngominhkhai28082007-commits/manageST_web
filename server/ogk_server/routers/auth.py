@@ -15,6 +15,7 @@ from ..deps import current_account, get_ctx, get_db
 from ..models import Account, OtpCode
 from ..schemas import (
     AccountOut,
+    DeleteAccountIn,
     ForgotIn,
     GoogleIn,
     LoginIn,
@@ -22,11 +23,13 @@ from ..schemas import (
     ResetPasswordIn,
     TokenOut,
     TotpCodeIn,
+    TotpEnabledOut,
     TotpSetupOut,
     VerifyOtpIn,
 )
-from .. import sessions, totp
+from .. import backup_codes, sessions, totp
 from ..security import hash_password, new_six_digits, verify_password
+from ..services import accounts as account_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,21 +45,32 @@ def _out(account: Account) -> AccountOut:
         phone=account.phone,
         google_email=account.google_email,
         totp_enabled=account.totp_secret is not None,
+        backup_codes_left=backup_codes.remaining(account),
+        has_password=account.password_hash is not None,
     )
 
 
-def _second_factor(ctx: AppContext, account: Account, code: str | None, key: str) -> None:
-    """Tài khoản đã bật xác thực hai bước (đề F5.1, điểm cộng) thì đúng mật khẩu thôi chưa đủ: cần thêm mã 6 số còn hạn, chưa dùng.
-    Thiếu mã thì báo để web hiện ô nhập mã (`code` cho máy đọc); sai mã tính vào bộ đếm 5 lần sai như sai mật khẩu."""
+def _check_second_factor(db: Session, ctx: AppContext, account: Account, code: str) -> bool:
+    """Mã 6 số còn hạn và chưa dùng, hoặc một mã dự phòng chưa dùng (mất điện thoại). Đúng thì ghi nhận đã dùng."""
+    if backup_codes.looks_like(code):
+        return backup_codes.use(db, ctx.settings.secret_key, account, code, ctx.clock.db_now())
+    step = totp.match(account.totp_secret, code, ctx.clock.now(), account.totp_last_step)
+    if step is None:
+        return False
+    account.totp_last_step = step
+    return True
+
+
+def _second_factor(db: Session, ctx: AppContext, account: Account, code: str | None, key: str) -> None:
+    """Tài khoản đã bật xác thực hai bước (đề F5.1, điểm cộng) thì đúng mật khẩu thôi chưa đủ: cần thêm mã 6 số còn hạn, chưa dùng
+    (hoặc một mã dự phòng). Thiếu mã thì báo để web hiện ô nhập mã (`code` cho máy đọc); sai mã tính vào bộ đếm 5 lần sai như sai mật khẩu."""
     if account.totp_secret is None:
         return
     if not code:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_required", "message": "Nhập mã 6 số trong ứng dụng xác thực trên điện thoại."})
-    step = totp.match(account.totp_secret, code, ctx.clock.now(), account.totp_last_step)
-    if step is None:
+    if not _check_second_factor(db, ctx, account, code):
         ctx.login_failures.hit(key)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_wrong", "message": "Mã xác thực không đúng hoặc đã dùng rồi. Chờ mã mới rồi thử lại."})
-    account.totp_last_step = step
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_wrong", "message": "Mã không đúng hoặc đã dùng rồi. Chờ mã 6 số mới, hoặc dùng một mã dự phòng chưa dùng."})
 
 
 def _token(db: Session, ctx: AppContext, account: Account, response: Response, *, created: bool = False) -> TokenOut:
@@ -105,7 +119,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db), ctx:
         ctx.login_failures.hit(key)
         # Một câu duy nhất cho cả "không có tài khoản" và "sai mật khẩu" để không lộ ai có tài khoản.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Thông tin đăng nhập không đúng.")
-    _second_factor(ctx, account, body.totp_code, key)
+    _second_factor(db, ctx, account, body.totp_code, key)
     ctx.login_failures.reset(key)
     return _token(db, ctx, account, response)
 
@@ -118,7 +132,7 @@ def google(body: GoogleIn, response: Response, db: Session = Depends(get_db), ct
         key = body.email
         if ctx.login_failures.blocked(key):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Đăng nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
-        _second_factor(ctx, account, body.totp_code, key)
+        _second_factor(db, ctx, account, body.totp_code, key)
         return _token(db, ctx, account, response)
     if not body.create:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chưa có tài khoản nào dùng email này.")
@@ -207,6 +221,35 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
     sessions.end(request, db, response)
 
 
+@router.post("/account/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    body: DeleteAccountIn,
+    request: Request,
+    response: Response,
+    account: Account = Depends(current_account),
+    db: Session = Depends(get_db),
+    ctx: AppContext = Depends(get_ctx),
+) -> None:
+    """Xóa tài khoản và toàn bộ dữ liệu của các con. Không hoàn tác được nên cần xác nhận lại bằng mật khẩu (Google: gõ lại tên đăng nhập)
+    và mã xác thực hai bước nếu đang bật; sai tính vào giới hạn 5 lần như đăng nhập, để phiên bị mượn không xóa được gì."""
+    key = f"delete:{account.id}"
+    if ctx.login_failures.blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
+    if account.password_hash is not None:
+        confirmed = bool(body.password) and verify_password(body.password, account.password_hash)
+        wrong = "Mật khẩu chưa đúng."
+    else:
+        confirmed = (body.confirm_name or "").strip().lower() == account.username.lower()
+        wrong = "Tên đăng nhập gõ lại chưa khớp."
+    if not confirmed:
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, wrong)
+    _second_factor(db, ctx, account, body.totp_code, key)
+    ctx.login_failures.reset(key)
+    account_service.delete_account(db, ctx, account)
+    sessions.end(request, db, response)  # xóa cookie phiên; các phiên trong cơ sở dữ liệu đã đi theo tài khoản
+
+
 # ---- xác thực hai bước (TOTP) ----------------------------------------------------------------------
 
 
@@ -227,9 +270,14 @@ def totp_setup(account: Account = Depends(current_account)) -> TotpSetupOut:
     return TotpSetupOut(secret=account.totp_pending, uri=totp.provisioning_uri(account.totp_pending, account.username))
 
 
-@router.post("/totp/enable", response_model=AccountOut)
-def totp_enable(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> AccountOut:
-    """Bước 2: mã đúng chứng tỏ điện thoại đã lưu khóa. Từ giờ đăng nhập cần cả mật khẩu và mã."""
+def _with_codes(account: Account, codes: list[str]) -> TotpEnabledOut:
+    return TotpEnabledOut(**_out(account).model_dump(), backup_codes=codes)
+
+
+@router.post("/totp/enable", response_model=TotpEnabledOut)
+def totp_enable(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> TotpEnabledOut:
+    """Bước 2: mã đúng chứng tỏ điện thoại đã lưu khóa. Từ giờ đăng nhập cần cả mật khẩu và mã.
+    Trả kèm bộ mã dự phòng, chỉ hiện lần này."""
     key = _totp_attempt(ctx, account)
     if account.totp_pending is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Hãy bấm “Bật xác thực hai bước” để lấy khóa mới trước.")
@@ -239,19 +287,35 @@ def totp_enable(body: TotpCodeIn, account: Account = Depends(current_account), c
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Kiểm tra giờ trên điện thoại, rồi nhập mã đang hiện.")
     account.totp_secret, account.totp_pending, account.totp_last_step = account.totp_pending, None, step
     ctx.login_failures.reset(key)
-    return _out(account)
+    return _with_codes(account, backup_codes.replace_all(ctx.settings.secret_key, account, ctx.clock.db_now()))
 
 
-@router.post("/totp/disable", response_model=AccountOut)
-def totp_disable(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> AccountOut:
-    """Tắt cũng cần một mã đúng: phiên bị mượn trên máy dùng chung không tắt được lớp bảo vệ này."""
+@router.post("/totp/backup-codes", response_model=TotpEnabledOut)
+def totp_new_backup_codes(body: TotpCodeIn, account: Account = Depends(current_account), ctx: AppContext = Depends(get_ctx)) -> TotpEnabledOut:
+    """Tạo bộ mã dự phòng mới (bộ cũ hết hiệu lực). Cần một mã 6 số đang hiện: phiên bị mượn không lấy được mã dự phòng."""
     key = _totp_attempt(ctx, account)
     if account.totp_secret is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Xác thực hai bước đang tắt.")
-    if totp.match(account.totp_secret, body.code, ctx.clock.now(), account.totp_last_step) is None:
+    step = totp.match(account.totp_secret, body.code, ctx.clock.now(), account.totp_last_step)
+    if step is None:
         ctx.login_failures.hit(key)
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Nhập mã đang hiện trong ứng dụng xác thực.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Nhập mã 6 số đang hiện trong ứng dụng xác thực.")
+    account.totp_last_step = step
+    ctx.login_failures.reset(key)
+    return _with_codes(account, backup_codes.replace_all(ctx.settings.secret_key, account, ctx.clock.db_now()))
+
+
+@router.post("/totp/disable", response_model=AccountOut)
+def totp_disable(body: TotpCodeIn, account: Account = Depends(current_account), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> AccountOut:
+    """Tắt cũng cần một mã đúng (mã 6 số hoặc mã dự phòng): phiên bị mượn trên máy dùng chung không tắt được lớp bảo vệ này."""
+    key = _totp_attempt(ctx, account)
+    if account.totp_secret is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Xác thực hai bước đang tắt.")
+    if not _check_second_factor(db, ctx, account, body.code):
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã chưa đúng. Nhập mã đang hiện trong ứng dụng xác thực, hoặc một mã dự phòng.")
     account.totp_secret = account.totp_pending = account.totp_last_step = None
+    account.backup_codes.clear()
     ctx.login_failures.reset(key)
     return _out(account)
 
