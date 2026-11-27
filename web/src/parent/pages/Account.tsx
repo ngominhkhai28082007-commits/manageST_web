@@ -1,19 +1,28 @@
-import { Check, Copy, KeyRound, ShieldCheck } from 'lucide-react'
+import { Check, Copy, Download, KeyRound, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { IS_REMOTE } from '../../api/config.ts'
 import { ApiError, api } from '../../api/http.ts'
 import { PARENT_SESSION } from '../../api/session.ts'
 import { Badge } from '../../components/ui/Badge.tsx'
 import { Button } from '../../components/ui/Button.tsx'
+import { QrCode } from '../../components/QrCode.tsx'
 import { Card } from '../../components/ui/Card.tsx'
+import { Dialog } from '../../components/ui/Dialog.tsx'
+import { PasswordField } from '../../components/ui/PasswordField.tsx'
+import { TextField } from '../../components/ui/TextField.tsx'
 import { OtpInput } from '../../components/ui/OtpInput.tsx'
-import { useSelector } from '../../data/useStore.ts'
+import { SecondFactorInput } from '../../auth/SecondFactorInput.tsx'
+import { useSelector, useStore } from '../../data/useStore.ts'
 import { Topbar } from '../Topbar.tsx'
 
-type Me = { username: string; displayName: string; phone: string | null; googleEmail: string | null; totpEnabled: boolean }
+type Me = { username: string; displayName: string; phone: string | null; googleEmail: string | null; totpEnabled: boolean; backupCodesLeft: number; hasPassword: boolean }
+/** Trả lời của lúc bật và của lúc tạo bộ mã dự phòng mới: mã gốc chỉ hiện đúng lần này. */
+type MeWithCodes = Me & { backupCodes: string[] }
 type Setup = { secret: string; uri: string }
-/** off: đang tắt. setup: đã có khóa, chờ nhập mã để bật. on: đang bật. disabling: đang hỏi mã để tắt. */
-type Mode = 'off' | 'setup' | 'on' | 'disabling'
+/** off: đang tắt. setup: đã có khóa, chờ nhập mã để bật. on: đang bật. disabling: đang hỏi mã để tắt. renewing: đang hỏi mã để lấy bộ mã dự phòng mới. */
+type Mode = 'off' | 'setup' | 'on' | 'disabling' | 'renewing'
 
 const call = <T,>(method: string, path: string, body?: unknown) => api<T>(method, path, { token: PARENT_SESSION, body })
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Không thực hiện được. Hãy thử lại.')
@@ -40,7 +49,7 @@ export default function Account() {
     }
   }, [])
 
-  const info = IS_REMOTE ? me : local ? { ...local, phone: local.phone || null, googleEmail: local.googleEmail ?? null, totpEnabled: false } : null
+  const info = IS_REMOTE ? me : local ? { ...local, phone: local.phone || null, googleEmail: local.googleEmail ?? null, totpEnabled: false, backupCodesLeft: 0, hasPassword: true } : null
 
   return (
     <>
@@ -60,7 +69,12 @@ export default function Account() {
           )}
         </Card>
         {IS_REMOTE ? (
-          me && <TwoFactorCard enabled={me.totpEnabled} account={me.username} onChange={(m) => setMe(m)} />
+          me && (
+            <>
+              <TwoFactorCard enabled={me.totpEnabled} left={me.backupCodesLeft} account={me.username} onChange={(m) => setMe(m)} />
+              <DeleteAccountCard me={me} />
+            </>
+          )
         ) : (
           <Card title="Xác thực hai bước">
             <p className="text-sm text-muted">
@@ -73,13 +87,106 @@ export default function Account() {
   )
 }
 
-function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; account: string; onChange: (me: Me) => void }) {
+/** Xóa tài khoản: quyền xóa của chủ dữ liệu. Xác nhận lại bằng mật khẩu (Google: gõ lại tên đăng nhập) và mã hai bước nếu đang bật. */
+function DeleteAccountCard({ me }: { me: Me }) {
+  const { dispatch } = useStore()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [secret, setSecret] = useState('')
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const close = () => {
+    if (busy) return
+    setOpen(false)
+    setSecret('')
+    setCode('')
+    setError(null)
+  }
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (busy) return
+    if (!secret.trim()) {
+      setError(me.hasPassword ? 'Nhập mật khẩu để xác nhận.' : 'Gõ lại tên đăng nhập để xác nhận.')
+      return
+    }
+    if (me.totpEnabled && code.length < 6) {
+      setError('Nhập mã 6 số trong ứng dụng xác thực (hoặc một mã dự phòng).')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await call('POST', '/auth/account/delete', {
+        ...(me.hasPassword ? { password: secret } : { confirmName: secret }),
+        ...(me.totpEnabled ? { totpCode: code } : {}),
+      })
+      dispatch({ type: 'logout' })
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(messageOf(err))
+      setCode('')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card title="Xóa tài khoản">
+      <p className="text-sm text-muted">
+        Xóa tài khoản và toàn bộ dữ liệu của các con trên máy chủ: thời gian dùng, yêu cầu, nhật ký truy cập, chính sách. Các máy của con được báo
+        ngừng ghi ngay. Không hoàn tác được. Muốn giữ lại số liệu thì tải báo cáo (CSV) ở màn Báo cáo trước.
+      </p>
+      <Button variant="danger" icon={Trash2} className="mt-4" onClick={() => setOpen(true)}>
+        Xóa tài khoản…
+      </Button>
+      <Dialog
+        open={open}
+        onClose={close}
+        title="Xóa tài khoản vĩnh viễn?"
+        footer={
+          <>
+            <Button onClick={close} disabled={busy}>
+              Giữ tài khoản
+            </Button>
+            <Button variant="danger" loading={busy} onClick={() => void submit()}>
+              {busy ? 'Đang xóa…' : 'Xóa vĩnh viễn'}
+            </Button>
+          </>
+        }
+      >
+        <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+          <p>
+            Tài khoản <b>{me.username}</b> và dữ liệu của các con sẽ bị xóa ngay trên máy chủ. Máy của các con không còn được quản lý.
+          </p>
+          {me.hasPassword ? (
+            <PasswordField label="Mật khẩu" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} data-autofocus />
+          ) : (
+            <TextField label="Gõ lại tên đăng nhập để xác nhận" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={me.username} data-autofocus />
+          )}
+          {me.totpEnabled && <SecondFactorInput value={code} onChange={setCode} invalid={error !== null} />}
+          {error && (
+            <p role="alert" className="text-[13px] text-danger">
+              {error}
+            </p>
+          )}
+          <button type="submit" hidden />
+        </form>
+      </Dialog>
+    </Card>
+  )
+}
+
+function TwoFactorCard({ enabled, left, account, onChange }: { enabled: boolean; left: number; account: string; onChange: (me: Me) => void }) {
   const [mode, setMode] = useState<Mode>(enabled ? 'on' : 'off')
   const [setup, setSetup] = useState<Setup | null>(null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  /** Bộ mã dự phòng vừa tạo, giữ trên màn hình cho tới khi phụ huynh bấm "Tôi đã lưu". */
+  const [codes, setCodes] = useState<string[] | null>(null)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -111,14 +218,15 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
       setMode('setup')
     })
 
-  const confirm = (path: '/auth/totp/enable' | '/auth/totp/disable', next: Mode) => {
+  const confirm = (path: '/auth/totp/enable' | '/auth/totp/disable' | '/auth/totp/backup-codes', next: Mode) => {
     if (code.length < 6) {
       setError('Nhập đủ 6 số đang hiện trong ứng dụng xác thực.')
       return
     }
     void run(async () => {
-      const m = await call<Me>('POST', path, { code })
+      const m = await call<Me | MeWithCodes>('POST', path, { code })
       onChange(m)
+      setCodes('backupCodes' in m ? m.backupCodes : null)
       setSetup(null)
       setCode('')
       setMode(next)
@@ -132,10 +240,9 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
     setError(null)
   }
 
-  const copy = async () => {
-    if (!setup) return
+  const copy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(setup.secret)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       window.setTimeout(() => mounted.current && setCopied(false), 1600)
     } catch {
@@ -143,7 +250,17 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
     }
   }
 
-  const on = mode === 'on' || mode === 'disabling'
+  const download = (list: string[]) => {
+    const text = `Giờ Xanh: mã dự phòng của ${account}\nMỗi mã chỉ dùng được một lần.\n\n${list.join('\n')}\n`
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'gio-xanh-ma-du-phong.txt'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const on = mode === 'on' || mode === 'disabling' || mode === 'renewing'
 
   return (
     <Card
@@ -173,14 +290,16 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
         <ol className="mt-4 flex flex-col gap-4 text-sm">
           <li className="flex flex-col gap-2">
             <b>1. Thêm Giờ Xanh vào ứng dụng xác thực</b>
+            <span className="text-muted">Trong ứng dụng, chọn “Thêm tài khoản” rồi quét mã QR này bằng camera điện thoại:</span>
+            <QrCode value={setup.uri} label="Mã QR để thêm Giờ Xanh vào ứng dụng xác thực" />
             <span className="text-muted">
-              Trong ứng dụng, chọn “Thêm tài khoản” rồi “Nhập khóa thiết lập”. Tên tài khoản: <b className="text-ink">{account}</b>. Khóa:
+              Không quét được? Chọn “Nhập khóa thiết lập”. Tên tài khoản: <b className="text-ink">{account}</b>. Khóa:
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <code className="rounded-control bg-gray-soft px-3 py-2 font-mono text-[15px] tracking-wider break-all text-ink select-all">
                 {groupSecret(setup.secret)}
               </code>
-              <Button size="sm" icon={copied ? Check : Copy} onClick={() => void copy()}>
+              <Button size="sm" icon={copied ? Check : Copy} onClick={() => void copy(setup.secret)}>
                 {copied ? 'Đã chép' : 'Chép khóa'}
               </Button>
             </div>
@@ -198,7 +317,39 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
       {mode === 'disabling' && (
         <div className="mt-4 flex flex-col gap-2 text-sm">
           <b>Nhập mã 6 số đang hiện để tắt</b>
+          <SecondFactorInput value={code} onChange={setCode} invalid={error !== null} autoFocus />
+        </div>
+      )}
+
+      {mode === 'renewing' && (
+        <div className="mt-4 flex flex-col gap-2 text-sm">
+          <b>Nhập mã 6 số đang hiện để tạo bộ mã dự phòng mới (bộ cũ sẽ hết hiệu lực)</b>
           <OtpInput label="Mã xác thực 6 số" align="start" value={code} onChange={setCode} invalid={error !== null} autoFocus />
+        </div>
+      )}
+
+      {codes && (
+        <div className="mt-4 flex flex-col gap-3 rounded-control bg-gray-soft p-4 text-sm">
+          <b>Lưu các mã dự phòng này ngay</b>
+          <p className="text-muted">
+            Nếu mất điện thoại, mỗi mã dùng được một lần để đăng nhập thay mã 6 số. Giờ Xanh chỉ giữ bản băm nên <b className="text-ink">sẽ không hiện lại</b>.
+          </p>
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-[15px] tracking-wider text-ink select-all">
+            {codes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2.5">
+            <Button size="sm" icon={copied ? Check : Copy} onClick={() => void copy(codes.join('\n'))}>
+              {copied ? 'Đã chép' : 'Chép tất cả'}
+            </Button>
+            <Button size="sm" icon={Download} onClick={() => download(codes)}>
+              Tải về
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => setCodes(null)}>
+              Tôi đã lưu
+            </Button>
+          </div>
         </div>
       )}
 
@@ -219,9 +370,26 @@ function TwoFactorCard({ enabled, account, onChange }: { enabled: boolean; accou
         </div>
       )}
       {mode === 'on' && (
-        <Button className="mt-4" onClick={() => setMode('disabling')}>
-          Tắt xác thực hai bước
-        </Button>
+        <>
+          <p className="mt-4 text-sm text-muted">
+            Mã dự phòng còn dùng được: <b className="text-ink">{left}</b>
+            {left <= 2 && ' (sắp hết, nên tạo bộ mới)'}.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            <Button onClick={() => setMode('renewing')}>Tạo mã dự phòng mới</Button>
+            <Button onClick={() => setMode('disabling')}>Tắt xác thực hai bước</Button>
+          </div>
+        </>
+      )}
+      {mode === 'renewing' && (
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <Button variant="primary" icon={KeyRound} loading={busy} onClick={() => confirm('/auth/totp/backup-codes', 'on')}>
+            Tạo mã mới
+          </Button>
+          <Button onClick={cancel} disabled={busy}>
+            Hủy
+          </Button>
+        </div>
       )}
       {mode === 'disabling' && (
         <div className="mt-4 flex flex-wrap gap-2.5">

@@ -25,7 +25,7 @@ App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
 Còn lại của phần mạng (xem [docs/phan-cong/A-cai-dat-va-mang.md](docs/phan-cong/A-cai-dat-va-mang.md)): thử SafeSearch trên trình duyệt, thử ghi hoặc xóa trong thư mục dữ liệu bằng tài khoản trẻ, đo thời gian dịch vụ tự sống lại, đo sai số đếm giờ, ghi giới hạn khi dùng VPN, khởi động USB và Safe Mode, và kiểm lại `uninstall-service`.
 
 Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
-đăng nhập Google chưa kiểm tra `id_token`; chưa có migration cơ sở dữ liệu. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
+đăng nhập Google chưa kiểm tra `id_token`. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
 
 ## Chạy thử nhanh (không cần máy chủ)
 
@@ -81,10 +81,10 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 211 test giao diện và logic
+cd web && npm test          # 220 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 186 test máy chủ
+cd server && .venv/Scripts/python.exe -m pytest     # 207 test máy chủ
 cd agent && .venv/Scripts/python.exe -m pytest      # 405 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 

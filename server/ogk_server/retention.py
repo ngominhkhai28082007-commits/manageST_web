@@ -1,4 +1,5 @@
-"""Tự xóa dữ liệu sử dụng quá hạn (mặc định 90 ngày). Việc dọn được ghi vào nhật ký để trẻ cũng thấy."""
+"""Tự xóa dữ liệu quá hạn (mặc định 90 ngày): sự kiện sử dụng, nhiệm vụ đã xong, yêu cầu, lệnh, bản ghi "xóa dữ liệu" và nhật ký truy cập.
+Việc dọn được ghi vào nhật ký để trẻ cũng thấy. Một hạn chung cho mọi thứ, đúng như màn Chính sách công bố ("lưu 90 ngày")."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 from . import audit
 from .context import AppContext
 from .db import session_scope
-from .models import Child, Mission, UsageEvent
+from .models import AuditEntry, Child, Command, Deletion, Mission, Request, UsageEvent
 
 log = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ PURGE_INTERVAL_SECONDS = 3600
 
 
 def purge_expired(db: Session, ctx: AppContext) -> int:
-    """Xóa sự kiện cũ hơn hạn lưu. Trả về số dòng đã xóa. Mỗi trẻ có dữ liệu bị xóa được ghi một dòng nhật ký."""
+    """Xóa dữ liệu cũ hơn hạn lưu. Trả về số dòng đã xóa. Mỗi trẻ có sự kiện bị xóa được ghi một dòng nhật ký (dòng này mới nên còn)."""
     cutoff = ctx.clock.today() - timedelta(days=ctx.settings.retention_days)
     victims = db.execute(
         select(UsageEvent.child_id, func.count()).where(UsageEvent.local_date < cutoff).group_by(UsageEvent.child_id)
@@ -42,6 +43,9 @@ def purge_expired(db: Session, ctx: AppContext) -> int:
     # Nhiệm vụ đã xong hay đã hủy cũng là dữ liệu của trẻ: quá hạn lưu thì xóa như số phút.
     old = datetime.combine(cutoff, time.min)
     total += db.execute(delete(Mission).where(Mission.status.in_(("approved", "cancelled")), Mission.created_at < old)).rowcount or 0
+    # Yêu cầu của trẻ, lệnh xuống máy và nhật ký: quá hạn thì xóa, kể cả yêu cầu hay lệnh còn dở (quá 90 ngày thì đã vô nghĩa).
+    for model, column in ((Request, Request.created_at), (Command, Command.created_at), (Deletion, Deletion.started_at), (AuditEntry, AuditEntry.at)):
+        total += db.execute(delete(model).where(column < old)).rowcount or 0
     return total
 
 

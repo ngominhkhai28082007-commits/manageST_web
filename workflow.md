@@ -225,7 +225,7 @@ Trình duyệt cần biết địa chỉ IP của `www.game-online.example` trư
 
 - Chặn thật (lát 3), Windows Service (lát 4), DNS proxy (lát 5). Agent chưa gửi sự kiện tên miền.
 - Tray chưa tự khởi động cùng Windows. Cảm biến phải nằm trong phiên của trẻ khi lên Service (session 0).
-- OTP quên mật khẩu hiện thẳng trong phản hồi khi bật `OGK_DEV_MODE`; đăng nhập Google chưa kiểm tra `id_token`; chưa có migration.
+- OTP quên mật khẩu hiện thẳng trong phản hồi khi bật `OGK_DEV_MODE`; đăng nhập Google chưa kiểm tra `id_token`.
 - Giới hạn tần suất và quản lý WebSocket nằm trong RAM, nên chỉ đúng khi chạy một tiến trình.
 
 ## 7. Điểm có thể tối ưu (xếp theo độ đáng làm)

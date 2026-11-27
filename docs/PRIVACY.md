@@ -37,10 +37,11 @@ Những điều app bảo đảm bằng thiết kế (có test đi kèm, xem `do
 
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
-| Tên đăng nhập | Server, bảng `accounts` | Đăng nhập | Đến khi tài khoản bị xóa (hiện **chưa có** nút xóa tài khoản, mục 6) | Chính phụ huynh |
+| Tên đăng nhập | Server, bảng `accounts` | Đăng nhập | Đến khi phụ huynh xóa tài khoản (nút "Xóa tài khoản" ở màn Tài khoản và bảo mật, xóa luôn dữ liệu của các con; từ 27/11/2026) | Chính phụ huynh |
 | Số điện thoại | Server, `accounts` | Đăng nhập; nhận mã xác minh khi quên mật khẩu | Như trên | Chính phụ huynh |
 | Bản băm mật khẩu (scrypt, có muối) | Server, `accounts` | Xác thực. Mật khẩu gốc **không lưu** | Như trên | Không ai xem được (một chiều) |
-| Khóa xác thực hai bước (chỉ khi phụ huynh tự bật) | Server, `accounts`, **mã hóa AES-GCM** | Kiểm mã 6 số lúc đăng nhập | Tới khi phụ huynh tắt hoặc xóa tài khoản | Không ai xem được; chỉ hiện một lần cho phụ huynh lúc bật |
+| Khóa xác thực hai bước (chỉ khi phụ huynh tự bật) | Server, `accounts`, **mã hóa AES-GCM** | Kiểm mã 6 số lúc đăng nhập | Tới khi phụ huynh tắt hoặc xóa tài khoản | Không ai xem được; chỉ hiện một lần cho phụ huynh lúc bật (mã QR hay khóa gõ tay) |
+| 10 mã dự phòng của xác thực hai bước (chỉ **bản băm HMAC**, thời điểm tạo, đã dùng chưa) | Server, `backup_codes` | Đăng nhập khi mất điện thoại; mỗi mã dùng một lần | Tới khi phụ huynh tạo bộ mới, tắt xác thực hai bước hoặc xóa tài khoản | Không ai xem được; mã gốc chỉ hiện một lần lúc tạo |
 | Email Google (nếu đăng nhập bằng Google) | Server, `accounts` | Đăng nhập | Như trên | Chính phụ huynh |
 | Tên hiển thị | Server, `accounts` | Hiển thị trên dashboard | Như trên | Chính phụ huynh |
 | Mã xác minh quên mật khẩu (chỉ **bản băm**, số lần sai, đã dùng) | Server, `otp_codes` | Chứng minh sở hữu số điện thoại | Hiệu lực 5 phút; bản ghi chỉ chứa bản băm | Không ai xem được |
@@ -96,15 +97,15 @@ Bảng `usage_events` theo đúng lược đồ của đề F3.1. Từng cột v
 
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
-| Yêu cầu của trẻ: loại (xin giờ, mở ứng dụng, mở trang, thu hồi), số phút, tên ứng dụng hoặc tên miền, lý do (tối đa 200 ký tự), lời nhắn, trạng thái, lời nhắn của phụ huynh | Server, `requests` | Phụ huynh duyệt hay từ chối | Đến khi bấm "Xóa toàn bộ dữ liệu". **Chưa tự xóa theo 90 ngày** (mục 6) | Phụ huynh; trẻ |
+| Yêu cầu của trẻ: loại (xin giờ, mở ứng dụng, mở trang, thu hồi), số phút, tên ứng dụng hoặc tên miền, lý do (tối đa 200 ký tự), lời nhắn, trạng thái, lời nhắn của phụ huynh | Server, `requests` | Phụ huynh duyệt hay từ chối | Tự xóa sau 90 ngày (từ 27/11/2026, kể cả yêu cầu còn dở); xóa ngay khi bấm "Xóa toàn bộ dữ liệu" | Phụ huynh; trẻ |
 | Nhiệm vụ phụ huynh giao: tên việc (tối đa 80 ký tự, **mã hóa AES-GCM**), số phút thưởng, trạng thái (đang làm, đã báo xong, đã thưởng, đã hủy), thời điểm | Server, `missions` | Thưởng giờ khi trẻ làm xong việc (điểm cộng của đề F1) | Nhiệm vụ đã xong hoặc đã hủy tự xóa sau 90 ngày; xóa ngay khi bấm "Xóa toàn bộ dữ liệu" | Phụ huynh; trẻ (cùng một danh sách) |
-| Lệnh xuống máy (cộng giờ, mở ứng dụng, mở trang, xóa dữ liệu, chính sách mới): loại, trạng thái, số phút, tên ứng dụng hoặc tên miền | Server, `commands` | Đưa thay đổi xuống máy trẻ và theo dõi từng nấc (đã gửi, đã nhận, đã áp dụng) | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh |
+| Lệnh xuống máy (cộng giờ, mở ứng dụng, mở trang, xóa dữ liệu, chính sách mới): loại, trạng thái, số phút, tên ứng dụng hoặc tên miền | Server, `commands` | Đưa thay đổi xuống máy trẻ và theo dõi từng nấc (đã gửi, đã nhận, đã áp dụng) | Tự xóa sau 90 ngày (từ 27/11/2026) | Phụ huynh |
 
 ### F. Nhật ký kiểm toán
 
 | Trường dữ liệu | Lưu ở | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|---|
-| Thời điểm, ai làm (phụ huynh, trẻ, hệ thống), hành động, chi tiết. **Gồm cả việc phụ huynh xem báo cáo hay nhật ký** | Server, `audit` | Minh bạch: để trẻ thấy bố mẹ đã xem và đổi gì | **Chưa có hạn tự xóa** (mục 6) | Phụ huynh xem toàn bộ; **trẻ xem những dòng của phụ huynh** |
+| Thời điểm, ai làm (phụ huynh, trẻ, hệ thống), hành động, chi tiết. **Gồm cả việc phụ huynh xem báo cáo hay nhật ký** | Server, `audit` | Minh bạch: để trẻ thấy bố mẹ đã xem và đổi gì | Tự xóa sau 90 ngày, cùng hạn với số liệu (từ 27/11/2026; nhật ký của việc xóa dữ liệu cũ được ghi mới nên còn) | Phụ huynh xem toàn bộ; **trẻ xem những dòng của phụ huynh** |
 | Địa chỉ IP của phụ huynh lúc làm việc đó (chỉ ở dòng nhật ký của phụ huynh; **không ghi IP của máy trẻ**) | Server, `audit.ip` | Đề F4.4: biết việc nào làm từ đâu; phát hiện người lạ dùng tài khoản | Như dòng trên | **Chỉ phụ huynh**; Màn hình minh bạch của trẻ không có trường này |
 | Các lần giờ trên máy bị chỉnh: lúc nào, tới hay lùi bao nhiêu, phát hiện ra sao (không có gì khác về máy) | Máy trẻ (hàng đợi `clock_changes` cho tới khi gửi được); Server, `audit` ("Giờ máy bị đổi") | Đề F1.5: chỉnh đồng hồ không làm tăng quota, và cả hai bên đều biết | Như dòng đầu | Phụ huynh; **trẻ thấy cùng dòng** ở Màn hình minh bạch và thẻ "Giờ máy" của Tray |
 | Bản ghi mỗi lần "Xóa toàn bộ dữ liệu" (thời điểm, lệnh) | Server, `deletions` | Chứng minh việc xóa đã thực hiện | Như trên | Phụ huynh |
@@ -148,8 +149,8 @@ Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (ch�
 
 **Chưa khớp hoặc chưa có (cần nhóm quyết định hoặc làm tiếp):**
 
-1. **Hạn lưu chưa đồng đều.** Màn Chính sách nói "dữ liệu lưu 90 ngày", nhưng chỉ `usage_events` và nhiệm vụ đã xong hoặc đã hủy (`missions`) tự xóa. `requests`, `commands` và `audit` chưa có hạn. Gợi ý: yêu cầu và lệnh áp 90 ngày; nhật ký kiểm toán có hạn riêng, dài hơn và **ghi rõ trong chính sách** (vì đó là bằng chứng cho trẻ kiểm tra).
-2. **Chưa có nút xóa tài khoản phụ huynh**, và chưa xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ).
+1. **Hạn lưu (đã đồng đều từ 27/11/2026).** Màn Chính sách nói "dữ liệu lưu 90 ngày" và nay đúng cho mọi thứ: sự kiện sử dụng, nhiệm vụ đã xong hoặc hủy, yêu cầu, lệnh, bản ghi xóa dữ liệu và nhật ký truy cập (`retention.py`, test `test_retention_also_purges_old_requests_commands_and_audit_but_keeps_fresh_ones`). Nhóm chọn một hạn chung thay vì giữ nhật ký lâu hơn: nhật ký chỉ có ích cho trẻ khi còn gần với những gì xảy ra, và giữ lâu hơn số đã công bố là thu thập vượt mức cần thiết.
+2. **Xóa tài khoản (từ 27/11/2026):** nút "Xóa tài khoản" xóa tài khoản và dữ liệu của mọi con (trẻ, máy, chính sách, sự kiện, yêu cầu, lệnh, nhật ký); cần mật khẩu (tài khoản Google: gõ lại tên đăng nhập) và mã hai bước nếu bật; máy trẻ đang được quản lý ngừng ghi ngay. **Vẫn chưa có** xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ). Bản sao lưu cơ sở dữ liệu do người vận hành giữ vẫn chứa dữ liệu cũ cho tới khi họ xóa.
 3. **Mã hóa khi lưu (từ 22/11/2026):** số điện thoại, email Google, tên phụ huynh, tên trẻ và tên máy được mã hóa AES-256-GCM trong cơ sở dữ liệu. Năm sinh, số phút dùng, tên ứng dụng, tên miền vẫn lưu rõ để máy chủ tính báo cáo; tệp cơ sở dữ liệu vẫn cần được giữ kín.
 4. **Vị trí dữ liệu agent (đã xử lý từ 21/11/2026).** Khi cài dịch vụ (`setup-folder`), dữ liệu nằm ở `%ProgramData%\OGK-Agent` với ACL chỉ SYSTEM và Administrators được ghi, nên tài khoản trẻ (người dùng tiêu chuẩn) không sửa được. Khi chạy thử không cài dịch vụ thì dữ liệu vẫn ở `%LOCALAPPDATA%\OGK-Agent`, trẻ đọc và sửa được.
 5. **Tên miền:** đã thu từ 21/11/2026 qua DNS proxy của agent (bị chặn và thời gian trên từng trang), đúng như nội dung đồng thuận "Tên các trang web bạn vào và khoảng bao lâu". Thời gian là ước lượng từ DNS, không phải đo chính xác.

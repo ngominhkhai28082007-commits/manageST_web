@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from sqlalchemy import Engine, create_engine, event, inspect, text
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -35,43 +35,10 @@ def make_engine(url: str) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    """Tạo bảng còn thiếu và thêm cột mới vào bảng đã có.
+    """Đưa cơ sở dữ liệu lên lược đồ mới nhất bằng Alembic (`migrate.py`): tạo mới nếu chưa có, hoặc áp các migration còn thiếu."""
+    from .migrate import upgrade
 
-    `create_all` chỉ tạo bảng chưa có, không bao giờ thêm cột vào bảng cũ; file DB tạo từ bản trước sẽ thiếu cột và
-    lỗi ở lần ghi đầu tiên. Dự án chưa dùng migration nên các cột thêm sau nằm ở danh sách `ADDED_COLUMNS`.
-    """
-    from . import models  # noqa: F401 - nạp các bảng để create_all biết
-
-    _migrate_usage_events(engine)
-    Base.metadata.create_all(engine)
-    existing = {name: {c["name"] for c in inspect(engine).get_columns(name)} for name in inspect(engine).get_table_names()}
-    with engine.begin() as conn:
-        for table, column, ddl_type in ADDED_COLUMNS:
-            if column not in existing.get(table, {column}):
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
-
-
-def _migrate_usage_events(engine: Engine) -> None:
-    """Bảng sự kiện bản cũ (at, kind app|domain, name, minutes) đổi sang lược đồ của đề F3.1 (ts, type, subject, duration_sec,
-    policy_id), giữ nguyên dữ liệu: app -> app_stop, domain -> domain_query, số phút -> số giây."""
-    if "usage_events" not in inspect(engine).get_table_names():
-        return
-    columns = {c["name"] for c in inspect(engine).get_columns("usage_events")}
-    if "kind" not in columns:
-        return
-    with engine.begin() as conn:
-        for old, new in (("at", "ts"), ("kind", "type"), ("name", "subject"), ("minutes", "duration_sec")):
-            conn.execute(text(f"ALTER TABLE usage_events RENAME COLUMN {old} TO {new}"))
-        conn.execute(text("ALTER TABLE usage_events ADD COLUMN policy_id INTEGER"))
-        conn.execute(text("UPDATE usage_events SET duration_sec = duration_sec * 60"))
-        conn.execute(text("UPDATE usage_events SET type = 'app_stop' WHERE type = 'app'"))
-        conn.execute(text("UPDATE usage_events SET type = 'domain_query' WHERE type = 'domain'"))
-
-
-#: (bảng, cột, kiểu SQL) của các cột thêm sau lần phát hành đầu.
-ADDED_COLUMNS = [("audit", "ip", "VARCHAR(45)"), ("devices", "parent_locked", "BOOLEAN NOT NULL DEFAULT 0"), ("devices", "fingerprint", "VARCHAR(64)"),
-                 ("accounts", "role", "VARCHAR(16) NOT NULL DEFAULT 'parent'"), ("devices", "paused_until", "DATETIME"),
-                 ("accounts", "totp_secret", "TEXT"), ("accounts", "totp_pending", "TEXT"), ("accounts", "totp_last_step", "INTEGER")]
+    upgrade(engine)
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

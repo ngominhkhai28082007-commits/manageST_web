@@ -40,6 +40,21 @@ class Account(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
     children: Mapped[list[Child]] = relationship(back_populates="account", cascade="all, delete-orphan")
+    backup_codes: Mapped[list[BackupCode]] = relationship(back_populates="account", cascade="all, delete-orphan")
+
+
+class BackupCode(Base):
+    """Mã dự phòng của xác thực hai bước (`backup_codes.py`): chỉ lưu bản băm, mỗi mã dùng một lần."""
+
+    __tablename__ = "backup_codes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("bkc"))
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    account: Mapped[Account] = relationship(back_populates="backup_codes")
 
 
 class ParentSession(Base):

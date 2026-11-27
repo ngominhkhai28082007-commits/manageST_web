@@ -41,7 +41,7 @@ Phụ huynh: `POST /children/{id}/missions` `{title, minutes}`, `POST /missions/
 
 ### Xác thực hai bước (TOTP)
 
-`POST /auth/totp/setup` (tạo khóa, trả `secret` và `uri` otpauth), `POST /auth/totp/enable` `{code}` (bật khi mã đúng), `POST /auth/totp/disable` `{code}`. Khi đã bật, `POST /auth/login` và `/auth/google` cần thêm `totpCode`; thiếu thì trả 401 với `detail.code = "totp_required"`, sai thì `"totp_wrong"`. Viết bằng thư viện chuẩn theo RFC 6238 (`ogk_server/totp.py`).
+`POST /auth/totp/setup` (tạo khóa, trả `secret` và `uri` otpauth), `POST /auth/totp/enable` `{code}` (bật khi mã đúng), `POST /auth/totp/disable` `{code}`. Lúc bật, máy chủ trả kèm 10 **mã dự phòng** (`backupCodes`, chỉ hiện lần đó; mỗi mã dùng một lần, chỉ lưu bản băm HMAC; `ogk_server/backup_codes.py`) để đăng nhập khi mất điện thoại; `POST /auth/totp/backup-codes` `{code}` (cần mã 6 số) tạo bộ mới và hủy bộ cũ; mã dự phòng cũng dùng được ở `totpCode` của đăng nhập và để tắt. Web vẽ mã QR từ `uri`. Khi đã bật, `POST /auth/login` và `/auth/google` cần thêm `totpCode`; thiếu thì trả 401 với `detail.code = "totp_required"`, sai thì `"totp_wrong"`. Viết bằng thư viện chuẩn theo RFC 6238 (`ogk_server/totp.py`).
 
 ### Quản trị viên (đề F5.6)
 
@@ -110,7 +110,7 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng phiên phía 
 
 | Nhóm | Endpoint chính | Ai gọi |
 |---|---|---|
-| `/auth` | `register`, `login`, `google`, `password/forgot`, `password/verify`, `password/reset`, `me` | phụ huynh |
+| `/auth` | `register`, `login`, `google`, `password/forgot`, `password/verify`, `password/reset`, `me`, `totp/*`, `account/delete` (xóa tài khoản và dữ liệu của các con; cần mật khẩu và mã hai bước nếu bật) | phụ huynh |
 | `/children`, `/devices` | danh sách, sửa, `DELETE /children/{id}/data` (xóa toàn bộ dữ liệu), thu hồi, gỡ máy | phụ huynh |
 | `/enroll` | `start` → `claim` → `consent` (hai bên cùng đồng ý), `regenerate`, hủy | phụ huynh, và máy trẻ (claim, consent) |
 | `/policy` | `GET/PUT /policy/{childId}`, `POST .../bonus`, `GET /policy/agent` (có ETag) | phụ huynh; agent |
@@ -143,10 +143,28 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng phiên phía 
 - Chống đoán: giới hạn 5 lần đăng nhập sai mỗi 15 phút cho mỗi chuỗi định danh gõ vào (tên đăng nhập hoặc số điện thoại), 10 lần nhập mã ghép nối mỗi phút cho mỗi IP, và giới hạn chung theo IP.
 - Nhật ký kiểm toán lưu thêm IP của phụ huynh ở mỗi việc phụ huynh làm (chỉ phụ huynh thấy: có ở `/audit` và `/sync/parent`, hiện thành cột IP trên web; Màn hình minh bạch và `/sync/device` của trẻ không có trường này; không lưu IP của máy trẻ).
 - Mọi truy vấn kiểm tra trẻ/máy thuộc đúng tài khoản; không thuộc thì trả 404 (không lộ có tồn tại).
+- Tiêu đề bảo mật HTTP (`security_headers.py`) ở mọi trả lời: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (máy chủ chỉ trả JSON), `Cache-Control: no-store`; `Strict-Transport-Security` khi kết nối là HTTPS (kể cả sau reverse proxy báo `X-Forwarded-Proto: https`). Riêng `/docs` và `/redoc` không có CSP và `no-store` vì tải mã từ CDN.
+- Trang web có CSP riêng, chèn lúc build vào `index.html` (`web/csp.ts`): chỉ tải mã, font, ảnh từ chính trang; font Be Vietnam Pro đóng gói cùng ứng dụng (không gọi Google Fonts); chỉ gọi tới chính trang và tới máy chủ OGK. Khi web chạy sau reverse proxy hay máy chủ tĩnh, nên thêm tiêu đề HTTP tương ứng để có cả `frame-ancestors` (thẻ `<meta>` không hỗ trợ chỉ thị này): `npm run preview` đã gửi sẵn bộ tiêu đề đó (`securityHeaders()` trong `web/csp.ts`).
+- Hạn lưu 90 ngày (`OGK_RETENTION_DAYS`) áp cho sự kiện sử dụng, nhiệm vụ đã xong, yêu cầu, lệnh, bản ghi xóa dữ liệu và nhật ký truy cập (`retention.py`).
+- Xóa tài khoản (`POST /auth/account/delete`) xóa luôn dữ liệu của các con (trẻ, máy, chính sách, sự kiện, yêu cầu, lệnh, nhật ký); máy trẻ đang được quản lý nhận chuông thu hồi và ngừng ghi ngay.
+
+## Cơ sở dữ liệu và migration (Alembic)
+
+Lược đồ do Alembic quản lý (`ogk_server/migrations/`, cấu hình ở `alembic.ini`). Máy chủ tự đưa cơ sở dữ liệu lên bản mới nhất lúc khởi động (`db.init_db` gọi `migrate.upgrade`): cơ sở dữ liệu mới thì chạy mọi migration, cơ sở dữ liệu có từ trước Alembic (không có bảng `alembic_version`) thì được vá lược đồ cũ một lần (`legacy.py`) rồi đánh dấu là bản mới nhất.
+
+Khi sửa `models.py`, viết migration trong thư mục `server/` rồi đọc lại bản sinh ra trước khi commit (test `test_a_new_database_is_built_by_the_migrations_and_matches_the_models_exactly` sẽ đỏ nếu quên):
+
+```
+alembic revision --autogenerate -m "mô tả ngắn"
+alembic upgrade head      # áp dụng bằng tay (không bắt buộc, máy chủ tự làm khi khởi động)
+alembic current           # đang ở bản nào
+```
+
+Địa chỉ cơ sở dữ liệu lấy từ `OGK_DATABASE_URL` như khi chạy máy chủ. Trước khi nâng cấp cơ sở dữ liệu thật, sao lưu tệp `.db` (và `-wal`, `-shm` nếu có).
 
 ## Chưa làm (ghi rõ để khỏi hiểu nhầm)
 
 - **OGK-Agent** (dịch vụ Windows, Tray UI, DNS proxy) chưa có; máy chủ đã sẵn API cho nó.
 - Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật.
 - Đăng nhập Google chưa kiểm tra `id_token` do Google ký; gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
-- Chưa có migration (Alembic): bảng tạo bằng `create_all`; riêng cột thêm sau (hiện là `audit.ip`) được `init_db` tự thêm bằng `ALTER TABLE` khi khởi động. Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.
+- Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.

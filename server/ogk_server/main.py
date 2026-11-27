@@ -16,6 +16,7 @@ from .audit import ClientIpMiddleware
 from . import field_crypto
 from .db import init_db, make_engine, make_session_factory
 from .ratelimit import RateLimitMiddleware, SlidingWindow
+from .security_headers import SecurityHeadersMiddleware
 from .retention import purge_loop
 from .routers import admin, agent_ws, audit_log, auth, children, commands, enroll, events, missions, policy, reports, requests, sync
 from .ws import ConnectionManager
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, eng
         allow_headers=["*"],
         allow_credentials=True,  # cookie phiên khi web và máy chủ khác nguồn; chỉ các nguồn trong OGK_CORS_ORIGINS
     )
+    app.add_middleware(SecurityHeadersMiddleware)  # thêm cuối cùng nên ngoài cùng: mọi trả lời, kể cả lỗi và preflight, đều có tiêu đề
 
     for module in (auth, children, enroll, policy, events, commands, requests, missions, reports, audit_log, sync, agent_ws, admin):
         app.include_router(module.router)

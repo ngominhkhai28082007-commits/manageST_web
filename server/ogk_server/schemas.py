@@ -138,6 +138,22 @@ class AccountOut(ApiModel):
     phone: str | None
     google_email: str | None
     totp_enabled: bool = False
+    #: Số mã dự phòng còn dùng được (0 khi chưa bật xác thực hai bước).
+    backup_codes_left: int = 0
+    #: Tài khoản tạo bằng Google không có mật khẩu riêng (web dùng để biết xác nhận việc nguy hiểm bằng cách nào).
+    has_password: bool = True
+
+
+class TotpEnabledOut(AccountOut):
+    #: Bộ mã dự phòng mới, chỉ hiện đúng một lần: máy chủ chỉ giữ bản băm.
+    backup_codes: list[str]
+
+
+class DeleteAccountIn(ApiModel):
+    #: Xác nhận bằng mật khẩu. Tài khoản tạo bằng Google không có mật khẩu: gõ lại đúng tên đăng nhập (email).
+    password: str | None = None
+    confirm_name: str | None = None
+    totp_code: str | None = None
 
 
 class TotpSetupOut(ApiModel):

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Avatar } from '../components/ui/Avatar.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Dialog } from '../components/ui/Dialog.tsx'
-import { OtpInput } from '../components/ui/OtpInput.tsx'
+import { SecondFactorInput } from './SecondFactorInput.tsx'
 import { TextField } from '../components/ui/TextField.tsx'
 import { validateEmail } from '../data/validation.ts'
 import { useAuthApi } from './authApi.ts'
@@ -91,7 +91,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
       >
         <p>Tài khoản {email} đã bật xác thực hai bước. Nhập mã 6 số đang hiện trong ứng dụng xác thực trên điện thoại.</p>
         <div className="mt-4">
-          <OtpInput label="Mã xác thực 6 số" value={code} onChange={setCode} invalid={error !== undefined} autoFocus />
+          <SecondFactorInput value={code} onChange={setCode} invalid={error !== undefined} autoFocus />
         </div>
         {error && (
           <p role="alert" className="mt-2 text-[13px] text-danger">
