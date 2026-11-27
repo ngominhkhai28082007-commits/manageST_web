@@ -16,9 +16,9 @@ Tình trạng: **Đạt**, **Có nháp** (đã soạn, nhóm phải đọc và x
 | 4 | `/tests` | Tối thiểu 15 unit test và 5 kịch bản tích hợp; **nộp kèm ảnh chụp kết quả chạy** | **810 test** (web 211, server 186, agent 413; 22 e2e). Nhật ký chạy thật ở `docs/ket-qua-test/` | Một phần (đủ số lượng) | **Chụp 3 ảnh màn hình thật** (mục 3). Thêm `tests/README.md` chỉ đường, vì test nằm cạnh từng phần chứ không ở một thư mục `/tests` |
 | 5 | `/docs/BaoCao.docx` | Báo cáo chính 20–30 trang; mục phân công và tự đánh giá đóng góp theo phần trăm | **Có nháp** theo mẫu trình bày của Khoa CNTT, **30 trang** (bìa, 4 trang phần đầu, 25 trang nội dung kèm phụ lục; các chương nối tiếp nhau để không vượt 30 trang). Bìa có chỗ trống cho logo trường, tên, MSSV | Có nháp | Điền tên, MSSV, giảng viên, phân công và phần trăm (tổng 100%); đọc và sửa; cập nhật mục lục (Word: chọn tất cả, bấm F9); kiểm tra số trang |
 | 6 | `/docs/BaoCaoKyThuatMang.pdf` | Phụ lục M1 đến M6; hạng mục trọng tâm | **Có bản nháp với số đo thật** (17/11/2026): CPU và RAM của agent, độ trễ áp dụng chính sách, độ trễ DNS trên nguyên mẫu, 3 kịch bản chịu lỗi, thử nghiệm đường vòng, đồng hồ; mỗi mục ghi rõ thiết kế, nguyên mẫu hay đo thật. Số liệu thô ở `docs/ky-thuat-mang/du-lieu-do/`; bản Word để sửa ở `docs/ky-thuat-mang/BaoCaoKyThuatMang.docx` | Có nháp | Ảnh Wireshark đã chèn vào M1.3 (26/11, Hình 2 đến Hình 5); điền tên và MSSV ở bìa; đo lại M3 (mục 1 đến 5) và M4.2 khi có DNS proxy; thử VPN, USB, Safe Mode; đọc hiểu chương trình đo trước khi đưa vào kho (Quy định 3); xuất lại PDF sau khi sửa |
-| 7 | `/docs/PRIVACY.md` | Bảng dữ liệu, mục đích, thời hạn, người xem; thêm bản cho trẻ đọc | **Có nháp** (`docs/PRIVACY.md`, có bản cho trẻ ở mục 7) | Có nháp | Điền email liên hệ; quyết định 6 chỗ chưa khớp ở mục 6 của file |
-| 8 | `/docs/THREATMODEL.md` | Bảng STRIDE và checklist ASVS; tối thiểu 8 mối đe dọa | **Có nháp**: 19 mối đe dọa, có hai kịch bản bắt buộc | Có nháp | Nhóm đọc, sửa mức rủi ro nếu không đồng ý |
-| 9 | `/docs/AI_USAGE.md` | Khai báo sử dụng AI: phần nào, công cụ nào, kiểm chứng ra sao | **Có nháp** | Có nháp | Xác nhận các chỗ **[nhóm xác nhận]**; điền bảng cuối |
+| 7 | `/docs/PRIVACY.md` | Bảng dữ liệu, mục đích, thời hạn, người xem; thêm bản cho trẻ đọc | **Đã duyệt 27/11/2026** (`docs/PRIVACY.md`, có bản cho trẻ ở mục 7; khớp Chính sách bản 1.2) | Đạt | Điền email liên hệ ở cuối mục 7 |
+| 8 | `/docs/THREATMODEL.md` | Bảng STRIDE và checklist ASVS; tối thiểu 8 mối đe dọa | **Đã duyệt 27/11/2026**: 19 mối đe dọa, có hai kịch bản bắt buộc | Đạt | Không còn việc |
+| 9 | `/docs/AI_USAGE.md` | Khai báo sử dụng AI: phần nào, công cụ nào, kiểm chứng ra sao | **Đã duyệt 27/11/2026** (đã sửa các chỗ lỗi thời: số commit, Quy định 3 và 5 đã bỏ, trạng thái agent) | Có nháp (chờ điền) | Điền dòng "Phần không dùng AI" và bảng xác nhận cuối (tên, MSSV, phần phụ trách) |
 | 10 | `/demo/video.mp4` | Video 5–7 phút, có phụ đề hoặc thuyết minh tiếng Việt | **Chưa có** (nhóm tự làm) | Chưa | Quay theo kịch bản `04-kich-ban-video.md`; đặt ở `demo/video.mp4` |
 | 11 | `/README.md` | Cài đặt được trong 15 phút trên máy sạch; giảng viên cài thử theo tài liệu | `README.md` có hai cách chạy và kịch bản 5 phút. **Đã chạy thử từ bản xuất sạch của kho: khoảng 70 giây** (cache đã ấm, cần có Node, Python 3.12 và `uv`) | Đạt (có lưu ý) | Xem lưu ý dưới bảng |
 
@@ -88,7 +88,7 @@ Mình dựa vào **hai văn bản chính thức của Khoa CNTT** tìm được 
 |---|---|---|
 | 1 | Xin thầy **bản đề đầy đủ** (mục 1, 2, 3, 7: thang điểm, demo D1, nguyên tắc NT1 đến NT4) và hỏi: "bộ 50 tên miền" nghĩa là gì; có mẫu báo cáo riêng không | Nhóm |
 | 2 | Điền thông tin trong `BaoCao.docx`: tên và MSSV ba thành viên, lớp, học phần, giảng viên, lời cảm ơn, **mục phân công và phần trăm đóng góp** | Nhóm |
-| 3 | Xác nhận `AI_USAGE.md`; điền email liên hệ ở `PRIVACY.md` | Nhóm |
+| 3 | ~~Xác nhận `AI_USAGE.md`~~ **Đã duyệt 27/11/2026**; còn điền dòng "Phần không dùng AI" và bảng cuối của `AI_USAGE.md`, và email liên hệ ở `PRIVACY.md` | Nhóm |
 | 4 | Chụp ảnh kết quả test (mục 3) | Nhóm |
 | 5 | **Quay video 5–7 phút** theo `04-kich-ban-video.md`, có thuyết minh hoặc phụ đề tiếng Việt | Nhóm |
 | 6 | ~~Chụp **Wireshark** thật cho M1~~ **Đã chụp 26/11/2026** (4 ảnh ở `docs/ky-thuat-mang/anh/`), đã chèn vào báo cáo mạng và xuất lại PDF | Xong |

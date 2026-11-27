@@ -78,6 +78,95 @@ của router và card Wi-Fi ở dòng "Ethernet II" (chỉ là thông tin mạng
   cha). Đổi sang chặn `facebook.com` thì cả `www.` lẫn `m.` đều ra NXDOMAIN, nhưng trình duyệt đang mở trang vẫn vào được,
   nhiều khả năng do dùng lại kết nối HTTPS và bộ nhớ đệm cũ (giới hạn 1).
 
+## M3: vượt rào bằng VPN Cloudflare WARP (27/11/2026)
+
+Cùng máy, dịch vụ `GioXanhAgent` đang chạy với `--enforce`; khay Giờ Xanh đang chạy (agent ghi sự kiện tới 08:35:49, mà thiếu khay quá
+60 giây thì agent tự dừng), nhưng biểu tượng nằm ngoài phần khay thấy được trong ảnh. Danh sách chặn của trẻ
+(chính sách bản 30) có `example.org` và `facebook.com`. Ứng dụng Cloudflare One Client (WARP) **đã cài sẵn từ trước** (dịch vụ
+`CloudflareWARP` chạy `warp-svc.exe` dưới LocalSystem, tự khởi động). Phép thử làm trên tài khoản Windows `Ngo Minh Khai`, tài
+khoản này thuộc nhóm Administrators. Giờ dưới đây là giờ Việt Nam; dữ liệu lấy từ bảng `usage_events` và `audit` của máy chủ.
+
+| Giờ | Sự kiện |
+|---|---|
+| 08:31:15 | WARP chưa bật: Edge mở `facebook.com`, agent ghi `blocked_domain facebook.com` |
+| 08:31:29 | Agent ghi ứng dụng `cloudflare warp` được mở |
+| 08:31:34 | Lần chặn `facebook.com` **cuối cùng**; sau mốc này không còn sự kiện chặn nào |
+| 08:31:48 | Máy chủ ghi nhật ký "Phát hiện ứng dụng mới: cloudflare warp" (người ghi: hệ thống), phụ huynh thấy được |
+| 08:34:57 | Phụ huynh mở Báo cáo và Nhật ký truy cập (hai thao tác này cũng được ghi nhật ký) |
+| 08:35:42 | WARP báo **Connected**, Edge tải được `https://www.facebook.com` (ảnh `anh/m3-vpn-warp.png`, đã làm mờ tên và ảnh tài khoản Facebook) |
+| 08:35:49 | Máy vẫn **Trực tuyến** trên web phụ huynh (heartbeat đi qua đường hầm bình thường) |
+
+Kiểm tra thêm lúc 08:37, WARP vẫn bật: `Get-DnsClientServerAddress` cho thấy DNS của **Wi-Fi** và của card ảo `CloudflareWARP`
+đều là `127.0.2.2, 127.0.2.3` (bộ phân giải cục bộ của WARP), không còn là `127.0.0.1`. `Resolve-DnsName facebook.com` trả về
+`57.145.12.1`, tức địa chỉ thật chứ không phải NXDOMAIN. Vậy trang mở được vì DNS đã bỏ qua proxy, không phải do bộ nhớ đệm
+của trình duyệt (giới hạn 1).
+
+**Kết quả: vượt được** phần chặn tên miền. WARP thay DNS của card bằng bộ phân giải riêng, rồi gửi truy vấn ra Cloudflare qua
+đường hầm từ dịch vụ chạy dưới LocalSystem. Luật tường lửa cổng 53/853 (F2.7) chỉ áp cho tiến trình của người dùng đăng nhập nên
+không chặn được dịch vụ này.
+
+**Vẫn còn tác dụng:** đếm giờ, quota, khóa máy, chặn ứng dụng chạy trên máy nên không phụ thuộc DNS; máy vẫn trực tuyến; phụ
+huynh thấy dòng nhật ký "Phát hiện ứng dụng mới: cloudflare warp", và số lượt bị chặn ngừng tăng.
+
+**Chưa rõ, cần làm tiếp:**
+- `DnsKeeper` lẽ ra phải thấy DNS của Wi-Fi không còn là `127.0.0.1` và trỏ lại sau tối đa 15 giây; lúc kiểm (08:37) DNS vẫn là
+  của WARP. `service.log` nằm trong ProgramData chỉ quản trị viên đọc; ngày 27/11 phiên làm việc không có quyền quản trị
+  nên vẫn chưa đọc được, chưa biết agent có trỏ lại rồi bị WARP ghi đè, hay không chạy bước này.
+- Chưa thử lại trên tài khoản tiêu chuẩn `phuc`. Cài WARP cần quyền quản trị (cài dịch vụ và card mạng ảo); khi đã cài sẵn thì
+  bấm Connect thường không đòi quyền quản trị, nhưng điều này **suy ra, chưa thử**.
+- Chưa thử chặn ứng dụng `cloudflare warp` từ web phụ huynh. Agent sẽ đóng cửa sổ giao diện, nhưng đường hầm do `warp-svc.exe`
+  (LocalSystem) giữ, nên đóng giao diện có thể không ngắt VPN.
+
+**Đối phó hoặc lý do chấp nhận:** chấp nhận như giới hạn của lọc DNS (mục 6, M3 của báo cáo mạng). Không can thiệp sâu vào lưu
+lượng của cả máy (chặn mọi VPN, giải mã TLS) vì như thế là kiểm soát toàn bộ mạng của máy và vượt mục đích đã công bố. Ba lớp đang
+có: trẻ là người dùng tiêu chuẩn thì không cài được VPN mới (F5.7); phụ huynh thấy ứng dụng mới sau khoảng 20 giây; các
+giới hạn về thời gian vẫn áp dụng.
+
+## M3: Safe Mode (27/11/2026)
+
+Làm bằng `docs/ky-thuat-mang/do-m3-safemode.ps1`, chạy trong cửa sổ PowerShell quản trị: `-ChuanBi` đặt lần khởi động kế tiếp vào
+Safe Mode with Networking (`bcdedit /set {current} safeboot network`), đăng ký một bước chạy một lần khi đăng nhập
+(`RunOnce`, tên bắt đầu bằng `*` để chạy được cả trong Safe Mode) rồi khởi động lại. Trong Safe Mode, bước đó **trả chế độ khởi
+động về bình thường trước tiên**, ghi trạng thái vào `du-lieu-do/m3_safe_mode.txt` và khởi động lại. Phép thử làm trên tài khoản
+Windows `Ngo Minh Khai` (Administrators), vì Safe Mode không nhận PIN, phải đăng nhập bằng mật khẩu tài khoản. Chưa thử đường
+Shift + Restart, và chưa thử bằng tài khoản tiêu chuẩn `phuc`.
+
+Ghi lúc 09:49:27 (`SAFEBOOT_OPTION=NETWORK`), tệp ghi xong 09:49:40:
+
+| Kiểm tra | Kết quả trong Safe Mode |
+|---|---|
+| Dịch vụ `GioXanhAgent` | **STOPPED**, mã thoát 1084 (0x43C, "dịch vụ này không chạy được trong Safe Mode") |
+| Tiến trình `python`, `pythonw` | Không có: không có agent lẫn khay |
+| `Dnscache`, `MpsSvc` (tường lửa), `BFE` | Đang chạy (nằm trong danh sách khởi động của Safe Mode) |
+| `CloudflareWARP` | Dừng |
+| Ba luật tường lửa của Giờ Xanh (UDP 53, TCP 53, TCP 853) | Vẫn bật, hành động Block |
+| DNS của card mạng | Chỉ có `Ethernet`, `vEthernet (WSL)` và `Loopback`, cả ba không có máy chủ DNS; **không có card Wi-Fi** |
+| `nslookup example.org` (đang bị chặn) và `example.com` (được phép) | Cả hai "No response from server" (máy chủ mặc định `fec0:0:0:ffff::1`) |
+| `nslookup example.org 8.8.8.8` | Hết thời gian chờ |
+| `Resolve-DnsName www.facebook.com` | Hết thời gian chờ |
+| Kết nối thẳng `1.1.1.1:443` | `TcpTestSucceeded: False` |
+
+Đến 09:52 máy đã về chế độ thường (hai tiến trình `pythonw` khởi động 09:52:26); kiểm lại sau đó: dịch vụ `GioXanhAgent` đang
+chạy và DNS của Wi-Fi là `127.0.0.1`.
+
+**Kết quả: Safe Mode tắt agent.** Dịch vụ không khởi động được, nên chặn ứng dụng, đếm giờ, khóa máy và DNS proxy đều ngừng trong
+lúc máy ở Safe Mode. Điều **không** xảy ra trên máy này là trẻ ra mạng tự do: bộ điều hợp Wi-Fi không được nạp ở Safe Mode nên
+không có đường mạng nào (cả `1.1.1.1:443` cũng không tới được). Trên máy dùng cáp mạng có driver nạp được ở Safe Mode with
+Networking thì kết luận có thể khác; điều đó **chưa thử**. Nếu card còn trỏ DNS về `127.0.0.1` trong khi proxy không chạy thì
+không tên nào phân giải được (suy ra, chưa thử).
+
+**Sửa lại điều báo cáo đã ghi sai.** Bảng 6 và M3.6 của báo cáo mạng từng ghi "dịch vụ khai báo SafeBoot" và "agent ghi nhận
+khoảng trống". Kiểm tra ngày 27/11: `GioXanhAgent` **không** có khóa `SafeBoot\Minimal` hay `SafeBoot\Network`, mã cũng không
+có bước đăng ký đó, và agent không ghi sự kiện "khoảng trống" nào. Phần phụ huynh thấy là máy đổi sang "Ngoại tuyến" khi
+không còn heartbeat (đo ở M3.9: 167 giây). Lần thử này **chưa kiểm được phía phụ huynh**: máy chủ thử không chạy sau 09:48:17
+nên không có dữ liệu để xem. Giờ dùng trong lúc ở Safe Mode không được tính.
+
+**Đối phó hoặc lý do chấp nhận:** chấp nhận, và cố ý **không** đăng ký dịch vụ vào SafeBoot. Safe Mode là đường hợp pháp để
+quản trị viên sửa máy hoặc gỡ phần mềm; một dịch vụ cố chạy cả trong Safe Mode là một dạng chống gỡ cài đặt, điều Quy định 4 và
+đề đều cấm. Vào Safe Mode bằng cách này cần mật khẩu của tài khoản quản trị (PIN không dùng được), nên cùng một biện pháp với M3.8:
+trẻ dùng tài khoản tiêu chuẩn thì không tự vào được. Phụ huynh nên đặt mật khẩu quản trị mạnh và không cho tài khoản của trẻ
+thuộc Administrators; mật khẩu BIOS và mã hóa ổ đĩa là việc cấu hình máy của phụ huynh.
+
 ## Giới hạn đã biết
 
 1. **Kết nối và bộ đệm có sẵn.** Chặn ở DNS ngăn kết nối *mới* tới tên miền bị chặn. Trong hồ sơ trình duyệt chính, trang đã nằm
@@ -107,6 +196,8 @@ của router và card Wi-Fi ở dòng "Ethernet II" (chỉ là thông tin mạng
    làm DNS về `10.126.0.1`; `service.log` ghi `DNS của Wi-Fi không còn trỏ về proxy (mạng đổi?): đã trỏ lại.` lúc 14:02:42, không
    khởi động lại gì; sau đó DNS là `127.0.0.1` và `example.org`, `www.youtube.com` lại báo "No such host is known".
 5. **Phạm vi.** VPN, thiết bị khác trong mạng, và trình duyệt không nằm trong danh sách đã tắt DoH không bị luật này chặn.
+   VPN đã thử thật ngày 27/11 với Cloudflare WARP: vượt được phần chặn tên miền (mục M3 ở trên). Safe Mode cũng đã thử
+   27/11: dịch vụ không chạy (mục M3: Safe Mode).
 6. **Điều kiện hoạt động.** Agent chỉ chặn khi biểu tượng khay đang chạy (quá 60 giây không thấy thì tự tạm dừng, đúng yêu cầu
    minh bạch).
 7. **Thời gian tự sống lại của dịch vụ (M5).** Service Recovery chạy lại dịch vụ sau 5 giây ở lần hỏng thứ 1 và 2, nhưng **60 giây ở lần
