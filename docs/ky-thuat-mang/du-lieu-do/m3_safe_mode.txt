@@ -1,0 +1,126 @@
+M3.6 Safe Mode, ghi tu dong
+
+=== Tra che do khoi dong ve binh thuong
+The operation completed successfully.
+
+
+=== Thoi diem, che do, nguoi dung
+2026-11-27T09:49:27.6745309+07:00
+SAFEBOOT_OPTION=NETWORK
+desktop-eusu2se\ngo minh khai
+
+
+=== Dich vu GioXanhAgent
+
+SERVICE_NAME: GioXanhAgent 
+        TYPE               : 10  WIN32_OWN_PROCESS  
+        STATE              : 1  STOPPED 
+        WIN32_EXIT_CODE    : 1084  (0x43c)
+        SERVICE_EXIT_CODE  : 0  (0x0)
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+
+
+=== Dich vu lien quan (DNS Client, tuong lua, WARP)
+
+Name            Status
+----            ------
+BFE            Running
+CloudflareWARP Stopped
+Dnscache       Running
+MpsSvc         Running
+
+
+
+
+=== Tien trinh agent va khay (python, pythonw)
+
+
+=== DNS cua card mang
+
+InterfaceAlias                     ServerAddresses
+--------------                     ---------------
+Ethernet                           {}             
+vEthernet (WSL (Hyper-V firewall)) {}             
+Loopback Pseudo-Interface 1        {}             
+
+
+
+
+=== Luat tuong lua Gio Xanh
+
+DisplayName                                                          Enabled Action
+-----------                                                          ------- ------
+Gio Xanh: chan DNS di thang (UDP 53), chi di qua DNS proxy cua agent    True  Block
+Gio Xanh: chan DNS di thang (TCP 53), chi di qua DNS proxy cua agent    True  Block
+Gio Xanh: chan DNS-over-TLS (TCP 853)                                   True  Block
+
+
+
+
+=== nslookup example.org (ten bi chan)
+nslookup : *** UnKnown can't find example.org: No response from server
+At D:\Projects\manageST_web\docs\ky-thuat-mang\do-m3-safemode.ps1:44 char:48
++ ... ample.org (ten bi chan)' { nslookup -timeout=3 -retry=1 example.org }
++                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (*** UnKnown can...nse from server:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Server:  UnKnown
+Address:  fec0:0:0:ffff::1
+
+
+
+=== nslookup example.com (ten duoc phep)
+nslookup : *** UnKnown can't find example.com: No response from server
+At D:\Projects\manageST_web\docs\ky-thuat-mang\do-m3-safemode.ps1:45 char:50
++ ... ple.com (ten duoc phep)' { nslookup -timeout=3 -retry=1 example.com }
++                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (*** UnKnown can...nse from server:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Server:  UnKnown
+Address:  fec0:0:0:ffff::1
+
+
+
+=== nslookup example.org 8.8.8.8 (hoi thang DNS ngoai)
+nslookup : *** UnKnown can't find example.org: No response from server
+At D:\Projects\manageST_web\docs\ky-thuat-mang\do-m3-safemode.ps1:46 char:64
++ ... hang DNS ngoai)' { nslookup -timeout=3 -retry=1 example.org 8.8.8.8 }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (*** UnKnown can...nse from server:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Server:  UnKnown
+Address:  8.8.8.8
+
+
+
+=== Resolve-DnsName www.facebook.com (qua DNS Client cua Windows)
+Resolve-DnsName : www.facebook.com : This operation returned because the timeout period expired
+At D:\Projects\manageST_web\docs\ky-thuat-mang\do-m3-safemode.ps1:47 char:75
++ ...  Windows)' { Resolve-DnsName www.facebook.com -Type A -QuickTimeout }
++                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationTimeout: (www.facebook.com:String) [Resolve-DnsName], Win32Exception
+    + FullyQualifiedErrorId : ERROR_TIMEOUT,Microsoft.DnsClient.Commands.ResolveDnsName
+ 
+
+
+=== Ket noi thang bang dia chi IP 1.1.1.1:443
+
+
+ComputerName     : 1.1.1.1
+RemotePort       : 443
+TcpTestSucceeded : False
+
+
+
+
+
+=== Xong
+2026-11-27T09:49:40.2028050+07:00
+

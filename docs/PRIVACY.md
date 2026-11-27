@@ -2,8 +2,8 @@
 
 > Tài liệu dữ liệu của **Giờ Xanh** (OpenGuard Kids: OGK-Agent, OGK-Server và web). Soạn ngày 2026-11-17 từ mã trong kho
 > (`server/ogk_server/models.py`, `schemas.py`, `agent/ogk_agent/store.py`, `web/src/content/policy.ts`).
-> Khớp với Chính sách **bản 1.0** (cập nhật 01/10/2026) mà app đang cho hai bên đọc.
-> **Đây là bản nháp: nhóm phải đọc, sửa và xác nhận.** Chỗ nào lời công bố chưa khớp với mã thì ghi ở mục 6.
+> Khớp với Chính sách **bản 1.2** (cập nhật 21/11/2026) mà app đang cho hai bên đọc.
+> **Nhóm đã đọc và duyệt ngày 27/11/2026.** Còn một chỗ nhóm phải điền: email liên hệ ở cuối mục 7. Chỗ nào lời công bố chưa khớp với mã thì ghi ở mục 6.
 > Mục 7 là **bản dành cho trẻ đọc**, viết bằng lời đơn giản.
 
 ## 1. Phạm vi sử dụng hợp pháp
@@ -148,10 +148,10 @@ Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (ch�
 
 **Chưa khớp hoặc chưa có (cần nhóm quyết định hoặc làm tiếp):**
 
-1. **Hạn lưu chưa đồng đều.** Màn Chính sách nói "dữ liệu lưu 90 ngày", nhưng chỉ `usage_events` tự xóa. `requests`, `commands` và `audit` chưa có hạn. Gợi ý: yêu cầu và lệnh áp 90 ngày; nhật ký kiểm toán có hạn riêng, dài hơn và **ghi rõ trong chính sách** (vì đó là bằng chứng cho trẻ kiểm tra).
+1. **Hạn lưu chưa đồng đều.** Màn Chính sách nói "dữ liệu lưu 90 ngày", nhưng chỉ `usage_events` và nhiệm vụ đã xong hoặc đã hủy (`missions`) tự xóa. `requests`, `commands` và `audit` chưa có hạn. Gợi ý: yêu cầu và lệnh áp 90 ngày; nhật ký kiểm toán có hạn riêng, dài hơn và **ghi rõ trong chính sách** (vì đó là bằng chứng cho trẻ kiểm tra).
 2. **Chưa có nút xóa tài khoản phụ huynh**, và chưa xóa riêng một trẻ (chỉ xóa dữ liệu của trẻ).
 3. **Mã hóa khi lưu (từ 22/11/2026):** số điện thoại, email Google, tên phụ huynh, tên trẻ và tên máy được mã hóa AES-256-GCM trong cơ sở dữ liệu. Năm sinh, số phút dùng, tên ứng dụng, tên miền vẫn lưu rõ để máy chủ tính báo cáo; tệp cơ sở dữ liệu vẫn cần được giữ kín.
-4. **Dữ liệu agent nằm ở `%LOCALAPPDATA%`**, trẻ đọc và sửa được; cần chuyển sang ProgramData với ACL chỉ SYSTEM và Administrators được ghi (lát 4 của agent).
+4. **Vị trí dữ liệu agent (đã xử lý từ 21/11/2026).** Khi cài dịch vụ (`setup-folder`), dữ liệu nằm ở `%ProgramData%\OGK-Agent` với ACL chỉ SYSTEM và Administrators được ghi, nên tài khoản trẻ (người dùng tiêu chuẩn) không sửa được. Khi chạy thử không cài dịch vụ thì dữ liệu vẫn ở `%LOCALAPPDATA%\OGK-Agent`, trẻ đọc và sửa được.
 5. **Tên miền:** đã thu từ 21/11/2026 qua DNS proxy của agent (bị chặn và thời gian trên từng trang), đúng như nội dung đồng thuận "Tên các trang web bạn vào và khoảng bao lâu". Thời gian là ước lượng từ DNS, không phải đo chính xác.
 6. **Đăng nhập Google và SMS** đang giả lập (máy chủ tin email gửi lên; mã xác minh chỉ hiện trong chế độ phát triển). Không làm lộ thêm dữ liệu nhưng cần nêu để minh bạch.
 7. **Tải báo cáo về máy (từ 22/11/2026):** phụ huynh tải được báo cáo 7 hoặc 30 ngày ra CSV hoặc in ra PDF, gồm đúng những con số màn Báo cáo đang hiện. Tệp nằm trên máy của phụ huynh, ngoài tầm của ứng dụng (không tự xóa sau 90 ngày), nên mỗi lần tải đều ghi nhật ký "Xuất báo cáo" và trẻ thấy trong Màn hình minh bạch.
