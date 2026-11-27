@@ -3,6 +3,7 @@
 > Rà soát ngày 2026-11-17, đối chiếu **mục 8 "Sản phẩm phải nộp"** của đề `DoAn01.docx` với kho `manageST_web` (nhánh `feature/agent-tray-ui`, commit `ef746b8`).
 > Mọi tệp mới trong đợt này **chưa commit** (Quy định 5: chỉ commit khi nhóm yêu cầu). Xem mục 5 để biết cách đưa vào Git.
 > **Cập nhật 2026-11-27:** số test hiện tại là web 220, server 207, agent 413, tổng 840 (22 kịch bản e2e). Bảng đo cài thử ở mục 1 giữ số của commit `ef746b8`.
+> **Cập nhật 2026-11-27 tối:** đã có 3 ảnh chụp test và nhật ký mới (`docs/ket-qua-test/`), script dựng thư mục nộp `docs/ra-soat/dung-thu-muc-nop.ps1` (mục 6), và đã cài thử từ bản nộp: **khoảng 3 phút, cả 840 test đạt** (mục 1, lưu ý README). **Chỉ còn việc của người:** video, điền tên, MSSV, giảng viên, phần trăm đóng góp, email liên hệ (bảng ở mục 5).
 
 ## 1. Bảng theo mục 8 của đề
 
@@ -10,16 +11,16 @@ Tình trạng: **Đạt**, **Có nháp** (đã soạn, nhóm phải đọc và x
 
 | # | Tệp hoặc thư mục theo đề | Đề yêu cầu | Hiện có trong kho | Tình trạng | Việc cần làm |
 |---|---|---|---|---|---|
-| 1 | `/agent` | Mã nguồn, `requirements.txt`, hướng dẫn cài dịch vụ; chạy được trên máy Windows sạch | `agent/` có mã, README, `pyproject.toml`, `requirements.txt`, 413 test. **Có dịch vụ Windows từ 21/11/2026** (`setup-folder`, `install-service --enforce`, `uninstall-service`; hướng dẫn trong `agent/README.md`), **chưa cài thử bằng cửa sổ quản trị trên máy thật**; chạy thử không cần quyền bằng `pair`, `run`, `tray` | Một phần | Ghi rõ trong README "chạy bằng dòng lệnh, chưa là dịch vụ". Thử trên một máy Windows chưa từng cài gì (mình mới thử trên bản xuất sạch của kho, cùng máy) |
+| 1 | `/agent` | Mã nguồn, `requirements.txt`, hướng dẫn cài dịch vụ; chạy được trên máy Windows sạch | `agent/` có mã, README, `pyproject.toml`, `requirements.txt`, 413 test. **Có dịch vụ Windows từ 21/11/2026** (`setup-folder`, `install-service --enforce`, `uninstall-service`; hướng dẫn trong `agent/README.md`), **đã cài và thử trên máy thật từ 23/11/2026** (tài khoản trẻ là người dùng tiêu chuẩn; kết quả ở `docs/ky-thuat-mang/ket-qua-chan-dns.md`); chạy thử không cần quyền bằng `pair`, `run`, `tray` | Một phần | Chưa thử trên một máy Windows chưa từng cài gì (mới thử trên bản nộp giải nén ra thư mục mới, cùng máy); chưa thử `uninstall-service` trên máy thật |
 | 2 | `/server` | FastAPI, **migration**, **dữ liệu mẫu (seed)**; tài khoản demo trong README | `server/` có mã, README, 207 test. **Có migration Alembic từ 27/11/2026** (`alembic.ini`, `ogk_server/migrations/`; máy chủ tự nâng cấp lúc khởi động, cơ sở dữ liệu cũ được vá và đánh dấu một lần; test kiểm migration không lệch khỏi model). **Có seed** (`python -m ogk_server.seed`, chỉ chạy khi bật `OGK_DEV_MODE`; thêm 17/11/2026), tạo tài khoản `an.me` / `matkhau123`; README đã hướng dẫn | Đạt | Không còn việc |
-| 3 | `/dashboard` | Giao diện phụ huynh và màn hình minh bạch cho trẻ; **dùng được trên trình duyệt điện thoại** | `web/` (tên khác). Có đủ dashboard và Màn hình minh bạch. **Dùng được trên điện thoại từ 22/11/2026**: đã đo trên trình duyệt, cả 8 màn phụ huynh không tràn ngang ở 390, 768 và 1440 px | Đạt | Ghi trong README "`web/` chính là `/dashboard` của đề". Làm bố cục co giãn (L) hoặc nêu rõ lệch đề (quyết định 23/10/2026) |
-| 4 | `/tests` | Tối thiểu 15 unit test và 5 kịch bản tích hợp; **nộp kèm ảnh chụp kết quả chạy** | **840 test** (web 220, server 207, agent 413; 22 e2e). Nhật ký chạy thật ở `docs/ket-qua-test/` | Một phần (đủ số lượng) | **Chụp 3 ảnh màn hình thật** (mục 3). Thêm `tests/README.md` chỉ đường, vì test nằm cạnh từng phần chứ không ở một thư mục `/tests` |
+| 3 | `/dashboard` | Giao diện phụ huynh và màn hình minh bạch cho trẻ; **dùng được trên trình duyệt điện thoại** | `web/` (tên khác; README ghi "`web/` chính là `/dashboard` của đề" từ 27/11/2026). Có đủ dashboard và Màn hình minh bạch. **Dùng được trên điện thoại từ 22/11/2026**: đã đo trên trình duyệt, cả 8 màn phụ huynh không tràn ngang ở 390, 768 và 1440 px | Đạt | Không còn việc |
+| 4 | `/tests` | Tối thiểu 15 unit test và 5 kịch bản tích hợp; **nộp kèm ảnh chụp kết quả chạy** | **840 test** (web 220, server 207, agent 413; 22 e2e). **3 ảnh chụp cửa sổ chạy test thật** và nhật ký đầy đủ ở `docs/ket-qua-test/` (27/11/2026, commit `7654161`), kèm `README.md` chỉ đường tới test của từng phần; trong bản nộp là thư mục `tests/` | Đạt | Không còn việc |
 | 5 | `/docs/BaoCao.docx` | Báo cáo chính 20–30 trang; mục phân công và tự đánh giá đóng góp theo phần trăm | **Có nháp** theo mẫu trình bày của Khoa CNTT, **30 trang** (bìa, 4 trang phần đầu, 25 trang nội dung kèm phụ lục; các chương nối tiếp nhau để không vượt 30 trang). Bìa có chỗ trống cho logo trường, tên, MSSV | Có nháp | Điền tên, MSSV, giảng viên, phân công và phần trăm (tổng 100%); đọc và sửa; cập nhật mục lục (Word: chọn tất cả, bấm F9); kiểm tra số trang |
 | 6 | `/docs/BaoCaoKyThuatMang.pdf` | Phụ lục M1 đến M6; hạng mục trọng tâm | **Có bản nháp với số đo thật** (17/11/2026): CPU và RAM của agent, độ trễ áp dụng chính sách, độ trễ DNS trên nguyên mẫu, 3 kịch bản chịu lỗi, thử nghiệm đường vòng, đồng hồ; mỗi mục ghi rõ thiết kế, nguyên mẫu hay đo thật. Số liệu thô ở `docs/ky-thuat-mang/du-lieu-do/`; bản Word để sửa ở `docs/ky-thuat-mang/BaoCaoKyThuatMang.docx` | Có nháp | Ảnh Wireshark đã chèn vào M1.3 (26/11, Hình 2 đến Hình 5); điền tên và MSSV ở bìa; đo lại M3 (mục 1 đến 5) và M4.2 khi có DNS proxy; thử VPN, USB, Safe Mode; đọc hiểu chương trình đo trước khi đưa vào kho (Quy định 3); xuất lại PDF sau khi sửa |
 | 7 | `/docs/PRIVACY.md` | Bảng dữ liệu, mục đích, thời hạn, người xem; thêm bản cho trẻ đọc | **Đã duyệt 27/11/2026** (`docs/PRIVACY.md`, có bản cho trẻ ở mục 7; khớp Chính sách bản 1.2) | Đạt | Điền email liên hệ ở cuối mục 7 |
 | 8 | `/docs/THREATMODEL.md` | Bảng STRIDE và checklist ASVS; tối thiểu 8 mối đe dọa | **Đã duyệt 27/11/2026**: 19 mối đe dọa, có hai kịch bản bắt buộc | Đạt | Không còn việc |
 | 9 | `/docs/AI_USAGE.md` | Khai báo sử dụng AI: phần nào, công cụ nào, kiểm chứng ra sao | **Đã duyệt 27/11/2026** (đã sửa các chỗ lỗi thời: số commit, Quy định 3 và 5 đã bỏ, trạng thái agent) | Có nháp (chờ điền) | Điền dòng "Phần không dùng AI" và bảng xác nhận cuối (tên, MSSV, phần phụ trách) |
-| 10 | `/demo/video.mp4` | Video 5–7 phút, có phụ đề hoặc thuyết minh tiếng Việt | **Chưa có** (nhóm tự làm) | Chưa | Quay theo kịch bản `04-kich-ban-video.md`; đặt ở `demo/video.mp4` |
+| 10 | `/demo/video.mp4` | Video 5–7 phút, có phụ đề hoặc thuyết minh tiếng Việt | **Chưa có** (nhóm tự làm) | Chưa | Quay theo kịch bản `04-kich-ban-video.md`; đặt ở `demo/video.mp4` (thư mục này Git bỏ qua vì video nặng; script dựng bản nộp tự chép vào) |
 | 11 | `/README.md` | Cài đặt được trong 15 phút trên máy sạch; giảng viên cài thử theo tài liệu | `README.md` có hai cách chạy và kịch bản 5 phút. **Đã chạy thử từ bản xuất sạch của kho: khoảng 70 giây** (cache đã ấm, cần có Node, Python 3.12 và `uv`) | Đạt (có lưu ý) | Xem lưu ý dưới bảng |
 
 **Lưu ý về README (mục 11):**
@@ -53,17 +54,17 @@ Ngoài mục 8, nhiều chỗ của đề kéo theo giấy tờ nộp kèm:
 | Quyết định thiết kế và lý do (khi lệch đề) | Vấn đáp | `docs/ra-soat/01-doi-chieu-yeu-cau.md`, mục 7 |
 | Câu hỏi và đáp án cho vấn đáp cá nhân | Hình thức chấm: sản phẩm, báo cáo và **vấn đáp cá nhân** | `docs/ra-soat/05-van-dap.md` |
 
-## 3. Ảnh chụp kết quả chạy test (nhóm tự chụp)
+## 3. Ảnh chụp kết quả chạy test
 
-Chụp **ảnh màn hình thật** của cửa sổ dòng lệnh ở lúc dòng tổng kết hiện ra. Nhật ký chạy thật đã lưu ở `docs/ket-qua-test/` làm bằng chứng phụ, không thay thế ảnh chụp.
+**Đã chụp 27/11/2026** (nhánh `docs/hoan-tat-nop-bai`, commit `7654161`): `docs/ket-qua-test/anh/anh-chup-web.png` (220 đạt), `anh-chup-server.png` (207 đạt), `anh-chup-agent.png` (413 đạt, có 22 e2e). Mỗi ảnh là cửa sổ PowerShell chạy lệnh test thật, dòng cuối ghi giờ chạy, nhánh và commit. Nhật ký đầy đủ cùng lần chạy: `web.txt`, `server.txt`, `agent.txt`.
 
-```bash
-cd web    && npm test                                  # chụp dòng "Tests  166 passed (166)"
-cd server && .venv/Scripts/python.exe -m pytest -v     # chụp dòng "87 passed"
-cd agent  && .venv/Scripts/python.exe -m pytest -v     # chụp dòng "189 passed" (đã cài ../server để có 12 e2e)
+Chụp lại khi mã đổi:
+
+```powershell
+cd web;    npm test
+cd server; .venv\Scripts\python.exe -m pytest
+cd agent;  .venv\Scripts\python.exe -m pytest   # cần đã cài ..\server để chạy 22 e2e
 ```
-
-Nên đặt tên `tests/anh-chup-web.png`, `anh-chup-server.png`, `anh-chup-agent.png` và nhắc ngày, nhánh, commit trong chú thích.
 
 ## 4. Mẫu trình bày báo cáo (Khoa CNTT, ĐH KHTN)
 
@@ -89,7 +90,7 @@ Mình dựa vào **hai văn bản chính thức của Khoa CNTT** tìm được 
 | 1 | Xin thầy **bản đề đầy đủ** (mục 1, 2, 3, 7: thang điểm, demo D1, nguyên tắc NT1 đến NT4) và hỏi: "bộ 50 tên miền" nghĩa là gì; có mẫu báo cáo riêng không | Nhóm |
 | 2 | Điền thông tin trong `BaoCao.docx`: tên và MSSV ba thành viên, lớp, học phần, giảng viên, lời cảm ơn, **mục phân công và phần trăm đóng góp** | Nhóm |
 | 3 | ~~Xác nhận `AI_USAGE.md`~~ **Đã duyệt 27/11/2026**; còn điền dòng "Phần không dùng AI" và bảng cuối của `AI_USAGE.md`, và email liên hệ ở `PRIVACY.md` | Nhóm |
-| 4 | Chụp ảnh kết quả test (mục 3) | Nhóm |
+| 4 | ~~Chụp ảnh kết quả test~~ **Đã chụp 27/11/2026** (mục 3) | Xong |
 | 5 | **Quay video 5–7 phút** theo `04-kich-ban-video.md`, có thuyết minh hoặc phụ đề tiếng Việt | Nhóm |
 | 6 | ~~Chụp **Wireshark** thật cho M1~~ **Đã chụp 26/11/2026** (4 ảnh ở `docs/ky-thuat-mang/anh/`), đã chèn vào báo cáo mạng và xuất lại PDF | Xong |
 | 7 | Quyết định có làm tiếp lát 3 (chặn thật) và lát 5 (DNS proxy) trước hạn nộp hay không | Nhóm |
@@ -99,21 +100,14 @@ Mình dựa vào **hai văn bản chính thức của Khoa CNTT** tìm được 
 
 ## 6. Dựng thư mục nộp đúng cấu trúc của đề
 
-Kho hiện có tên thư mục khác đề (`web/` thay `dashboard/`, test nằm cạnh từng phần). **Không đổi tên trong kho** (README và lệnh chạy đều dựa vào `web/`). Cách an toàn: dựng một **bản sao** để nộp. Ví dụ bằng PowerShell (chạy sau khi đã hoàn tất mọi sửa):
+Kho giữ tên `web/` (README và lệnh chạy đều dựa vào tên này; README ghi "`web/` chính là `/dashboard` của đề"). Dựng bản nộp bằng script, **sau khi đã điền và commit mọi thứ**:
 
 ```powershell
-$src = "D:\Projects\manageST_web"; $dst = "D:\Nop\OGK-nhom"      # đổi đường dẫn cho phù hợp
-robocopy "$src\agent"  "$dst\agent"     /E /XD .venv __pycache__ .pytest_cache data *.egg-info
-robocopy "$src\server" "$dst\server"    /E /XD .venv __pycache__ .pytest_cache *.egg-info /XF *.db *.db-wal *.db-shm
-robocopy "$src\web"    "$dst\dashboard" /E /XD node_modules dist
-robocopy "$src\docs"   "$dst\docs"      BaoCao.docx BaoCaoKyThuatMang.pdf PRIVACY.md THREATMODEL.md AI_USAGE.md bao-cao-web.md
-robocopy "$src\docs\ket-qua-test" "$dst\tests" /E
-robocopy "$src\docs\ky-thuat-mang\du-lieu-do" "$dst\docs\du-lieu-do" /E      # số liệu thô của báo cáo mạng (chứng cứ cho M4, M5)
-robocopy "$src\docs\du-lieu-kiem-thu" "$dst\docs\du-lieu-kiem-thu" /E   # bộ tên miền kiểm thử
-Copy-Item "$src\README.md" "$dst\README.md"
-# thêm tay: demo\video.mp4, tests\anh-chup-*.png
+powershell -ExecutionPolicy Bypass -File docs\ra-soat\dung-thu-muc-nop.ps1 -Video <đường dẫn video.mp4> -Force
 ```
 
-Nếu đổi `web` thành `dashboard` trong bản sao, sửa luôn các lệnh `cd web` trong `README.md` của bản sao. Hoặc giữ `web/` và thêm một dòng vào README: "`web/` chính là `/dashboard` của đề".
+Script lấy đúng các tệp Git theo dõi ở commit hiện tại (`git archive`, nên không có `.venv`, `node_modules`, cơ sở dữ liệu hay khóa thật; bỏ `.claude/`), thêm `tests/` (ảnh chụp và nhật ký test) và `demo/video.mp4`, ghi ra `D:\Nop\GioXanh` và tệp nén `D:\Nop\GioXanh.zip` (đường dẫn trong tệp nén dùng dấu `/`, giải nén được trên cả macOS và Linux). Cuối cùng script liệt kê những chỗ còn để trống (video, tên, MSSV, giảng viên, email).
 
-Kiểm tra cuối: giải nén bản sao vào một thư mục mới và làm đúng theo README, bấm giờ; mở `BaoCao.docx` bằng Word và chuyển thử sang PDF để xem số trang.
+**Đã thử 27/11/2026:** giải nén `GioXanh.zip` vào một thư mục mới rồi làm theo README (web: `npm install`, test, lint, build; server và agent: tạo venv bằng `uv`, cài, chạy test). Tổng **khoảng 3 phút** trên máy phát triển (cache npm và `uv` đã ấm), **840 test đạt**, lint sạch, build xong. Cài lạnh trên máy chưa có cache sẽ lâu hơn.
+
+Còn tự làm: mở `BaoCao.docx` bằng Word, cập nhật mục lục (F9) và chuyển thử sang PDF để xem số trang; xuất lại `BaoCaoKyThuatMang.pdf` sau khi điền bìa.

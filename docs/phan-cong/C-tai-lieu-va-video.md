@@ -116,10 +116,10 @@ Phần này **phụ thuộc kết quả của A và B**:
 
 Xem `docs/ra-soat/02-danh-sach-nop-bai.md`, mục 5 và 6.
 
-- [ ] Dọn kho: **không nộp** `.claude/` (`.playwright-mcp/` và `design/logo/phac-thao/` đã xóa ngày 22/11/2026).
+- [x] Dọn kho: **không nộp** `.claude/` (script dựng bản nộp tự bỏ; `.playwright-mcp/` và `design/logo/phac-thao/` đã xóa ngày 22/11/2026).
 - [ ] Quyết định có nộp `workflow.md`, `HUONG-DAN-GIT.md` hay không. Lưu ý: `CLAUDE.md` có liên quan tới `AI_USAGE.md`.
-- [ ] Chụp ảnh kết quả test (mục 3 của `02-danh-sach-nop-bai.md`).
-- [ ] Dựng thư mục nộp đúng cấu trúc của đề (mục 6 của file đó).
+- [x] Chụp ảnh kết quả test: đã chụp 27/11/2026 (`docs/ket-qua-test/anh/`).
+- [ ] Dựng thư mục nộp: **sau khi** điền xong và có video, chạy `docs\ra-soat\dung-thu-muc-nop.ps1 -Video <đường dẫn video> -Force` (mục 6 của file đó). Script báo nếu còn chỗ trống.
 - [ ] Xin thầy **bản đề đầy đủ** nếu chưa có (thang điểm, demo, "bộ 50 tên miền" nghĩa là gì).
 
 ---

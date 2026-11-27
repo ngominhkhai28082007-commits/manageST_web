@@ -40,7 +40,9 @@ if ($coVideo) { Copy-Item $Video (Join-Path $Dst 'demo\video.mp4') }
 # 4. Nén lại để nộp.
 $nen = "$Dst.zip"
 if (Test-Path $nen) { Remove-Item $nen -Force }
-Compress-Archive -Path (Join-Path $Dst '*') -DestinationPath $nen
+# Không dùng Compress-Archive: bản PowerShell 5.1 ghi đường dẫn bằng dấu \, giải nén trên macOS hay Linux ra tên tệp hỏng.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($Dst, $nen, [IO.Compression.CompressionLevel]::Optimal, $false)
 
 # 5. Liệt kê những chỗ còn trống.
 $mau = '\[(Họ và tên[^\]]*|Họ tên giảng viên|MSSV|Tên hoặc số nhóm|nhóm xác nhận|nhóm điền|email liên hệ[^\]]*|Thành viên \d|điền|thầy/cô …|Chèn logo[^\]]*)\]'
@@ -50,7 +52,6 @@ foreach ($md in 'docs\PRIVACY.md', 'docs\AI_USAGE.md') {
     $n = (Select-String -Path (Join-Path $Dst $md) -Pattern $mau -AllMatches | ForEach-Object { $_.Matches.Count } | Measure-Object -Sum).Sum
     if ($n) { $thieu += "${md}: còn $n chỗ trống" }
 }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 foreach ($docx in 'docs\BaoCao.docx', 'docs\ky-thuat-mang\BaoCaoKyThuatMang.docx') {
     $z = [IO.Compression.ZipFile]::OpenRead((Join-Path $Dst $docx))
     $r = New-Object IO.StreamReader($z.GetEntry('word/document.xml').Open())
