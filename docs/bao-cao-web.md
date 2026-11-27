@@ -632,7 +632,7 @@ Ghi rõ để không ai hiểu nhầm:
 | Giới hạn xin mã OTP theo số điện thoại | Mới có giới hạn chung theo IP; nên bổ sung giới hạn riêng khi nối SMS thật |
 | Cập nhật dashboard bằng hỏi định kỳ 2,5 giây | Đơn giản và bền; có thể đổi sang đẩy từ máy chủ (SSE hoặc WebSocket) nếu cần tức thì hơn |
 | Heartbeat 10 giây trong bản web | Bản thật theo kiến trúc là 60 giây |
-| Di chuyển cơ sở dữ liệu (migration) | Chưa có công cụ như Alembic; bảng được tạo tự động khi khởi động, cột thêm sau (`audit.ip`) được thêm bằng `ALTER TABLE` |
+| Di chuyển cơ sở dữ liệu (migration) | Alembic (từ 27/11/2026): `ogk_server/migrations/`, máy chủ tự nâng cấp lúc khởi động; cơ sở dữ liệu có từ trước được vá và đánh dấu một lần (`legacy.py`) |
 | Khóa bí mật mặc định | Chỉ để chạy thử. **Bắt buộc đặt `OGK_SECRET_KEY` riêng khi chạy thật** |
 | HTTPS | Máy chủ hỗ trợ (cờ TLS hoặc reverse proxy) nhưng phải tự bật và tự có chứng chỉ |
 | Giao diện điện thoại | **Đã làm 22/11/2026:** dashboard co giãn từ 390 px, menu thành ngăn kéo dưới 768 px. Màn "máy của trẻ" giả lập vẫn là màn hình máy tính (vì agent chạy trên Windows) |

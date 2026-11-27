@@ -159,7 +159,7 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 
 1. **Máy chủ thật** (đã chuẩn bị ở mục 2): đăng ký tài khoản mới, thêm thiết bị, ghép nối ở tab thứ hai, "Công cụ demo" bấm **Cộng 15 phút sử dụng**, ở máy trẻ **Xin thêm giờ**, phụ huynh **Duyệt**: máy trẻ nhận **sau khoảng một giây** nhờ WebSocket. (Tab nền có thể chậm tới ~10 giây: để tab đang quay ở phía trước.)
 2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay". Nếu A đã cài dịch vụ xong: chiếu thêm `sc query GioXanhAgent` (RUNNING) và ảnh `nslookup` tên bị chặn ra `Non-existent domain` (xem mục 7).
-3. **Test:** chiếu ba dòng tổng kết `211 passed`, `186 passed`, `413 passed` (tổng 810).
+3. **Test:** chiếu ba dòng tổng kết `220 passed`, `207 passed`, `413 passed` (tổng 840).
 4. **Kết luận thẳng thắn** (đọc to, chọn câu đúng với thực tế lúc quay): nếu **chưa** thử trên máy thật: "Agent đã có mã chặn thật, dịch vụ Windows và DNS proxy, nhưng nhóm chưa thử trên máy thật." Nếu **đã** thử: "Nhóm đã thử trên máy thật; giới hạn còn lại là ..." (nêu giới hạn từ phần A và B).
 
 **Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows có đủ năm lát: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, chặn thật, dịch vụ Windows và DNS proxy. Nhóm có bảy trăm chín mươi test đều đạt. Phần nhóm nói thẳng: [điền theo thực tế đã thử trên máy thật, xem câu kết luận ở bước 4]."
