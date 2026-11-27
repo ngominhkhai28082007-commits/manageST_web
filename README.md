@@ -85,14 +85,16 @@ cd web && npm test          # 220 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
 cd server && .venv/Scripts/python.exe -m pytest     # 207 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 405 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
+cd agent && .venv/Scripts/python.exe -m pytest      # 413 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
+
+Ảnh chụp và nhật ký chạy test để nộp kèm: [docs/ket-qua-test/](docs/ket-qua-test/README.md) (trong bản nộp là thư mục `tests/`).
 
 ## Cấu trúc thư mục
 
 | Thư mục | Nội dung |
 |---|---|
-| `web/` | Web React 19 + Vite + TypeScript + Tailwind v4. Hai kho dữ liệu: giả (`src/data/`) và nối máy chủ (`src/data/remote/`) |
+| `web/` | Chính là `/dashboard` của đề. Web React 19 + Vite + TypeScript + Tailwind v4. Hai kho dữ liệu: giả (`src/data/`) và nối máy chủ (`src/data/remote/`) |
 | `server/` | OGK-Server: FastAPI, SQLAlchemy, SQLite. Mã trong `ogk_server/`, test trong `tests/` |
 | `agent/` | OGK-Agent cho máy Windows của trẻ (Python 3.12): mã trong `ogk_agent/`, test trong `tests/` |
 | `docs/` | `bao-cao-web.md`: luồng chạy, API, mạng, đăng nhập, SMS và OTP; thiết kế và kế hoạch giao diện |
