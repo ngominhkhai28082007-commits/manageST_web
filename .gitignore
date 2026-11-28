@@ -26,3 +26,6 @@ agent/**/__pycache__/
 agent/.pytest_cache/
 agent/*.egg-info/
 agent/data/
+
+# Video demo (nặng, không đưa vào Git; script docs/ra-soat/dung-thu-muc-nop.ps1 tự chép vào bản nộp)
+demo/

@@ -66,8 +66,8 @@ def test_a_database_made_before_alembic_is_patched_once_stamped_and_keeps_its_ro
 
 def test_the_alembic_command_line_reads_the_database_from_the_environment(tmp_path) -> None:  # noqa: ANN001
     db = tmp_path / "cli.db"
-    env = {**os.environ, "OGK_DATABASE_URL": f"sqlite:///{db}"}
-    run = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=SERVER_DIR, env=env, capture_output=True, text=True)
+    env = {**os.environ, "OGK_DATABASE_URL": f"sqlite:///{db}", "PYTHONUTF8": "1"}
+    run = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=SERVER_DIR, env=env, capture_output=True, encoding="utf-8")
     assert run.returncode == 0, run.stderr
-    current = subprocess.run([sys.executable, "-m", "alembic", "current"], cwd=SERVER_DIR, env=env, capture_output=True, text=True)
+    current = subprocess.run([sys.executable, "-m", "alembic", "current"], cwd=SERVER_DIR, env=env, capture_output=True, encoding="utf-8")
     assert head() in current.stderr + current.stdout
