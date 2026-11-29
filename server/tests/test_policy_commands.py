@@ -59,6 +59,13 @@ def test_invalid_policies_are_rejected_with_clear_reasons(client):
     no_days = full_policy(schedules=[{"id": "s", "name": "S", "kind": "lock", "from": "21:00", "to": "07:00", "days": []}])
     assert fam.put(url, no_days).status_code == 422
 
+    # Hai mục cùng mã: agent dùng mục đầu, nhật ký so mục sau, nên trẻ có thể không thấy đúng quy tắc đang áp dụng.
+    twins = full_policy(apps=[
+        {"id": "g", "name": "G", "group": "Trò chơi", "rule": "block"},
+        {"id": "g", "name": "G", "group": "Trò chơi", "rule": "allow"},
+    ])
+    assert "Mã ứng dụng bị trùng" in fam.put(url, twins).text
+
     bad_domain = full_policy(domains=["khong hop le"])
     assert "Tên miền không hợp lệ" in fam.put(url, bad_domain).text
 

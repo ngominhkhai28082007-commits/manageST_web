@@ -57,15 +57,17 @@ class FakeUpstream:
             await writer.drain()
             writer.close()
 
-        # DNS dùng cùng số cổng cho UDP và TCP. Cổng UDP hệ điều hành cấp có thể đang bị chương trình khác dùng ở TCP: thử cổng khác.
-        for _ in range(20):
-            self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", 0))
-            port = self.udp.get_extra_info("sockname")[1]
+        # DNS dùng cùng số cổng cho UDP và TCP. Xin cổng TCP trước rồi mở UDP cùng số: Windows giữ riêng nhiều dải cổng TCP
+        # (Hyper-V, WSL), nên cổng UDP hệ điều hành cấp hay rơi vào dải TCP bị cấm; chiều ngược lại hiếm khi vướng.
+        for _ in range(50):
+            self.tcp = await asyncio.start_server(tcp, "127.0.0.1", 0)
+            port = self.tcp.sockets[0].getsockname()[1]
             try:
-                self.tcp = await asyncio.start_server(tcp, "127.0.0.1", port)
+                self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", port))
                 return "127.0.0.1", port
             except OSError:
-                self.udp.close()
+                self.tcp.close()
+                await self.tcp.wait_closed()
         raise OSError("Không tìm được cổng trống cho cả UDP và TCP.")
 
     async def stop(self) -> None:

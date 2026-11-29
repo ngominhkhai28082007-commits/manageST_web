@@ -58,6 +58,8 @@ class FakeClient:
         #: Khóa ký chính sách của máy này (đề F4.3); `signs = False` giả một bản chính sách bị sửa trên đường truyền.
         self.key = b"khoa-thu-32-byte-khoa-thu-32-byt"
         self.signs = True
+        #: Số giây các máy khác của cùng trẻ đã dùng hôm nay, máy chủ gửi kèm heartbeat.
+        self.others_today: dict[str, int] = {}
 
     async def heartbeat(self, policy_version: int, app_version: str, clock_changes: list[dict] | None = None, app_hashes: list[dict] | None = None) -> dict:
         self.calls.append(("heartbeat", policy_version))
@@ -67,7 +69,8 @@ class FakeClient:
         self.app_hashes.extend(app_hashes or [])
         commands, self.commands = self.commands, []
         latest = self.policy["version"]
-        return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands}
+        return {"serverTime": self.server_time, "latestPolicyVersion": latest, "policyStale": policy_version != latest, "commands": commands,
+                "othersToday": dict(self.others_today)}
 
     async def access_token(self) -> str:
         return "ogka_fake"
@@ -227,6 +230,29 @@ async def test_bonus_reported_by_the_server_is_adopted(agent: Agent, client: Fak
     client.policy = server_policy(bonusToday=25)
     await agent.sync_once()
     assert store.bonus_for(TODAY) == 25
+
+
+async def test_time_used_on_the_childs_other_machines_counts_toward_the_quota(agent: Agent, client: FakeClient) -> None:
+    """Quota là của trẻ chứ không phải của từng máy: 100 phút dùng ở máy khác thì máy này chỉ còn 20 phút."""
+    client.others_today = {"chrome": 100 * 60}
+    await agent.sync_once()
+    decision = agent.record_sample(Sample("chrome", 0), 60)
+    assert decision.remaining_minutes == 20  # quyết định trước, rồi mới cộng phút vừa dùng
+    assert agent.view()["today"]["usedMinutes"] >= 100  # trẻ thấy cả giờ ở máy khác, đúng con số phụ huynh thấy
+
+
+async def test_the_quota_runs_out_when_the_other_machines_used_it_all(agent: Agent, client: FakeClient) -> None:
+    client.others_today = {"chrome": 125 * 60}  # đã qua cả 60 giây ân hạn
+    await agent.sync_once()
+    assert agent.record_sample(Sample("chrome", 0), 3).state == "block"
+
+
+async def test_the_server_figure_for_other_machines_replaces_the_old_one(agent: Agent, client: FakeClient, store: LocalStore) -> None:
+    client.others_today = {"chrome": 600, "game": 300}
+    await agent.sync_once()
+    client.others_today = {"chrome": 900}
+    await agent.sync_once()
+    assert store.usage_elsewhere(TODAY) == {"chrome": 900}
 
 
 # ---- chữ ký chính sách (F4.3) ------------------------------------------------------------------------

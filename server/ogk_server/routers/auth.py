@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..context import AppContext
@@ -155,6 +155,8 @@ def forgot(body: ForgotIn, db: Session = Depends(get_db), ctx: AppContext = Depe
     if account is None or account.password_hash is None:
         return result
     code = new_six_digits()
+    # Chỉ mã mới nhất còn dùng được: mã cũ (có thể đã lộ, hoặc đã bị đoán vài lần) hết hiệu lực ngay.
+    db.execute(update(OtpCode).where(OtpCode.account_id == account.id, OtpCode.used.is_(False)).values(used=True))
     db.add(
         OtpCode(
             account_id=account.id,
@@ -177,12 +179,18 @@ def verify_otp(body: VerifyOtpIn, db: Session = Depends(get_db), ctx: AppContext
             select(OtpCode).where(OtpCode.account_id == account.id, OtpCode.used.is_(False)).order_by(OtpCode.expires_at.desc())
         ).first()
     wrong = HTTPException(status.HTTP_400_BAD_REQUEST, "Mã xác minh không đúng hoặc đã hết hạn.")
+    # Số lần sai còn cộng dồn theo tài khoản (5 lần trong 15 phút): xin mã mới không cho thêm lượt đoán.
+    key = f"otp:{account.id}" if account is not None else None
+    if key is not None and ctx.login_failures.blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Nhập sai mã quá nhiều lần. Hãy thử lại sau 15 phút.")
     if account is None or otp is None or otp.expires_at < ctx.clock.db_now() or otp.attempts >= MAX_OTP_ATTEMPTS:
         raise wrong
     if not verify_password(body.code, otp.code_hash):
         otp.attempts += 1
+        ctx.login_failures.hit(key)
         db.commit()  # giữ số lần sai dù yêu cầu này trả lỗi
         raise wrong
+    ctx.login_failures.reset(key)
     otp.used = True
     reset = jwt.encode(
         {

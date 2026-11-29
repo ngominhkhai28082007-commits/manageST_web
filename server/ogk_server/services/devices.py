@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..clock import aware, to_iso
 from ..context import AppContext
-from ..models import Child, Device, Request
+from ..event_types import APP_USAGE
+from ..models import Child, Command, Device, Request, UsageEvent
 from ..schemas import DeviceOut
 from . import commands as command_service
 
@@ -48,11 +50,41 @@ def paused_until(ctx: AppContext, device: Device) -> datetime | None:
     return until if until is not None and until > ctx.clock.db_now() else None
 
 
+def active_devices(db: Session, child_id: str) -> list[Device]:
+    """Các máy đang được quản lý của trẻ, máy ghép nối trước đứng trước."""
+    return list(
+        db.scalars(select(Device).where(Device.child_id == child_id, Device.status.in_(ACTIVE)).order_by(Device.created_at, Device.id))
+    )
+
+
 def primary_device(db: Session, child_id: str) -> Device | None:
-    """Máy đang hoạt động đầu tiên của trẻ: nơi gửi lệnh."""
-    return db.scalars(
-        select(Device).where(Device.child_id == child_id, Device.status.in_(ACTIVE)).order_by(Device.created_at, Device.id)
-    ).first()
+    """Máy đang hoạt động đầu tiên của trẻ."""
+    devices = active_devices(db, child_id)
+    return devices[0] if devices else None
+
+
+def usage_elsewhere_today(db: Session, ctx: AppContext, device: Device) -> dict[str, int]:
+    """Số giây dùng hôm nay theo ứng dụng trên các máy khác đang được quản lý của cùng trẻ.
+    Máy đã thu hồi hay đã gỡ không tính: chúng không còn chặn gì, và nếu ghép nối lại chính máy đó thì giờ đã nằm sẵn ở máy."""
+    others = [d.id for d in active_devices(db, device.child_id) if d.id != device.id]
+    if not others:
+        return {}
+    rows = db.execute(
+        select(UsageEvent.subject, func.sum(UsageEvent.duration_sec))
+        .where(UsageEvent.device_id.in_(others), UsageEvent.local_date == ctx.clock.today(), UsageEvent.type == APP_USAGE)
+        .group_by(UsageEvent.subject)
+    ).all()
+    return {app: int(seconds) for app, seconds in rows if seconds}
+
+
+def send_to_child(db: Session, ctx: AppContext, child_id: str, kind: str, payload: dict | None = None) -> list[Command]:
+    """Lệnh dành cho cả trẻ (chính sách mới, cộng giờ, xóa dữ liệu) tới mọi máy đang được quản lý, không chỉ máy đầu tiên.
+
+    Cộng giờ mang chung một `grantId`: mỗi máy tự cộng giờ của mình, còn máy chủ chỉ cộng một lần (xem `commands.apply_effects`)."""
+    devices = active_devices(db, child_id)
+    if kind == "grant-time":
+        payload = {**(payload or {}), "grantId": uuid.uuid4().hex}
+    return [command_service.create(db, ctx, device, kind, payload) for device in devices]
 
 
 def stop_managing(db: Session, ctx: AppContext, device: Device, *, status_after: str, requests_note: str = "cancelled") -> None:

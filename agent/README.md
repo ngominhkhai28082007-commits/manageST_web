@@ -123,6 +123,7 @@ Trả **401** (token không còn hợp lệ): coi như chưa ghép nối, xóa s
 
 - **Giờ thưởng agent tự cộng.** Máy chủ không tăng số bản chính sách khi phụ huynh cho thêm giờ, nên chỉ dựa vào ETag thì agent không thấy. Khi áp dụng lệnh `grant-time`, agent cộng vào sổ tay của mình. Khi tải chính sách, giờ thưởng chỉ được **nâng lên**, không bao giờ bị hạ xuống.
 - **"Xóa toàn bộ dữ liệu" xóa trước, gửi sau.** Nếu gửi sự kiện cũ trước khi xóa thì dữ liệu "sống lại" trên máy chủ. Lệnh xóa được xử lý ngay sau heartbeat và trước bước gửi.
+- **Quota là của trẻ, không phải của từng máy.** Mỗi heartbeat, máy chủ trả `othersToday`: số giây trẻ đã dùng hôm nay trên các máy khác đang được quản lý, theo ứng dụng. Agent lưu vào bảng `elsewhere` và cộng vào giờ đã dùng khi quyết định và khi hiện cho trẻ. Mất mạng thì dùng con số nhận lần cuối, nên có thể trễ vài phút so với máy kia.
 - **Một lệnh không bao giờ áp dụng hai lần.** Agent sập sau khi áp dụng nhưng trước khi báo "đã áp dụng" thì lệnh quay lại; `store.mark_applied` chặn việc cộng giờ lần nữa.
 - **Phút gửi muộn vẫn đúng ngày.** Máy chủ gán phút theo ngày của thời điểm ghi, nên phút của hôm qua gửi sau nửa đêm được đóng dấu 23:59 hôm qua.
 - **Không giữ kết nối rảnh quá 1 giây.** Máy chủ thường đóng kết nối rảnh sau 2 đến 5 giây; dùng lại đúng lúc đó gây `ReadError`. Đã tái hiện và sửa.

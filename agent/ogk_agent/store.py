@@ -19,7 +19,7 @@ from .clock import iso
 #: Loại sự kiện mang thời lượng -> (bảng đếm giây, cột tên): app_stop theo ứng dụng, domain_query theo trang web (D6).
 COUNTERS = {"app_stop": ("usage", "app"), "domain_query": ("site_usage", "site")}
 #: Các bảng chứa dữ liệu về trẻ: "Xóa toàn bộ dữ liệu" và thu hồi xóa hết.
-COLLECTED_TABLES = ("usage", "site_usage", "outbox", "bonus", "clock_changes", "app_hashes")
+COLLECTED_TABLES = ("usage", "site_usage", "outbox", "bonus", "clock_changes", "app_hashes", "elsewhere")
 
 #: Giá trị bắt đầu bằng chữ này là bí mật đã mã hóa DPAPI (phần sau là base64 của khối mã hóa).
 SECRET_PREFIX = "dpapi:"
@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     ts TEXT NOT NULL, type TEXT NOT NULL, subject TEXT NOT NULL, duration_sec INTEGER NOT NULL DEFAULT 0, policy_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS bonus (day TEXT PRIMARY KEY, minutes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS elsewhere (day TEXT NOT NULL, app TEXT NOT NULL, seconds REAL NOT NULL, PRIMARY KEY (day, app));
 CREATE TABLE IF NOT EXISTS allowance (app_id TEXT PRIMARY KEY, until TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS applied (command_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS app_hashes (sha256 TEXT PRIMARY KEY, app TEXT NOT NULL, reported INTEGER NOT NULL DEFAULT 0);
@@ -273,6 +274,16 @@ class LocalStore:
         rows = self._db.execute("SELECT app, seconds FROM usage WHERE day = ?", (day,))
         return {row["app"]: row["seconds"] for row in rows}
 
+    def save_usage_elsewhere(self, day: str, by_app: dict[str, float]) -> None:
+        """Máy chủ báo số giây trẻ đã dùng hôm nay trên các máy khác: thay hẳn bản cũ của ngày đó (máy chủ luôn gửi đủ)."""
+        with self._db:
+            self._db.execute("DELETE FROM elsewhere WHERE day = ?", (day,))
+            self._db.executemany("INSERT INTO elsewhere (day, app, seconds) VALUES (?, ?, ?)", [(day, app, float(sec)) for app, sec in by_app.items()])
+
+    def usage_elsewhere(self, day: str) -> dict[str, float]:
+        rows = self._db.execute("SELECT app, seconds FROM elsewhere WHERE day = ?", (day,))
+        return {row["app"]: row["seconds"] for row in rows}
+
     def add_site_usage(self, day: str, site: str, seconds: float) -> None:
         with self._db:
             self._db.execute(
@@ -357,3 +368,4 @@ class LocalStore:
             self._db.execute("DELETE FROM usage WHERE day < ?", (keep_from,))
             self._db.execute("DELETE FROM site_usage WHERE day < ?", (keep_from,))
             self._db.execute("DELETE FROM bonus WHERE day < ?", (keep_from,))
+            self._db.execute("DELETE FROM elsewhere WHERE day < ?", (keep_from,))

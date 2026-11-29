@@ -3,7 +3,7 @@ import type { DayKey } from '../lib/time.ts'
 import type { Action } from './actions.ts'
 import { nextId, reducer } from './reducer.ts'
 import { createSeed } from './seed.ts'
-import { lockInfo, quotaToday, remainingToday, usedToday } from './selectors.ts'
+import { getChildDashboard, lockInfo, quotaToday, remainingToday, usedToday } from './selectors.ts'
 import type { AppState, Schedule } from './types.ts'
 import {
   findAccount,
@@ -209,6 +209,27 @@ describe('xóa toàn bộ dữ liệu', () => {
     s = advance(run(s, { type: 'setDeviceOnline', deviceId: 'device-an-pc', online: true }), 2)
     expect(s.commands.at(-1)!.state).toBe('applied')
     expect(s.audit.at(-1)).toMatchObject({ actor: 'system', action: 'Máy trẻ đã xóa dữ liệu' })
+  })
+  it('giống máy chủ: lệnh tới mọi máy của trẻ, xóa cả nhiệm vụ và giờ thưởng hôm nay', () => {
+    const seed = createSeed()
+    const pc = seed.devices.find((d) => d.id === 'device-an-pc')!
+    const mission = { id: 'mis-1', childId: 'child-an', title: 'Dọn bàn', minutes: 10, status: 'open' as const, createdAt: seed.now }
+    const start: AppState = {
+      ...seed,
+      devices: [...seed.devices, { ...pc, id: 'device-an-2', name: 'Máy thứ hai' }],
+      missions: [mission, { ...mission, id: 'mis-2', childId: 'child-minh' }],
+      policies: { ...seed.policies, 'child-an': { ...seed.policies['child-an']!, bonusToday: 30 } },
+    }
+    const r = reducer(start, { type: 'deleteChildData', childId: 'child-an' })
+    const sent = r.commands.slice(start.commands.length)
+    expect(sent.map((c) => [c.deviceId, c.kind])).toEqual([
+      ['device-an-pc', 'delete-data'],
+      ['device-an-2', 'delete-data'],
+    ])
+    expect(new Set(r.commands.map((c) => c.id)).size).toBe(r.commands.length)
+    expect(r.deletions.at(-1)!.commandId).toBe(sent[0]!.id)
+    expect(r.missions!.map((m) => m.id)).toEqual(['mis-2'])
+    expect(r.policies['child-an']!.bonusToday).toBe(0)
   })
   it('trẻ chưa có máy hoạt động thì vẫn xóa được phía máy chủ, không tạo lệnh', () => {
     const seed = createSeed()
@@ -459,5 +480,54 @@ describe('lệnh khẩn: khóa ngay, mở khóa (F4.2)', () => {
     s = run(s, { type: 'revokeDevice', deviceId: 'device-an-pc' })
     expect(lockInfo(s, 'child-an')?.reason).not.toBe('parent')
     expect(run(s, { type: 'lockDevice', deviceId: 'device-an-pc' })).toBe(s)
+  })
+})
+
+describe('trẻ có hai máy: lệnh dành cho cả trẻ tới mọi máy (giống máy chủ)', () => {
+  const twoDevices = (): AppState => {
+    const seed = createSeed()
+    const pc = seed.devices.find((d) => d.id === 'device-an-pc')!
+    return { ...seed, devices: [...seed.devices, { ...pc, id: 'device-an-2', name: 'Máy thứ hai' }] }
+  }
+  const newCommands = (before: AppState, after: AppState) => after.commands.slice(before.commands.length).map((c) => [c.deviceId, c.kind])
+
+  it('cộng giờ tới cả hai máy nhưng chỉ cộng một lần', () => {
+    const start = twoDevices()
+    const s = reducer(start, { type: 'addBonusTime', childId: 'child-an', minutes: 15 })
+    expect(newCommands(start, s)).toEqual([
+      ['device-an-pc', 'grant-time'],
+      ['device-an-2', 'grant-time'],
+    ])
+    expect(advance(s, 2).policies['child-an']!.bonusToday).toBe(15)
+  })
+  it('hai lần cộng giờ riêng thì cộng cả hai', () => {
+    const s = run(twoDevices(), { type: 'addBonusTime', childId: 'child-an', minutes: 15 }, { type: 'addBonusTime', childId: 'child-an', minutes: 15 })
+    expect(advance(s, 2).policies['child-an']!.bonusToday).toBe(30)
+  })
+  it('thưởng nhiệm vụ tới cả hai máy, cộng một lần', () => {
+    let s = run(twoDevices(), { type: 'assignMission', childId: 'child-an', title: 'Dọn bàn', minutes: 10 })
+    const id = s.missions!.at(-1)!.id
+    const before = run(s, { type: 'missionDone', missionId: id })
+    s = reducer(before, { type: 'approveMission', missionId: id })
+    expect(newCommands(before, s)).toEqual([
+      ['device-an-pc', 'grant-time'],
+      ['device-an-2', 'grant-time'],
+    ])
+    expect(advance(s, 2).policies['child-an']!.bonusToday).toBe(10)
+  })
+  it('chính sách mới báo cho cả hai máy', () => {
+    const start = twoDevices()
+    const policy = structuredClone(start.policies['child-an']!)
+    policy.reminderMinutes = 5
+    const s = reducer(start, { type: 'savePolicy', childId: 'child-an', policy })
+    expect(newCommands(start, s)).toEqual([
+      ['device-an-pc', 'policy'],
+      ['device-an-2', 'policy'],
+    ])
+  })
+  it('lần đồng bộ cuối là của máy mới nhất', () => {
+    const start = twoDevices()
+    const s = { ...start, devices: start.devices.map((d) => (d.id === 'device-an-2' ? { ...d, lastSeen: start.now } : d)) }
+    expect(getChildDashboard(s, 'child-an').lastSyncLabel).toBe(start.now.slice(11, 16))
   })
 })

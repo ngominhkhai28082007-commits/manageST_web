@@ -155,6 +155,8 @@ export type Command = {
   minutes?: number
   appId?: string
   domain?: string
+  /** Một lần cộng giờ gửi tới nhiều máy của trẻ có chung mã này: giờ thưởng chỉ cộng một lần (giống máy chủ). */
+  grantId?: string
 }
 
 // ---- Nhật ký, ghép nối, tài khoản ----------------------------------------

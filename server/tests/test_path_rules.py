@@ -20,6 +20,8 @@ def test_rules_are_normalized_deduplicated_and_reach_the_agent(client):
 def test_a_rule_without_a_path_or_with_a_bad_domain_is_refused(client):
     fam = family(client)
     assert fam.put(f"/policy/{fam.child_id}", full_policy(blockedPaths=["youtube.com/"])).status_code == 422
+    # Toàn dấu gạch chéo cũng là không có đường dẫn: không được lưu thành "youtube.com" (giống web).
+    assert fam.put(f"/policy/{fam.child_id}", full_policy(blockedPaths=["youtube.com//"])).status_code == 422
     assert fam.put(f"/policy/{fam.child_id}", full_policy(blockedPaths=["khong hop le/abc"])).status_code == 422
     assert fam.put(f"/policy/{fam.child_id}", full_policy(blockedPaths=[f"a.example/{i}" for i in range(51)])).status_code == 422
 

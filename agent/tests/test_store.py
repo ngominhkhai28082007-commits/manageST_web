@@ -96,7 +96,9 @@ def test_wipe_collected_clears_usage_outbox_and_bonus_but_keeps_pairing_and_poli
     store.report(DAY, "chrome", 2, "2026-10-22T13:30:00Z", "evt1")
     store.add_bonus(DAY, 20)
     store.add_site_usage(DAY, "youtube.com", 90)
+    store.save_usage_elsewhere(DAY, {"chrome": 600})
     store.wipe_collected()
+    assert store.usage_elsewhere(DAY) == {}
     assert store.usage_seconds(DAY) == {}
     assert store.site_seconds(DAY) == {}
     assert store.outbox_count() == 0
@@ -177,3 +179,11 @@ def test_an_old_outbox_is_converted_and_keeps_its_unsent_events(tmp_path: Path) 
     finally:
         store.close()
     LocalStore(path).close()  # mở lại lần hai: đã chuyển rồi thì không làm gì
+
+
+def test_usage_on_other_machines_only_counts_for_its_own_day(store: LocalStore) -> None:
+    store.save_usage_elsewhere(DAY, {"chrome": 600})
+    assert store.usage_elsewhere(DAY) == {"chrome": 600}
+    assert store.usage_elsewhere("2026-10-23") == {}
+    store.prune("2026-10-23")
+    assert store.usage_elsewhere(DAY) == {}

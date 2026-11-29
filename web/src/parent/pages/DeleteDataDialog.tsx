@@ -28,7 +28,7 @@ export function DeleteDataDialog({ childName, onConfirm, onClose }: Props) {
       }
     >
       <p>
-        Thời gian dùng máy, báo cáo và các yêu cầu của {childName} sẽ bị xóa trên máy chủ và trên máy của trẻ. Không thể khôi phục.
+        Thời gian dùng máy, báo cáo, các yêu cầu, nhiệm vụ và giờ thưởng hôm nay của {childName} sẽ bị xóa trên máy chủ và trên máy của trẻ. Không thể khôi phục.
       </p>
       <div className="mt-3 flex flex-col gap-2.5 rounded-xl bg-gray-soft px-4 py-3.5 text-[13px] leading-relaxed text-muted">
         <div className="flex items-start gap-2.5">

@@ -165,8 +165,23 @@ class DnsProxy:
                 sock.close()
 
     async def start(self) -> None:
-        await self._open_udp()
-        self._tcp = await asyncio.start_server(self._serve_tcp, self.host, self.port)
+        if self.port != 0:
+            await self._open_udp()
+            self._tcp = await asyncio.start_server(self._serve_tcp, self.host, self.port)
+            return
+        # Cổng 0 (test): xin cổng TCP trước rồi mở UDP cùng số. Windows giữ riêng nhiều dải cổng TCP (Hyper-V, WSL), nên cổng UDP
+        # hệ điều hành cấp hay rơi vào dải TCP bị cấm; chiều ngược lại hiếm khi vướng.
+        for _ in range(50):
+            self._tcp = await asyncio.start_server(self._serve_tcp, self.host, 0)
+            self.port = self._tcp.sockets[0].getsockname()[1]
+            try:
+                await self._open_udp()
+                return
+            except OSError:
+                self._tcp.close()
+                await self._tcp.wait_closed()
+                self.port = 0
+        raise OSError("Không tìm được cổng trống cho cả UDP và TCP.")
 
     async def stop(self) -> None:
         self._stopping = True

@@ -308,6 +308,30 @@ async def test_parent_edits_reach_the_agent_through_the_bell(world: World) -> No
     assert [c["state"] for c in commands if c["kind"] == "policy"] == ["applied"]
 
 
+async def test_time_used_on_a_second_machine_counts_toward_the_same_quota(world: World, tmp_path: Path) -> None:
+    """Trẻ có hai máy: quota là của trẻ. Máy thứ hai dùng 30 phút thì máy thứ nhất còn ít hơn đúng 30 phút."""
+    await world.agent.sync_once()
+    before = world.agent.decide(None).remaining_minutes
+    pairing = world.parent.post(
+        "/enroll/start", json={"childId": world.child_id, "deviceName": "Laptop của An", "os": "Windows 11", "parentAgrees": True}
+    ).json()
+    store2 = LocalStore(tmp_path / "agent2.db")
+    client2 = ServerClient(world.base)
+    try:
+        assert await pair(client2, store2, pairing["code"], ask=lambda claim: True)
+        await client2.aclose()
+        client2 = ServerClient(world.base, store2.credentials().token)
+        second = Agent(AgentConfig(data_dir=tmp_path / "may2", timezone=TZ), store2, client2, IdleSensor(), LogOnlyActions(), Clock(TZ))
+        second.meter.record("chrome", 30 * 60)
+        assert await second.sync_once() is True
+        assert await world.agent.sync_once() is True
+        assert world.agent.decide(None).remaining_minutes == before - 30
+        assert second.decide(None).remaining_minutes == before - 30  # máy dùng giờ cũng thấy đúng con số đó
+    finally:
+        await client2.aclose()
+        store2.close()
+
+
 async def test_extra_time_from_the_parent_is_applied_on_both_sides(world: World) -> None:
     await world.agent.sync_once()
     assert world.parent.post(f"/policy/{world.child_id}/bonus", json={"minutes": 30}).status_code == 201

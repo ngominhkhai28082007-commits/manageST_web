@@ -109,7 +109,8 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
     used = sum(by_app.get(today, {}).values())
     counted = policy_service.minutes_toward_quota(policy.data, by_app.get(today, {}))
     quota = policy_service.quota_on(policy, today)
-    device = device_service.primary_device(db, child.id)
+    # Lần đồng bộ gần nhất của bất kỳ máy nào của trẻ, không chỉ máy đầu tiên.
+    last_sync = max((d.last_seen for d in device_service.active_devices(db, child.id) if d.last_seen is not None), default=None)
 
     requests = list(
         db.scalars(
@@ -159,7 +160,7 @@ def build_dashboard(db: Session, ctx: AppContext, child: Child) -> dict:
         "blocked7d": sum(blocked.get(d, 0) for d in days_back(today, 7)),
         "blocked30d": sum(blocked.get(d, 0) for d in window),
         "clockChanges": [{"id": e.id, "at": to_iso(e.at), "detail": e.detail} for e in clock_changes],
-        "lastSyncAt": to_iso(device.last_seen) if device else None,
+        "lastSyncAt": to_iso(last_sync),
     }
 
 

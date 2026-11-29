@@ -84,6 +84,15 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
     createdAt: s.now,
     ...patch,
   })
+  /** Lệnh dành cho cả trẻ tới mọi máy đang hoạt động, giống máy chủ (`send_to_child`). Cộng giờ mang chung `grantId`. */
+  const toChild = (commands: readonly Command[], childId: string, patch: Omit<Command, 'id' | 'state' | 'createdAt' | 'deviceId'>): Command[] => {
+    const out = [...commands]
+    const grantId = patch.kind === 'grant-time' ? ids('cmd', out) : undefined
+    for (const dev of s.devices.filter((d) => d.childId === childId && isDeviceActive(d))) {
+      out.push({ id: ids('cmd', out), state: 'sent', createdAt: s.now, deviceId: dev.id, ...patch, ...(grantId ? { grantId } : {}) })
+    }
+    return out
+  }
 
   switch (a.type) {
     // ===== Chung =====
@@ -316,13 +325,12 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
         return withAudit({ ...s, missions: patch({ status: 'cancelled', decidedAt: s.now }) }, log('parent', 'Hủy nhiệm vụ'))
       }
       // Duyệt: cộng giờ bằng lệnh grant-time như duyệt yêu cầu xin giờ.
-      const dev = primaryDevice(s, mission.childId)
-      if (mission.status !== 'done' || !dev) return s
+      if (mission.status !== 'done' || !primaryDevice(s, mission.childId)) return s
       return withAudit(
         {
           ...s,
           missions: patch({ status: 'approved', decidedAt: s.now }),
-          commands: [...s.commands, newCommand({ deviceId: dev.id, kind: 'grant-time', minutes: mission.minutes })],
+          commands: toChild(s.commands, mission.childId, { kind: 'grant-time', minutes: mission.minutes }),
         },
         log('parent', 'Duyệt nhiệm vụ'),
       )
@@ -403,10 +411,9 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
 
     // ===== Chính sách =====
     case 'addBonusTime': {
-      const dev = primaryDevice(s, a.childId)
-      if (!dev || !isMinutes(a.minutes)) return s
+      if (!primaryDevice(s, a.childId) || !isMinutes(a.minutes)) return s
       return withAudit(
-        { ...s, commands: [...s.commands, newCommand({ deviceId: dev.id, kind: 'grant-time', minutes: a.minutes })] },
+        { ...s, commands: toChild(s.commands, a.childId, { kind: 'grant-time', minutes: a.minutes }) },
         { actor: 'parent', childId: a.childId, action: 'Cộng giờ', detail: `+${a.minutes} phút cho ${childName(a.childId)}` },
       )
     }
@@ -447,11 +454,7 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
       for (const [isChanged, action] of changed) {
         if (isChanged) state = withAudit(state, { actor: 'parent', childId: a.childId, action, detail: '—' })
       }
-      const dev = primaryDevice(s, a.childId)
-      if (dev) {
-        state = { ...state, commands: [...state.commands, newCommand({ deviceId: dev.id, kind: 'policy' })] }
-      }
-      return state
+      return { ...state, commands: toChild(state.commands, a.childId, { kind: 'policy' }) }
     }
 
     // ===== Lệnh xuống máy trẻ =====
@@ -507,15 +510,19 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
     case 'deleteChildData': {
       const child = s.children.find((c) => c.id === a.childId)
       if (!child) return s
-      const dev = primaryDevice(s, a.childId)
-      const command = dev ? newCommand({ deviceId: dev.id, kind: 'delete-data' }) : undefined
+      // Mọi máy đang hoạt động của trẻ đều phải xóa bản trên máy. Bản ghi xóa theo dõi lệnh của máy đầu tiên.
+      const commands = toChild(s.commands, child.id, { kind: 'delete-data' })
+      const command = commands[s.commands.length]
+      const policy = s.policies[child.id]
       return withAudit(
         {
           ...s,
-          // Xóa số liệu và yêu cầu; giữ quota, lịch, danh sách ứng dụng, tên miền và nhật ký truy cập.
+          // Xóa số liệu, yêu cầu, nhiệm vụ và giờ thưởng hôm nay; giữ quota, lịch, danh sách ứng dụng, tên miền và nhật ký truy cập.
           usage: { ...s.usage, [child.id]: [] },
           requests: s.requests.filter((r) => r.childId !== child.id),
-          commands: command ? [...s.commands, command] : s.commands,
+          ...(s.missions ? { missions: s.missions.filter((m) => m.childId !== child.id) } : {}),
+          ...(policy && policy.bonusToday !== 0 ? { policies: { ...s.policies, [child.id]: { ...policy, bonusToday: 0 } } } : {}),
+          commands,
           deletions: [
             ...s.deletions,
             { childId: child.id, startedAt: s.now, serverDoneAt: s.now, ...(command ? { commandId: command.id } : {}) },
@@ -790,6 +797,8 @@ function applyCommand(
   switch (command.kind) {
     case 'grant-time':
       if (!policy) return s
+      // Cùng một lần cộng giờ đã có máy khác áp dụng: máy này tự cộng giờ của nó, giờ thưởng chung không cộng thêm.
+      if (command.grantId && s.commands.some((c) => c.id !== command.id && c.grantId === command.grantId && c.state === 'applied')) return s
       return {
         ...s,
         policies: { ...s.policies, [dev.childId]: { ...policy, bonusToday: policy.bonusToday + (command.minutes ?? 0) } },
