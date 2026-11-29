@@ -132,15 +132,16 @@ def test_forgot_password_does_not_reveal_whether_the_account_exists(client):
     assert "devCode" not in unknown.json()
 
 
-def test_otp_is_locked_after_too_many_wrong_guesses_and_expires(client, clock):
+def test_otp_is_locked_after_too_many_wrong_guesses_and_expires(client, clock, app):
     register(client)
     code = client.post("/auth/password/forgot", json={"id": "an.me"}).json()["devCode"]
     wrong = "123456" if code != "123456" else "654321"
     for _ in range(5):
         assert client.post("/auth/password/verify", json={"id": "an.me", "code": wrong}).status_code == 400
     # Đã đoán sai 5 lần: ngay cả mã ĐÚNG cũng bị từ chối.
-    assert client.post("/auth/password/verify", json={"id": "an.me", "code": code}).status_code == 400
+    assert client.post("/auth/password/verify", json={"id": "an.me", "code": code}).status_code == 429
 
+    app.state.ctx.login_failures._hits.clear()  # coi như đã qua 15 phút khóa
     code2 = client.post("/auth/password/forgot", json={"id": "an.me"}).json()["devCode"]
     clock.advance(minutes=6)  # mã sống 5 phút
     assert client.post("/auth/password/verify", json={"id": "an.me", "code": code2}).status_code == 400
@@ -159,3 +160,19 @@ def test_production_mode_never_returns_the_otp(app):
     with TestClient(create_app(settings, engine=make_engine(settings.database_url))) as c:
         register(c)
         assert "devCode" not in c.post("/auth/password/forgot", json={"id": "an.me"}).json()
+
+
+def test_asking_for_new_codes_does_not_give_more_guesses(client, app):
+    """Mỗi mã chỉ cho 5 lần sai, nhưng xin mã mới thì không được thêm lượt: 5 lần sai cộng dồn theo tài khoản trong 15 phút.
+    Không thì cứ xin mã mới là đoán được mãi (900.000 khả năng)."""
+    register(client)
+    for _ in range(5):
+        code = client.post("/auth/password/forgot", json={"id": "an.me"}).json()["devCode"]
+        wrong = "123456" if code != "123456" else "654321"
+        assert client.post("/auth/password/verify", json={"id": "an.me", "code": wrong}).status_code == 400
+    code = client.post("/auth/password/forgot", json={"id": "an.me"}).json()["devCode"]
+    blocked = client.post("/auth/password/verify", json={"id": "an.me", "code": code})
+    assert blocked.status_code == 429 and "15 phút" in blocked.json()["detail"]
+
+    app.state.ctx.login_failures._hits.clear()  # hết 15 phút
+    assert client.post("/auth/password/verify", json={"id": "an.me", "code": code}).status_code == 200

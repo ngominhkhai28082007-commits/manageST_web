@@ -25,10 +25,16 @@ class UsageMeter:
         self._store.add_site_usage(self._clock.today().isoformat(), site, seconds)
 
     def used_minutes(self) -> float:
-        return sum(self._store.usage_seconds(self._clock.today().isoformat()).values()) / 60
+        return sum(self.used_by_app_minutes().values())
 
     def used_by_app_minutes(self) -> dict[str, float]:
-        return {app: seconds / 60 for app, seconds in self._store.usage_seconds(self._clock.today().isoformat()).items()}
+        """Phút đã dùng hôm nay theo ứng dụng, của TRẺ chứ không riêng máy này: cộng thêm phần các máy khác đã báo lên máy chủ.
+        Không thế thì trẻ có hai máy sẽ được gấp đôi quota."""
+        day = self._clock.today().isoformat()
+        total = dict(self._store.usage_seconds(day))
+        for app, seconds in self._store.usage_elsewhere(day).items():
+            total[app] = total.get(app, 0) + seconds
+        return {app: seconds / 60 for app, seconds in total.items()}
 
     def flush(self) -> int:
         """Đưa các phút tròn chưa báo vào hàng đợi gửi. Phần lẻ dưới một phút ở lại cho lần sau. Trả về số sự kiện mới."""

@@ -104,7 +104,7 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
             db, ctx, device, type="override_granted", subject=event_log.subject_of(command.kind, payload.get("appId"), payload.get("domain")),
             duration_sec=int(payload.get("minutes") or 0) * 60, key=command.id,
         )
-    if command.kind == "grant-time" and policy is not None:
+    if command.kind == "grant-time" and policy is not None and not _grant_already_counted(db, command):
         policy_service.add_bonus(policy, int(command.payload.get("minutes", 0)), today)
     elif command.kind == "open-site" and policy is not None:
         domain = command.payload.get("domain")
@@ -120,6 +120,19 @@ def apply_effects(db: Session, ctx: AppContext, device: Device, command: Command
         device.paused_until = ctx.clock.db_now() + timedelta(minutes=int((command.payload or {}).get("minutes", 0)))
     elif command.kind == "resume":
         device.paused_until = None
+
+
+def _grant_already_counted(db: Session, command: Command) -> bool:
+    """Một lần cộng giờ gửi tới nhiều máy của trẻ (cùng `grantId`): máy chủ chỉ cộng khi máy đầu tiên áp dụng."""
+    grant_id = (command.payload or {}).get("grantId")
+    if not grant_id:
+        return False
+    siblings = db.scalars(
+        select(Command).where(
+            Command.kind == "grant-time", Command.state == "applied", Command.id != command.id, Command.created_at == command.created_at
+        )
+    )
+    return any((other.payload or {}).get("grantId") == grant_id for other in siblings)
 
 
 def cancel(db: Session, command: Command) -> None:

@@ -59,10 +59,10 @@ def validate_path_rule(value: str) -> str:
         if text.lower().startswith(scheme):
             text = text[len(scheme):]
     host, slash, path = text.partition("/")
-    path = ("/" + path).split("?")[0].split("#")[0] if slash else ""
-    if not path or path == "/":
+    path = ("/" + path).split("?")[0].split("#")[0].rstrip("/") if slash else ""
+    if not path:
         raise ValueError("Quy tắc đường dẫn cần có phần sau tên miền, ví dụ youtube.com/shorts. Muốn chặn cả trang thì thêm vào danh sách tên miền.")
-    rule = validate_domain(host) + path.rstrip("/")
+    rule = validate_domain(host) + path
     if len(rule) > MAX_PATH_RULE_LENGTH:
         raise ValueError(f"Quy tắc đường dẫn tối đa {MAX_PATH_RULE_LENGTH} ký tự.")
     return rule
@@ -411,6 +411,9 @@ class PolicyIn(ApiModel):
         if len(set(ids)) != len(ids):
             raise ValueError("Mã khung giờ bị trùng.")
         schedule_ids = set(ids)
+        app_ids = [a.id for a in self.apps]
+        if len(set(app_ids)) != len(app_ids):
+            raise ValueError("Mã ứng dụng bị trùng.")
         biggest = max(self.daily_quota.values())
         for app in self.apps:
             if app.blocked_by and app.blocked_by not in schedule_ids:
@@ -530,6 +533,9 @@ class HeartbeatOut(ApiModel):
     latest_policy_version: int
     policy_stale: bool
     commands: list[CommandOut]
+    #: Số giây trẻ đã dùng hôm nay trên các máy KHÁC đang được quản lý, theo ứng dụng. Agent cộng vào để quota
+    #: là của trẻ chứ không phải của từng máy.
+    others_today: dict[str, int] = {}
 
 
 class AckIn(ApiModel):

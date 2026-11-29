@@ -8,7 +8,7 @@ chuyển bộ đếm này sang nơi dùng chung.
 from __future__ import annotations
 
 import time
-from collections import defaultdict, deque
+from collections import deque
 from collections.abc import Callable
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -21,13 +21,16 @@ class SlidingWindow:
         self.limit = limit
         self.window = window_seconds
         self._clock = clock
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._hits: dict[str, deque[float]] = {}
 
     def _trim(self, key: str) -> deque[float]:
-        hits = self._hits[key]
+        # Khóa hết lượt thì bỏ khỏi bộ nhớ: không thì mỗi tên đăng nhập lạ hay địa chỉ IP từng gọi nằm lại mãi.
+        hits = self._hits.get(key, deque())
         cutoff = self._clock() - self.window
         while hits and hits[0] <= cutoff:
             hits.popleft()
+        if not hits:
+            self._hits.pop(key, None)
         return hits
 
     def hit(self, key: str) -> bool:
@@ -36,6 +39,7 @@ class SlidingWindow:
         if len(hits) >= self.limit:
             return False
         hits.append(self._clock())
+        self._hits[key] = hits
         return True
 
     def blocked(self, key: str) -> bool:

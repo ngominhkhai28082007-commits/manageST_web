@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/Button.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { Dialog } from '../../components/ui/Dialog.tsx'
 import { EmptyState } from '../../components/ui/EmptyState.tsx'
-import { getChildDashboard, isDeviceActive, pendingRequests, primaryDevice } from '../../data/selectors.ts'
+import { getChildDashboard, isDeviceActive, lastSeenOf, pendingRequests } from '../../data/selectors.ts'
 import { useStore } from '../../data/useStore.ts'
 import { formatDuration, formatWhen } from '../../lib/time.ts'
 import { Topbar } from '../Topbar.tsx'
@@ -61,7 +61,7 @@ function ChildOverview({ childId, childName }: { childId: string; childName: str
 
   const devices = state.devices.filter((d) => d.childId === childId && isDeviceActive(d))
   const online = devices.filter((d) => d.status === 'online').length
-  const lastSeen = primaryDevice(state, childId)?.lastSeen
+  const lastSeen = lastSeenOf(state, childId)
 
   const apps = state.policies[childId]?.apps ?? []
 

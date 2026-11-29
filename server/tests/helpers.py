@@ -69,6 +69,16 @@ def enroll(
     return Family(client, parent, pairing["childId"], pairing["deviceId"], bearer(tokens["accessToken"]), tokens["accessToken"], tokens["refreshToken"])
 
 
+def add_device(fam: Family, device_name: str = "Laptop của An") -> dict[str, str]:
+    """Ghép thêm một máy cho cùng trẻ: trả về header token của máy mới."""
+    r = fam.post("/enroll/start", {"childId": fam.child_id, "deviceName": device_name, "os": "Windows 11", "parentAgrees": True})
+    assert r.status_code == 201, r.text
+    claim = fam.client.post("/enroll/claim", json={"code": r.json()["code"]}).json()
+    consent = fam.client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": True})
+    assert consent.status_code == 200, consent.text
+    return bearer(consent.json()["accessToken"])
+
+
 def event(event_id: str, kind: str, name: str, minutes: int, at: str) -> dict:
     return {"clientEventId": event_id, "at": at, "kind": kind, "name": name, "minutes": minutes}
 

@@ -17,7 +17,6 @@ from ..context import AppContext
 from ..deps import active_device, current_account, get_ctx, get_db, owned_child
 from ..models import Account, Child, Device, Mission
 from ..schemas import MissionIn, MissionOut
-from ..services import commands as command_service
 from ..services import devices as device_service
 
 router = APIRouter(tags=["missions"])
@@ -76,10 +75,9 @@ def approve(
     mission = _owned(db, account, mission_id)
     if mission.status != "done":
         raise HTTPException(status.HTTP_409_CONFLICT, "Chỉ duyệt được nhiệm vụ trẻ đã báo xong.")
-    device = device_service.primary_device(db, mission.child_id)
-    if device is None:
+    if device_service.primary_device(db, mission.child_id) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Trẻ chưa có máy nào đang được quản lý để cộng giờ.")
-    command = command_service.create(db, ctx, device, "grant-time", {"minutes": mission.minutes})
+    command = device_service.send_to_child(db, ctx, mission.child_id, "grant-time", {"minutes": mission.minutes})[0]
     mission.status, mission.decided_at, mission.command_id = "approved", ctx.clock.db_now(), command.id
     audit.record(db, ctx.clock, actor="parent", child_id=mission.child_id, action="Duyệt nhiệm vụ", detail=_detail(mission))
     return to_out(mission)

@@ -173,8 +173,9 @@ def delete_child_data(
     if policy is not None:
         policy.bonus_minutes = 0
         policy.bonus_date = None
-    device = device_service.primary_device(db, child.id)
-    command = command_service.create(db, ctx, device, "delete-data") if device else None
+    # Mọi máy đang được quản lý đều phải xóa bản trên máy. Bản ghi xóa theo dõi lệnh của máy đầu tiên.
+    commands = device_service.send_to_child(db, ctx, child.id, "delete-data")
+    command = commands[0] if commands else None
     deletion = Deletion(child_id=child.id, started_at=now, server_done_at=now, command_id=command.id if command else None)
     db.add(deletion)
     audit.record(db, ctx.clock, actor="parent", child_id=child.id, action="Xóa toàn bộ dữ liệu", detail=child.name)

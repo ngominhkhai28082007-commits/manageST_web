@@ -19,6 +19,7 @@ from ..models import Device, UsageEvent
 from ..event_types import DOMAIN_TYPES, second_level
 from ..schemas import MAX_APP_HASHES, ClockChangeIn, EventsIn, EventsOut, HeartbeatIn, HeartbeatOut, normalize_domain
 from ..services import commands as command_service
+from ..services import devices as device_service
 from ..services import policy as policy_service
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -143,4 +144,5 @@ def heartbeat(
         latest_policy_version=policy.version,
         policy_stale=body.policy_version != policy.version,
         commands=[command_service.to_out(c) for c in command_service.pending_for(db, device.id)],
+        others_today=device_service.usage_elsewhere_today(db, ctx, device),
     )

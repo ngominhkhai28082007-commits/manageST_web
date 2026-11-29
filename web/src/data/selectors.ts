@@ -18,6 +18,13 @@ export function primaryDevice(s: AppState, childId: string): Device | undefined 
   return s.devices.find((d) => d.childId === childId && isDeviceActive(d))
 }
 
+/** Lần đồng bộ gần nhất của bất kỳ máy đang hoạt động nào của trẻ (giống máy chủ), không chỉ máy đầu tiên. */
+export function lastSeenOf(s: AppState, childId: string): string | undefined {
+  return s.devices
+    .filter((d) => d.childId === childId && isDeviceActive(d) && d.lastSeen)
+    .reduce<string | undefined>((latest, d) => (latest === undefined || d.lastSeen! > latest ? d.lastSeen : latest), undefined)
+}
+
 const sum = (values: Iterable<number>): number => {
   let total = 0
   for (const v of values) total += v
@@ -271,7 +278,7 @@ export function hasRunnableCommand(s: AppState): boolean {
 
 /** Một nguồn dữ liệu duy nhất cho Tổng quan (phụ huynh) và Màn hình minh bạch (trẻ). */
 export function getChildDashboard(s: AppState, childId: string): ChildDashboard {
-  const device = primaryDevice(s, childId)
+  const lastSeen = lastSeenOf(s, childId)
   return {
     used: usedToday(s, childId),
     quota: quotaToday(s, childId),
@@ -286,7 +293,7 @@ export function getChildDashboard(s: AppState, childId: string): ChildDashboard 
     last7: usageByDay(s, childId, 7),
     requests: s.requests.filter((r) => r.childId === childId && r.kind !== 'revoke'),
     parentViews: parentViewsOfChild(s, childId),
-    lastSyncLabel: device?.lastSeen ? formatClock(device.lastSeen) : '',
+    lastSyncLabel: lastSeen ? formatClock(lastSeen) : '',
     blockedToday: blockedCount(s, childId, 'today'),
     blocked7d: blockedCount(s, childId, '7d'),
     blocked30d: blockedCount(s, childId, '30d'),

@@ -81,9 +81,7 @@ def put_policy(
     old = policy.data
     policy_service.audit_changes(db, ctx.clock, child, old, new)
     policy_service.replace_data(policy, new)
-    device = device_service.primary_device(db, child.id)
-    if device is not None:
-        command_service.create(db, ctx, device, "policy", {"version": policy.version})
+    device_service.send_to_child(db, ctx, child.id, "policy", {"version": policy.version})
     return _view(ctx, policy)
 
 
@@ -97,10 +95,10 @@ def grant_bonus(
 ) -> CommandOut:
     """Cho thêm giờ hôm nay. Giờ chỉ được cộng khi máy trẻ áp dụng lệnh (đúng như bản thử trên giao diện)."""
     child: Child = owned_child(db, account, child_id)
-    device = device_service.primary_device(db, child.id)
-    if device is None:
+    if device_service.primary_device(db, child.id) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cần có máy đang hoạt động mới cho thêm giờ được.")
-    command = command_service.create(db, ctx, device, "grant-time", {"minutes": body.minutes})
+    # Mọi máy của trẻ đều được cộng; trả về lệnh của máy đầu tiên để giao diện theo dõi.
+    command = device_service.send_to_child(db, ctx, child.id, "grant-time", {"minutes": body.minutes})[0]
     audit.record(
         db, ctx.clock, actor="parent", child_id=child.id, action="Cộng giờ", detail=f"+{body.minutes} phút cho {child.name}"
     )

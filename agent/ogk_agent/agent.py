@@ -445,6 +445,7 @@ class Agent:
             self.store.delete_clock_changes([seq for seq, _ in pending])
             self.store.mark_app_hashes_reported([h["sha256"] for h in hashes])
             self.align_with_server(reply.get("serverTime", ""), sent_steady)
+            self.store.save_usage_elsewhere(self.clock.today().isoformat(), reply.get("othersToday", {}))
             refresh = reply["policyStale"] or self.store.policy() is None or self.store.policy_key() is None
             for command in reply["commands"]:
                 refresh |= await self._run_command(command)

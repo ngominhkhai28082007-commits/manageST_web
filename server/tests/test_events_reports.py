@@ -331,3 +331,17 @@ def test_block_events_carry_no_minutes_and_usage_events_need_some(client):
     fam = family(client)
     for bad in (event("x", "blocked_app", "app-game-a", 5, iso()), event("y", "app", "app-learn", 0, iso()), event("z", "locked", "a", 0, iso()) | {"kind": "spy"}):
         assert fam.dpost("/events", {"events": [bad]}).status_code == 422
+
+
+def test_delete_all_data_reaches_every_device_of_the_child(client):
+    """Trẻ có hai máy: \"Xóa toàn bộ dữ liệu\" phải xóa trên cả hai máy, không chỉ máy đầu tiên."""
+    fam = family(client)
+    r = fam.post("/enroll/start", {"childId": fam.child_id, "deviceName": "Laptop của An", "os": "Windows 11", "parentAgrees": True})
+    assert r.status_code == 201, r.text
+    claim = client.post("/enroll/claim", json={"code": r.json()["code"]}).json()
+    second = client.post("/enroll/consent", json={"claimToken": claim["claimToken"], "agree": True}).json()
+
+    fam.client.delete(f"/children/{fam.child_id}/data", headers=fam.parent)
+    for headers in (fam.device, {"Authorization": f"Bearer {second['accessToken']}"}):
+        kinds = [c["kind"] for c in client.get("/commands/pending", headers=headers).json()]
+        assert "delete-data" in kinds
