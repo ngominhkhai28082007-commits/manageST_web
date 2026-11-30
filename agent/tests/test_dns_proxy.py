@@ -197,7 +197,7 @@ async def test_windows_nslookup_resolves_through_the_proxy_on_the_real_port_53(u
         pytest.skip("Cổng 127.0.0.1:53 đang bận.")
     try:
         result = await asyncio.to_thread(
-            subprocess.run, ["nslookup", "-timeout=3", "hoctructuyen.example", "127.0.0.1"],
+            subprocess.run, ["nslookup", "-timeout=3", "hoctructuyen.example.", "127.0.0.1"],  # chấm cuối: không nối hậu tố DNS
             capture_output=True, text=True, check=False,
         )
         assert "192.0.2.1" in result.stdout, result.stdout + result.stderr
