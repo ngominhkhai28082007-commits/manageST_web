@@ -1,0 +1,43 @@
+{
+  "scenario": "A-real",
+  "date_utc": "2026-11-30",
+  "method": "Tắt card Wi-Fi của máy B (Disable-NetAdapter) trong 10 phút bằng tác vụ hẹn giờ chạy dưới SYSTEM; người dùng thật dùng máy B suốt thời gian đó. Không dùng bộ chuyển tiếp giả.",
+  "setup": {
+    "agent": "máy B (Admin-PC), Windows 10, run --enforce",
+    "server": "máy A, https://192.168.10.35:8443"
+  },
+  "timeline_utc": {
+    "wifi_off": "11:59:42.6",
+    "wifi_on": "12:09:45.2",
+    "tcp_8443_reachable": "12:09:48.9",
+    "first_heartbeat_on_server": "12:10:09.98"
+  },
+  "outage_s": 602.65,
+  "recovery_s": {
+    "from_wifi_on_to_first_heartbeat": 24.73,
+    "from_tcp_reachable_to_first_heartbeat": 21.1
+  },
+  "before": {
+    "agent_local_total_s": 411.28,
+    "agent_reported_s": 360,
+    "server_app_stop_sum_s": 360
+  },
+  "after": {
+    "agent_local_total_s": 1071.92,
+    "agent_reported_s": 960,
+    "server_app_stop_sum_s": 960,
+    "outbox_rows": 0
+  },
+  "result": {
+    "server_delta_s": 600,
+    "agent_counted_during_window_s": 660.64,
+    "double_counted_s": 0,
+    "note": "Server nhận đúng 600 giây (10 phút tròn) bằng đúng số agent đã đánh dấu đã gửi (960); 111,9 giây lẻ còn ở máy trẻ chờ đủ phút, không mất và không trùng. Hộp thư gửi (outbox) rỗng."
+  },
+  "limits": [
+    "Số phút 'thật' lấy từ chính agent, chưa có đồng hồ độc lập đo song song.",
+    "Chưa kiểm tra bằng mắt khay hiện giờ còn lại giảm lúc mất mạng.",
+    "Chưa thử chặn ứng dụng lúc mất mạng.",
+    "Mới thử 10 phút, chưa thử 1 đến 2 giờ."
+  ]
+}

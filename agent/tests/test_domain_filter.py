@@ -100,8 +100,9 @@ async def test_windows_nslookup_reports_a_blocked_domain_as_non_existent() -> No
         await upstream.stop()
         pytest.skip("Cổng 127.0.0.1:53 đang bận.")
     try:
+        # Dấu chấm cuối: không để nslookup nối hậu tố DNS của mạng (vd. hcmus.edu.vn) vào tên.
         result = await asyncio.to_thread(
-            subprocess.run, ["nslookup", "-timeout=3", "www.game-online.example", "127.0.0.1"], capture_output=True, text=True, check=False
+            subprocess.run, ["nslookup", "-timeout=3", "www.game-online.example.", "127.0.0.1"], capture_output=True, text=True, check=False
         )
         assert "Non-existent domain" in result.stdout + result.stderr, result.stdout + result.stderr
     finally:

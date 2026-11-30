@@ -81,11 +81,11 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 220 test giao diện và logic
+cd web && npm test          # 226 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 207 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 413 test agent, có 22 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
+cd server && .venv/Scripts/python.exe -m pytest     # 218 test máy chủ
+cd agent && .venv/Scripts/python.exe -m pytest      # 418 test agent, có 23 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 
 Ảnh chụp và nhật ký chạy test để nộp kèm: [docs/ket-qua-test/](docs/ket-qua-test/README.md) (trong bản nộp là thư mục `tests/`).

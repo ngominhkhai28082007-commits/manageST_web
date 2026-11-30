@@ -1,0 +1,53 @@
+{
+  "mode": "chime-lan",
+  "method": "applied_at - created_at của lệnh 'policy', cả hai theo đồng hồ máy chủ (máy A): một vòng máy chủ -> chuông WebSocket -> agent tải chính sách -> agent báo đã áp dụng (cận trên của độ trễ một chiều)",
+  "setup": {
+    "server": "máy A, Windows 11, https://192.168.10.35:8443 (TLS 1.3, CA gia đình)",
+    "agent": "máy B (Admin-PC), Windows 10, run không --enforce",
+    "network": "cùng Wi-Fi 'MINH KHAI 3' (mạng Private), chưa ghi khoảng cách",
+    "interval_s": 12,
+    "change": "đổi quota 7 ngày qua lại 120 và 121 phút qua PUT /policy"
+  },
+  "date_utc": "2026-11-30",
+  "latency_s": {
+    "n": 30,
+    "min": 0.457474,
+    "p50": 0.488654,
+    "mean": 0.5268172,
+    "p95": 0.690219,
+    "max": 0.882384,
+    "unit": "s"
+  },
+  "raw": [
+    0.48368,
+    0.50068,
+    0.497359,
+    0.499959,
+    0.483368,
+    0.487826,
+    0.464877,
+    0.466503,
+    0.499073,
+    0.471292,
+    0.473397,
+    0.460411,
+    0.459889,
+    0.554242,
+    0.882384,
+    0.591608,
+    0.460964,
+    0.485762,
+    0.489482,
+    0.483751,
+    0.6349,
+    0.50888,
+    0.690219,
+    0.644259,
+    0.541132,
+    0.507211,
+    0.474276,
+    0.473641,
+    0.457474,
+    0.676017
+  ]
+}

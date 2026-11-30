@@ -91,8 +91,9 @@ async def test_nslookup_through_the_proxy_shows_googles_safesearch_alias() -> No
     except OSError:
         pytest.skip("Cổng 127.0.0.1:53 đang bận.")
     try:
+        # Dấu chấm cuối: không để nslookup nối hậu tố DNS của mạng (vd. hcmus.edu.vn) vào tên.
         result = await asyncio.to_thread(
-            subprocess.run, ["nslookup", "-timeout=5", "www.google.com", "127.0.0.1"], capture_output=True, text=True, check=False
+            subprocess.run, ["nslookup", "-timeout=5", "www.google.com.", "127.0.0.1"], capture_output=True, text=True, check=False
         )
         out = result.stdout + result.stderr
         if "timed out" in out or "No response" in out:
