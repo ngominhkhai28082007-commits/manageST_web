@@ -32,6 +32,38 @@
         "5173"
       ],
       "port": 5173
+    },
+    {
+      "name": "server-api",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:OGK_DEV_MODE='1'; Set-Location server; .venv\\Scripts\\python.exe -m uvicorn ogk_server.main:create_app --factory --host 127.0.0.1 --port 8000"
+      ],
+      "port": 8000,
+      "url": "http://127.0.0.1:8000"
+    },
+    {
+      "name": "server-lan",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location server; $env:OGK_SECRET_KEY = Get-Content tls\\secret.txt -Raw; $env:OGK_DATABASE_URL = 'sqlite:///./ogk-hai-may.db'; .venv\\Scripts\\python.exe -m uvicorn ogk_server.main:create_app --factory --host 0.0.0.0 --port 8443 --ssl-keyfile tls/key.pem --ssl-certfile tls/cert.pem"
+      ],
+      "port": 8443,
+      "url": "https://127.0.0.1:8443"
+    },
+    {
+      "name": "web-lan",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location web; $env:NODE_EXTRA_CA_CERTS = (Resolve-Path ..\\server\\tls\\ca.pem).Path; $env:OGK_API_TARGET = 'https://127.0.0.1:8443'; npm run dev:api -- --host localhost --port 5173"
+      ],
+      "port": 5173
     }
   ]
 }
