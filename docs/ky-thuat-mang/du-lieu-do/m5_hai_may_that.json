@@ -1,0 +1,51 @@
+{
+  "scenarios": [
+    "B-hai-may",
+    "C-hai-may"
+  ],
+  "date_utc": "2026-11-30",
+  "setup": {
+    "server": "máy A, https://192.168.10.35:8443, chạy bằng uvicorn",
+    "agent": "máy B (Admin-PC), Windows 10, dịch vụ GioXanhAgent (--enforce) dưới SYSTEM, tray ở phiên Admin",
+    "network": "cùng Wi-Fi 'MINH KHAI 3'"
+  },
+  "B_server_down_90s": {
+    "method": "dừng uvicorn trên máy A đúng 90 giây (cổng 8443 đóng lúc 12:38:24, mở lại 12:39:56); log máy chủ có đóng dấu giờ",
+    "outage_s": 90.0,
+    "agent_service_state_during_and_after": "Running",
+    "recovery_first_heartbeat_s": 3.53,
+    "recovery_chime_reconnected_s": 32.59,
+    "log_utc": {
+      "server_listening": "12:39:56.044",
+      "first_heartbeat": "12:39:59.574",
+      "websocket_accepted": "12:40:28.635"
+    },
+    "compare_single_machine": {
+      "first_sync_s": 24.4,
+      "chime_s": 9.4
+    },
+    "limits": [
+      "Không ai dùng máy B trong 90 giây nên 'vẫn đếm giờ lúc máy chủ tắt' chưa chứng minh bằng số phút (số giây đã dùng cục bộ không đổi vì máy rảnh).",
+      "Chuông nối lại sau 32,6 giây là do agent lùi thời gian thử lại (backoff), không phải máy chủ chậm."
+    ]
+  },
+  "C_service_killed": {
+    "method": "Stop-Process -Force tiến trình python của dịch vụ trên máy B, đo bằng đồng hồ đơn điệu trên máy B",
+    "service_recovery_config": "RESTART sau 5000 ms (lần 1), 5000 ms (lần 2), 60000 ms (các lần sau); reset sau 86400 s",
+    "samples": [
+      {
+        "process_back_s": 5.24,
+        "dns_proxy_answers_again_s": 6.56
+      },
+      {
+        "process_back_s": 5.08,
+        "dns_proxy_answers_again_s": 6.53
+      }
+    ],
+    "dashboard": "máy B vẫn 'online' (khoảng ngoại tuyến 5 giây ngắn hơn ngưỡng 180 giây)",
+    "limits": [
+      "Chưa thử tài khoản trẻ (không phải quản trị viên) tắt dịch vụ.",
+      "Mới hai mẫu; lần thứ ba trong 24 giờ sẽ chờ 60 giây theo cấu hình."
+    ]
+  }
+}

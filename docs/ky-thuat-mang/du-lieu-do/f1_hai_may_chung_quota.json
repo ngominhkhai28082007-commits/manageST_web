@@ -1,0 +1,63 @@
+{
+  "scenario": "T11-hai-may-cung-mot-tre",
+  "date_utc": "2026-11-30",
+  "setup": {
+    "child": "Bé Thử",
+    "device_B": "Admin-PC (Windows 10), dịch vụ --enforce, ghép nối từ trước",
+    "device_A": "máy A (Windows 11), agent chạy tay với --data-dir riêng, không --enforce, ghép nối lúc 12:58 UTC (trẻ gõ 'dong y'), gỡ lúc cuối bài",
+    "server": "máy A, https://192.168.10.35:8443"
+  },
+  "window": {
+    "start_utc": "13:01:47",
+    "end_utc": "13:06:33",
+    "seconds": 286
+  },
+  "machine_A": {
+    "local_used_s": 291.7,
+    "reported_to_server_s": 180.0,
+    "pending_unreported_s": 111.7,
+    "by_app_s": {
+      "robloxplayerbeta": 202,
+      "claude": 37,
+      "shellexperiencehost": 5
+    }
+  },
+  "server": {
+    "app_stop_A_s": 180,
+    "app_stop_A_events": 3,
+    "app_stop_B_s": 3420,
+    "app_stop_B_events": 48
+  },
+  "machine_B": {
+    "local_used_s": 3681.8,
+    "elsewhere_s": {
+      "robloxplayerbeta": 180
+    },
+    "meter_used_s_including_A": 3861.8,
+    "status_command_shows_min": 61,
+    "status_note": "lệnh `status` chỉ in số của riêng máy (61 phút); bộ đếm quota của agent cộng thêm phần máy khác (64,4 phút) theo `Meter.used_by_app_minutes`"
+  },
+  "machine_A_sees_B": {
+    "elsewhere_s": {
+      "browser": 600,
+      "claude": 1500,
+      "cmd": 840,
+      "explorer": 60,
+      "powershell": 420
+    },
+    "total_s": 3420,
+    "equals_server_B_total": true,
+    "agent_log": "[ổn] Được dùng, còn 142 phút hôm nay"
+  },
+  "result": {
+    "A_to_B_exact": "B thấy đúng 180 giây A đã báo, không hơn không kém; chỉ gồm ứng dụng của A, không gồm ứng dụng của chính B (không dội lại)",
+    "B_to_A_exact": "A thấy đúng 3420 giây B đã báo (bằng tổng app_stop của B trên máy chủ)",
+    "lag": "lúc 13:05:42 máy chủ có 180 s của A nhưng B mới thấy 120 s; lúc 13:06:33 B đã thấy 180 s (trễ không quá khoảng 51 s, theo nhịp tim 60 s)",
+    "parallel_use": "Cả hai máy cùng được dùng trong 286 s (A +243,5 s, B +242,3 s); bộ đếm cộng cả hai, tức hai máy chạy song song vẫn tính đủ cho từng máy"
+  },
+  "limits": [
+    "Chỉ gửi theo phút tròn nên số khớp theo phút, không theo giây; phần lẻ còn ở máy chờ đủ phút.",
+    "Chưa kiểm khóa thật khi tổng hai máy vượt quota (quota hôm nay đã có +75 phút bonus từ T4).",
+    "Máy A chạy không --enforce; 'robloxplayerbeta' trên máy A là ứng dụng đang mở ở cửa sổ trước nhất lúc đo."
+  ]
+}

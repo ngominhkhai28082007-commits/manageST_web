@@ -1,0 +1,53 @@
+{
+  "mode": "urgent-commands-lan",
+  "date_utc": "2026-11-30",
+  "method": "applied_at - created_at của lệnh, theo đồng hồ máy chủ (máy A): máy chủ -> chuông WebSocket -> agent áp dụng -> agent báo lại. Là cận trên; chưa gồm quan sát bằng mắt trên máy B.",
+  "setup": {
+    "agent": "máy B (Admin-PC), Windows 10, run --enforce, tray đang chạy",
+    "server": "máy A, https://192.168.10.35:8443",
+    "interval_s": 10,
+    "rounds": 5
+  },
+  "lock-now": {
+    "n": 5,
+    "min": 0.477367,
+    "p50": 0.534364,
+    "max": 0.792394,
+    "unit": "s",
+    "raw": [
+      0.534364,
+      0.526364,
+      0.477367,
+      0.792394,
+      0.558649
+    ]
+  },
+  "unlock": {
+    "n": 5,
+    "min": 0.462944,
+    "p50": 0.483194,
+    "max": 0.54554,
+    "unit": "s",
+    "raw": [
+      0.462944,
+      0.483194,
+      0.54554,
+      0.501515,
+      0.482648
+    ]
+  },
+  "grant-time": {
+    "n": 5,
+    "min": 0.479037,
+    "p50": 0.495868,
+    "max": 0.625642,
+    "unit": "s",
+    "raw": [
+      0.480995,
+      0.479037,
+      0.625642,
+      0.519936,
+      0.495868
+    ]
+  }
+}

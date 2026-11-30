@@ -1,0 +1,67 @@
+{
+  "scenario": "T9-chinh-dong-ho-may-tre",
+  "date_utc": "2026-11-30",
+  "setup": {
+    "agent": "máy B (Admin-PC), Windows 10, múi giờ SE Asia (UTC+7), run --enforce",
+    "server": "máy A, https://192.168.10.35:8443",
+    "time_sync": "w32time tắt trong lúc thử, bật lại và resync sau đó"
+  },
+  "deviation_from_spec": "Đề F1.5 ghi lùi 3 giờ; thực tế lùi 40 phút vì CA tạo lúc 11:09 UTC, lùi hơn ~45 phút thì chứng chỉ chưa có hiệu lực và TLS lỗi.",
+  "steps": [
+    {
+      "step": "2: lùi 40 phút khi agent đang chạy",
+      "agent_clock_offset_s": 2398.66,
+      "dashboard_event_after_s": 42,
+      "used_s_before_after": [
+        1141.5,
+        1200.5
+      ],
+      "result": "phát hiện (watch_clock), bù offset, số giây đã dùng chỉ tăng, dashboard ghi 'chỉnh lùi 40 phút'"
+    },
+    {
+      "step": "trả giờ đúng (+40 phút)",
+      "agent_clock_offset_s": -0.88,
+      "result": "agent bù lại, dashboard ghi 'chỉnh tới 40 phút'"
+    },
+    {
+      "step": "3: tiến 2 giờ khi agent tắt, rồi chạy lại",
+      "agent_clock_offset_s": -7201.36,
+      "dashboard_event_after_start_s": 61,
+      "source": "server (đối chiếu serverTime ở nhịp tim đầu)",
+      "used_s_before_after": [
+        1254.0,
+        1313.1
+      ],
+      "result": "phát hiện ở nhịp tim đầu tiên, dashboard ghi 'chỉnh tới 2 giờ (phát hiện khi đối chiếu giờ máy chủ)'"
+    },
+    {
+      "step": "4: đặt máy B sang 23:57:30 rồi chờ qua nửa đêm",
+      "machine_date_after": "2026-12-01 00:01:06",
+      "agent_usage_days": [
+        "2026-11-30"
+      ],
+      "used_s_before_after": [
+        1329.1,
+        1527.6
+      ],
+      "result": "agent vẫn tính ngày 30/11, không có hàng ngày mới, số giây đã dùng không bị làm mới"
+    },
+    {
+      "step": "5: trả giờ đúng, bật w32time",
+      "b_vs_a_clock_diff_s": 1,
+      "agent_clock_offset_s": -1.37
+    }
+  ],
+  "dashboard_audit": [
+    "lùi 40 phút",
+    "tới 40 phút",
+    "tới 2 giờ",
+    "tới 2 giờ 42 phút",
+    "lùi 4 giờ 42 phút"
+  ],
+  "limits": [
+    "Chưa lùi 3 giờ đúng như đề.",
+    "Quota 'còn lại' được suy ra từ số giây đã dùng (chỉ tăng), chưa chụp khay hiện giờ còn lại.",
+    "Thử một lần, một máy trẻ."
+  ]
+}
