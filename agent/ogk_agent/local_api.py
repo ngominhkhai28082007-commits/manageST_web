@@ -40,7 +40,7 @@ CHILD_REQUESTS = ("time", "revoke")
 
 REASONS = {
     200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 410: "Gone",
-    413: "Payload Too Large", 422: "Unprocessable Entity", 431: "Request Header Fields Too Large", 503: "Service Unavailable",
+    413: "Payload Too Large", 422: "Unprocessable Entity", 429: "Too Many Requests", 431: "Request Header Fields Too Large", 503: "Service Unavailable",
 }
 CANCEL_PATH = re.compile(r"^/requests/([A-Za-z0-9_-]{1,64})/cancel$")
 DONE_PATH = re.compile(r"^/missions/([A-Za-z0-9_-]{1,64})/done$")
@@ -102,7 +102,7 @@ class LocalApi:
             except Unreachable:
                 status, payload = 503, {"detail": "Chưa kết nối được máy chủ. Thử lại sau ít phút."}
             except ApiError as error:
-                status, payload = error.status, {"detail": str(error)}
+                status, payload = error.status, {"detail": str(error)} | ({"code": error.code} if error.code else {})
             await self._send(writer, status, payload)
         except (asyncio.TimeoutError, ConnectionError, asyncio.IncompleteReadError):
             pass  # bên kia bỏ đi giữa chừng: không có gì để trả lời
@@ -170,7 +170,7 @@ class LocalApi:
             if isinstance(agent.actions, TrayActions):
                 reply["enforce"] = agent.actions.order
             return 200, reply
-        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall", "/missions/mine") or CANCEL_PATH.match(path) or DONE_PATH.match(path)
+        known = path in ("/transparency", "/requests/mine", "/requests", "/uninstall", "/uninstall/parent", "/missions/mine") or CANCEL_PATH.match(path) or DONE_PATH.match(path)
         if not known:
             raise HttpError(404, "Không có đường dẫn này.")
         if agent.store.state != "active":
@@ -191,6 +191,9 @@ class LocalApi:
             return 200, await agent.mission_done(done.group(1))
         if method == "POST" and path == "/uninstall":
             return 200, {"informedServer": await agent.uninstall()}
+        if method == "POST" and path == "/uninstall/parent":
+            await agent.uninstall_by_parent(*_parent_password(body))
+            return 200, {"ok": True}
         raise HttpError(404, "Không có đường dẫn này.")
 
     @staticmethod
@@ -228,6 +231,20 @@ def _sample(body: bytes) -> Sample:
     if not valid:
         raise HttpError(422, "Mẫu cảm biến không hợp lệ.")
     return Sample(app, float(idle), locked, path, pid)
+
+
+def _parent_password(body: bytes) -> tuple[str, str | None]:
+    """Mật khẩu (và mã hai bước nếu có) phụ huynh gõ ở Tray. Lỗi ở đây không bao giờ nhắc lại nội dung đã gõ."""
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        raise HttpError(400, "Nội dung gửi lên không phải JSON.") from None
+    if not isinstance(data, dict) or set(data) - {"password", "totpCode"}:
+        raise HttpError(422, "Dữ liệu gửi lên không hợp lệ.")
+    password, code = data.get("password"), data.get("totpCode")
+    if not isinstance(password, str) or not 0 < len(password) <= 1000 or not (code is None or (isinstance(code, str) and len(code) <= 40)):
+        raise HttpError(422, "Cần nhập mật khẩu của bố mẹ.")
+    return password, code
 
 
 def _child_request(body: bytes) -> dict:

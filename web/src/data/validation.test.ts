@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { createSeed } from './seed.ts'
-import { normalizeDomain, validateAppLimit, validateDomain, validateEmail, validateRegister } from './validation.ts'
+import { normalizeDomain, parentPasswordError, validateAppLimit, validateDomain, validateEmail, validateRegister } from './validation.ts'
+
+describe('parentPasswordError', () => {
+  it('đúng mật khẩu thì không có lỗi, sai thì báo', () => {
+    expect(parentPasswordError(createSeed(), 'matkhau123')).toBeNull()
+    expect(parentPasswordError(createSeed(), 'sai')).toBe('Mật khẩu chưa đúng.')
+  })
+
+  it('tài khoản Google không có mật khẩu: nói rõ phải làm gì thay vì báo sai mật khẩu', () => {
+    const google = { ...createSeed(), accounts: [{ phone: '', username: 'me@gmail.com', googleEmail: 'me@gmail.com', displayName: 'Mẹ' }] }
+    expect(parentPasswordError(google, 'gì đó')).toContain('Google')
+  })
+})
 
 describe('normalizeDomain', () => {
   it('bỏ giao thức, đường dẫn, cổng, viết thường', () => {

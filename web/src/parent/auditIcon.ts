@@ -11,7 +11,7 @@ export function auditIcon(action: string): { icon: LucideIcon; tile: string } {
   if (action === 'Đổi quota' || action === 'Đổi lịch tuần') return { icon: CalendarDays, tile: 'bg-orange-soft text-orange-ink' }
   if (action.startsWith('Đổi')) return { icon: LayoutGrid, tile: 'bg-orange-soft text-orange-ink' }
   if (action === 'Xóa dữ liệu cũ') return { icon: Archive, tile: 'bg-gray-soft text-muted' }
-  if (action.startsWith('Xóa') || action === 'Gỡ app' || action === 'Gỡ thiết bị' || action === 'Máy trẻ đã xóa dữ liệu') {
+  if (action.startsWith('Xóa') || action.startsWith('Gỡ') || action === 'Máy trẻ đã xóa dữ liệu') {
     return { icon: Trash2, tile: 'bg-danger-soft text-danger' }
   }
   if (action.startsWith('Hủy')) return { icon: Ban, tile: 'bg-gray-soft text-muted' }

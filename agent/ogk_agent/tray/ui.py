@@ -474,9 +474,13 @@ class SettingsWindow(BaseWindow):
         label(b, "Gửi yêu cầu thu hồi đồng thuận: bố mẹ chỉ có nút xác nhận, không có nút từ chối. Sau khi bố mẹ xác nhận, Giờ Xanh ngừng ghi trên máy này.", font=f.body, wrap=380)
         self.revoke_button = button(b, "Gửi yêu cầu thu hồi đồng thuận", self._revoke, f)
         self.revoke_button.pack(anchor="w", pady=(6, 10))
-        label(b, "Gỡ Giờ Xanh: ngừng ghi và xóa toàn bộ dữ liệu của Giờ Xanh trên máy này ngay lập tức, không cần chờ ai.", font=f.body, wrap=380)
-        self.uninstall_button = button(b, "Gỡ Giờ Xanh khỏi máy này", self._uninstall, f, danger=True)
-        self.uninstall_button.pack(anchor="w", pady=(6, 0))
+        label(b, "Gỡ Giờ Xanh: ngừng ghi và xóa toàn bộ dữ liệu của Giờ Xanh trên máy này ngay, bạn không cần chờ ai hay nhập mật khẩu.", font=f.body, wrap=380)
+        row = tk.Frame(b, bg=WHITE)  # hai nút cùng hàng: xếp dọc thì cửa sổ cao quá màn hình 768
+        row.pack(anchor="w", pady=(6, 0))
+        self.uninstall_button = button(row, "Gỡ Giờ Xanh khỏi máy này", self._uninstall, f, danger=True)
+        self.uninstall_button.pack(side="left")
+        self.parent_button = button(row, "Bố mẹ gỡ bằng mật khẩu", self.app.open_parent_uninstall, f)
+        self.parent_button.pack(side="left", padx=(8, 0))
         self.message = label(b, "", font=f.body, colour=PRIMARY, wrap=380)
         self.message.pack_forget()
 
@@ -508,6 +512,70 @@ class SettingsWindow(BaseWindow):
     def _uninstall_failed(self, error: Exception) -> None:
         self.uninstall_button.config(state="normal")
         self._say(explain(error), error=True)
+
+
+class ParentUninstallWindow(BaseWindow):
+    """Phụ huynh gỡ ngay trên máy trẻ bằng mật khẩu của mình (đề F4.5). Đường này thêm vào, không thay nút tự gỡ của trẻ."""
+
+    title = "Bố mẹ gỡ Giờ Xanh"
+    width = 360
+
+    def build(self) -> None:
+        f, b = self.fonts, self.body
+        label(b, "Bố mẹ gỡ Giờ Xanh", font=f.title)
+        label(
+            b, "Giờ Xanh ngừng ghi và xóa toàn bộ dữ liệu của nó trên máy này. Việc gỡ được ghi vào nhật ký mà cả bố mẹ và con đều xem được.",
+            font=f.body, colour=MUTED, wrap=340, pady=(4, 10),
+        )
+        label(b, "Mật khẩu của bố mẹ", font=f.bold)
+        self.password = tk.Entry(b, font=f.body, relief="solid", borderwidth=1, show="•", width=38)
+        self.password.pack(anchor="w", pady=(4, 0), ipady=4)
+        self.code_box = tk.Frame(b, bg=WHITE)  # chỉ hiện khi máy chủ nói tài khoản bật xác thực hai bước
+        label(self.code_box, "Mã xác thực 6 số, hoặc một mã dự phòng", font=f.bold)
+        self.code = tk.Entry(self.code_box, font=f.body, relief="solid", borderwidth=1, width=20)
+        self.code.pack(anchor="w", pady=(4, 0), ipady=4)
+        self.error = label(b, "", font=f.body, colour=DANGER, wrap=340)
+        self.error.pack_forget()
+        self.buttons = tk.Frame(b, bg=WHITE)
+        self.buttons.pack(anchor="w", pady=(14, 0))
+        self.send_button = button(self.buttons, "Gỡ Giờ Xanh", self._send, f, danger=True)
+        self.send_button.pack(side="left")
+        button(self.buttons, "Hủy", self.close, f).pack(side="left", padx=(8, 0))
+        self.top.bind("<Return>", lambda _e: self.send_button.invoke())  # nút đang khóa thì invoke không làm gì
+
+    def show(self) -> None:
+        super().show()
+        self.password.focus_set()
+
+    def _say(self, words: str, colour: str = DANGER) -> None:
+        self.error.config(text=words, fg=colour)
+        self.error.pack(anchor="w", pady=(8, 0), before=self.buttons)
+        self.place()
+
+    def _send(self) -> None:
+        password, code = self.password.get(), self.code.get().strip()
+        if not password:
+            self._say("Nhập mật khẩu của bố mẹ.")
+            return
+        self.error.pack_forget()
+        self.send_button.config(state="disabled", text="Đang kiểm tra…")
+        self.app.background(lambda: self.app.client.uninstall_by_parent(password, code or None), lambda _r: self.app.finish_uninstall(), self._failed)
+
+    def _failed(self, error: Exception) -> None:
+        if not self.top.winfo_exists():
+            return  # đã đóng cửa sổ trong lúc chờ
+        self.send_button.config(state="normal", text="Gỡ Giờ Xanh", bg=DANGER)
+        needs_code = isinstance(error, AgentError) and error.code in ("totp_required", "totp_wrong")
+        if needs_code:
+            self.code_box.pack(anchor="w", pady=(10, 0), after=self.password)
+            self.code.delete(0, "end")
+            self.code.focus_set()
+        else:
+            self.password.focus_set()
+            if isinstance(error, AgentError) and error.status == 400:
+                self.password.delete(0, "end")
+        first_ask = needs_code and error.code == "totp_required"  # mới được hỏi mã thì chưa có gì sai để tô đỏ
+        self._say(explain(error), MUTED if first_ask else DANGER)
 
 
 # ---- Ứng dụng bị chặn (đề F2.2: chặn thì nói rõ lý do, không đóng ứng dụng trong im lặng) --------------------------

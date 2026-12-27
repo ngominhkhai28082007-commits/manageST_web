@@ -20,11 +20,13 @@ class AgentUnavailable(Exception):
 class AgentError(Exception):
     """Agent trả lỗi. `detail` là câu trẻ đọc được; `stopped` nghĩa là máy đã ngừng được quản lý."""
 
-    def __init__(self, status: int, detail: str, *, stopped: bool = False) -> None:
+    def __init__(self, status: int, detail: str, *, stopped: bool = False, code: str | None = None) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.stopped = stopped
+        #: "totp_required", "totp_wrong": tài khoản phụ huynh bật xác thực hai bước, cần (hoặc sai) mã.
+        self.code = code
 
 
 class LocalClient:
@@ -50,11 +52,13 @@ class LocalClient:
         except httpx.TransportError as error:
             raise AgentUnavailable(f"{type(error).__name__}: {error}") from error
         if reply.status_code >= 400:
+            code = None
             try:
-                detail = reply.json()["detail"]
+                answer = reply.json()
+                detail, code = answer["detail"], answer.get("code")
             except (ValueError, KeyError, TypeError):
                 detail = f"Agent trả về lỗi {reply.status_code}."
-            raise AgentError(reply.status_code, detail if isinstance(detail, str) else "Dữ liệu không hợp lệ.", stopped=reply.status_code == 410)
+            raise AgentError(reply.status_code, detail if isinstance(detail, str) else "Dữ liệu không hợp lệ.", stopped=reply.status_code == 410, code=code)
         return reply.json()
 
     def status(self) -> dict:
@@ -83,6 +87,9 @@ class LocalClient:
 
     def uninstall(self) -> dict:
         return self._call("POST", "/uninstall")
+
+    def uninstall_by_parent(self, password: str, totp_code: str | None) -> dict:
+        return self._call("POST", "/uninstall/parent", {"password": password, "totpCode": totp_code})
 
     def send_sample(self, sample: dict) -> dict:
         """Lát 4: gửi mẫu cảm biến (ứng dụng trước nhất, rảnh tay, máy khóa) cho agent đang chạy ở session 0."""

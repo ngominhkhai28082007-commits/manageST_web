@@ -140,7 +140,7 @@ Tiêu đề cửa sổ; nội dung trang web và địa chỉ đầy đủ (ch�
 | Xem dữ liệu | Trẻ; phụ huynh | Màn hình minh bạch (trẻ); Tổng quan, Báo cáo, Nhật ký truy cập (phụ huynh) |
 | Xóa dữ liệu | Phụ huynh | "Xóa toàn bộ dữ liệu" ở màn Trẻ em và thiết bị: máy chủ xóa ngay, máy trẻ xóa khi nhận lệnh (máy ngoại tuyến thì lệnh nằm chờ). Việc xóa hiện trong nhật ký và Màn hình minh bạch. Ngoài ra dữ liệu sử dụng **tự xóa sau 90 ngày** |
 | Thu hồi đồng thuận | Trẻ; phụ huynh | Trẻ gửi yêu cầu, phụ huynh **chỉ xác nhận**; hoặc phụ huynh thu hồi trực tiếp. Sau đó máy ngừng ghi ngay (máy chủ từ chối mọi cuộc gọi của máy với mã 403) |
-| Gỡ app | Trẻ; phụ huynh | Trẻ tự gỡ bất cứ lúc nào, kể cả khi mất mạng; phụ huynh gỡ thiết bị khỏi tài khoản. Phụ huynh được báo |
+| Gỡ app | Trẻ; phụ huynh | Trẻ tự gỡ bất cứ lúc nào, kể cả khi mất mạng; phụ huynh gỡ thiết bị khỏi tài khoản, hoặc nhập mật khẩu của mình ngay trên máy trẻ (mật khẩu chỉ gửi tới máy chủ để kiểm, không lưu trên máy trẻ). Phụ huynh được báo; trẻ thấy việc phụ huynh gỡ trong nhật ký |
 | Sửa thông tin trẻ | Phụ huynh | Màn Trẻ em và thiết bị, nút "Sửa". Việc sửa được ghi nhật ký để trẻ thấy |
 
 ## 6. Bảo vệ dữ liệu và những chỗ chưa khớp

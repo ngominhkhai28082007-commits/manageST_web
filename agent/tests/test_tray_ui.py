@@ -84,6 +84,10 @@ class FakeAgentClient:
         self._do("uninstall")
         return {"informedServer": True}
 
+    def uninstall_by_parent(self, password: str, totp_code: str | None) -> dict:
+        self._do("uninstall-by-parent", password, totp_code)
+        return {"ok": True}
+
     def send_sample(self, sample: dict) -> dict:
         self._do("sample", sample)
         return {"ok": True, **({"enforce": self.order} if getattr(self, "order", None) else {})}
@@ -298,6 +302,60 @@ def test_uninstalling_needs_a_yes_and_then_closes_the_tray(app: TrayApp, monkeyp
     window._uninstall()
     settle(app)
     assert ("uninstall",) in app.client.calls and done
+
+
+def _parent_window(app: TrayApp, monkeypatch: pytest.MonkeyPatch) -> tuple[ui.ParentUninstallWindow, list]:
+    done: list = []
+    monkeypatch.setattr(app, "finish_uninstall", lambda: done.append(True))
+    app.open_settings()
+    app.windows[ui.SettingsWindow].parent_button.invoke()
+    return app.windows[ui.ParentUninstallWindow], done
+
+
+def test_the_parent_types_their_password_hidden_and_the_app_goes_away(app: TrayApp, monkeypatch: pytest.MonkeyPatch) -> None:
+    window, done = _parent_window(app, monkeypatch)
+    assert window.password["show"] == "•"
+    assert not window.code_box.winfo_manager()  # chưa bật hai bước thì không hiện ô mã
+    window.send_button.invoke()
+    assert not app.client.calls and window.error["text"] == "Nhập mật khẩu của bố mẹ."
+    window.password.insert(0, "matkhau123")
+    window.send_button.invoke()
+    settle(app)
+    assert ("uninstall-by-parent", "matkhau123", None) in app.client.calls and done
+
+
+def test_a_wrong_parent_password_says_so_clears_the_box_and_removes_nothing(app: TrayApp, monkeypatch: pytest.MonkeyPatch) -> None:
+    window, done = _parent_window(app, monkeypatch)
+    app.client.error = AgentError(400, "Mật khẩu chưa đúng.")
+    window.password.insert(0, "sai")
+    window.send_button.invoke()
+    settle(app)
+    assert window.error["text"] == "Mật khẩu chưa đúng." and window.password.get() == ""
+    assert str(window.send_button["state"]) == "normal" and not done
+
+
+def test_the_code_box_appears_only_when_the_server_asks_for_it(app: TrayApp, monkeypatch: pytest.MonkeyPatch) -> None:
+    window, done = _parent_window(app, monkeypatch)
+    app.client.error = AgentError(400, "Nhập mã 6 số trong ứng dụng xác thực trên điện thoại.", code="totp_required")
+    window.password.insert(0, "matkhau123")
+    window.send_button.invoke()
+    settle(app)
+    assert window.code_box.winfo_manager() and window.password.get() == "matkhau123"
+    app.client.error = None
+    window.code.insert(0, " 123456 ")
+    window.send_button.invoke()
+    settle(app)
+    assert ("uninstall-by-parent", "matkhau123", "123456") in app.client.calls and done
+
+
+def test_closing_the_password_window_while_waiting_does_not_break_the_tray(app: TrayApp, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    window, _ = _parent_window(app, monkeypatch)
+    app.client.error = AgentError(400, "Mật khẩu chưa đúng.")
+    window.password.insert(0, "sai")
+    window.send_button.invoke()
+    window.close()
+    settle(app)  # kết quả về muộn: cửa sổ đã đóng thì bỏ qua
+    assert "Lỗi ở giao diện" not in caplog.text
 
 
 # ---- thông báo -------------------------------------------------------------------------------------------------

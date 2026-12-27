@@ -156,6 +156,13 @@ class DeleteAccountIn(ApiModel):
     totp_code: str | None = None
 
 
+class ParentUninstallIn(ApiModel):
+    """Phụ huynh gõ ngay trên máy trẻ (đề F4.5). Chỉ dùng để kiểm một lần, không lưu ở đâu."""
+
+    password: str
+    totp_code: str | None = None
+
+
 class TotpSetupOut(ApiModel):
     #: Khóa bí mật (base32) để gõ tay vào ứng dụng xác thực, và đường dẫn otpauth:// cho ứng dụng tự điền.
     secret: str

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { describeParentAction } from '../child/parentActionText.ts'
 import type { DayKey } from '../lib/time.ts'
 import type { Action } from './actions.ts'
 import { nextId, reducer } from './reducer.ts'
@@ -144,6 +145,14 @@ describe('thu hồi đồng thuận và gỡ app', () => {
     expect(s.commands.at(-1)!.state).toBe('cancelled')
     expect(s.audit.at(-1)).toMatchObject({ actor: 'child', action: 'Gỡ app' })
     expect(reducer(s, { type: 'uninstallApp', deviceId: 'device-an-pc' })).toBe(s)
+  })
+  it('phụ huynh gỡ ngay trên máy trẻ: máy dừng như khi trẻ tự gỡ, nhưng nhật ký ghi là việc của phụ huynh', () => {
+    const s = run(createSeed(), { type: 'uninstallByParent', deviceId: 'device-an-pc' })
+    expect(s.devices.find((d) => d.id === 'device-an-pc')!.status).toBe('uninstalled')
+    expect(s.requests.filter((r) => r.status === 'pending')).toHaveLength(0)
+    expect(s.audit.at(-1)).toMatchObject({ actor: 'parent', action: 'Gỡ app bằng mật khẩu phụ huynh' })
+    expect(describeParentAction(s.audit.at(-1)!).text).toBe('Bố mẹ gỡ app trên máy của bạn bằng mật khẩu')
+    expect(reducer(s, { type: 'uninstallByParent', deviceId: 'device-an-pc' })).toBe(s)
   })
   it('xóa khỏi danh sách chỉ áp dụng cho máy không còn hoạt động', () => {
     const s = createSeed()

@@ -12,6 +12,8 @@ export type Remote = {
   pair: (creds: DeviceCreds) => Promise<void>
   /** Máy trẻ: quên máy này (sau khi gỡ app hoặc thu hồi) để ghép nối lại từ đầu. */
   forgetDevice: () => void
+  /** Máy trẻ: phụ huynh gõ mật khẩu ngay trên máy để gỡ app. Sai thì ném ApiError, không có gì bị gỡ. */
+  uninstallByParent: (password: string, totpCode?: string) => Promise<void>
   /** Máy trẻ đã có token thiết bị chưa. */
   paired: boolean
   /** Công cụ demo: cho agent trên tab này ngừng gửi heartbeat, như thể máy mất mạng. */

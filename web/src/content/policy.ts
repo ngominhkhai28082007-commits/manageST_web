@@ -60,7 +60,7 @@ export const CHILD_RIGHTS_FOR_PARENT = [
 ]
 
 export const STOP_FOR_PARENT = [
-  'Phụ huynh: thu hồi hoặc gỡ thiết bị trực tiếp.',
+  'Phụ huynh: thu hồi hoặc gỡ thiết bị trực tiếp, hoặc nhập mật khẩu ngay trên máy của trẻ để gỡ app. Việc gỡ được ghi nhật ký.',
   'Trẻ: gửi yêu cầu thu hồi (phụ huynh không từ chối được), hoặc tự gỡ app.',
   `Khi thu hồi hoặc gỡ: ngừng ghi ngay, dữ liệu cũ tự xóa sau tối đa ${RETENTION_DAYS} ngày.`,
 ]
@@ -75,6 +75,7 @@ export const CHILD_RIGHTS_FOR_CHILD = [
 ]
 
 export const STOP_FOR_CHILD = [
-  'Gửi yêu cầu thu hồi để bố mẹ xác nhận, hoặc tự gỡ app. Bố mẹ sẽ được báo.',
+  'Gửi yêu cầu thu hồi để bố mẹ xác nhận, hoặc tự gỡ app (không cần mật khẩu). Bố mẹ sẽ được báo.',
+  'Bố mẹ cũng gỡ được app trên máy này bằng mật khẩu của bố mẹ. Việc đó hiện trong Màn hình minh bạch.',
   `Sau khi gỡ hoặc thu hồi: ngừng ghi ngay, dữ liệu cũ tự xóa sau tối đa ${RETENTION_DAYS} ngày.`,
 ]

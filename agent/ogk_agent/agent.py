@@ -427,9 +427,18 @@ class Agent:
             await self.client.uninstall_self()
         except (Unreachable, ApiError):  # Revoked và Unauthorized cũng là ApiError: máy chủ đã coi máy này không còn nữa
             told = False
+        self._forget_everything()
+        return told
+
+    async def uninstall_by_parent(self, password: str, totp_code: str | None) -> None:
+        """Phụ huynh gỡ ngay trên máy trẻ (đề F4.5): chỉ gỡ khi máy chủ nói đúng mật khẩu. Mất mạng thì không kiểm được nên báo lỗi;
+        đường tự gỡ của trẻ (`uninstall`) không phụ thuộc vào đây."""
+        await self.client.uninstall_by_parent(password, totp_code)
+        self._forget_everything()
+
+    def _forget_everything(self) -> None:
         self.store.unpair()
         self.actions.release()
-        return told
 
     # ---- đồng bộ với máy chủ ------------------------------------------------------------------
 

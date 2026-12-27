@@ -49,6 +49,7 @@ def record(
     action: str,
     detail: str = "—",
     dedupe: bool = False,
+    from_child_device: bool = False,
 ) -> AuditEntry | None:
     now = clock.db_now()
     if dedupe:
@@ -64,7 +65,8 @@ def record(
         ):
             return None
     # Chỉ ghi IP cho việc của phụ huynh: không thu thêm địa chỉ mạng của máy trẻ (dữ liệu tối thiểu, Quy định 4).
-    ip = current_ip.get() if actor == "parent" else None
+    # Phụ huynh thao tác ngay trên máy trẻ (`from_child_device`) thì IP đó là của máy trẻ, nên cũng không ghi.
+    ip = current_ip.get() if actor == "parent" and not from_child_device else None
     entry = AuditEntry(at=now, actor=actor, child_id=child_id, action=action, detail=detail, ip=ip)
     db.add(entry)
     db.flush()

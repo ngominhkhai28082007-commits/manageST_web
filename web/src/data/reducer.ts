@@ -391,7 +391,8 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
     }
 
     // ===== Máy của trẻ =====
-    case 'uninstallApp': {
+    case 'uninstallApp':
+    case 'uninstallByParent': {
       const dev = device(a.deviceId)
       if (!dev || !isDeviceActive(dev)) return s
       return withAudit(
@@ -405,7 +406,9 @@ export function reducer(s: AppState, a: Action, ids: IdFactory = nextId): AppSta
             c.deviceId === dev.id && (c.state === 'sent' || c.state === 'received') ? { ...c, state: 'cancelled' } : c,
           ),
         },
-        { actor: 'child', childId: dev.childId, action: 'Gỡ app', detail: dev.name },
+        a.type === 'uninstallApp'
+          ? { actor: 'child', childId: dev.childId, action: 'Gỡ app', detail: dev.name }
+          : { actor: 'parent', childId: dev.childId, action: 'Gỡ app bằng mật khẩu phụ huynh', detail: dev.name },
       )
     }
 

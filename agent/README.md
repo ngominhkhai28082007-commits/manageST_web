@@ -53,7 +53,7 @@ Rê chuột vào để xem giờ còn lại. Bấm trái để mở cửa sổ *
 | Đồng hồ | Giờ còn lại hôm nay, thanh đã dùng, giờ đã dùng theo bốn nhóm ứng dụng, lý do nếu đang nhắc hoặc bị chặn, việc sắp tới (giờ ngủ), yêu cầu đang chờ, lần cập nhật cuối |
 | Xin thêm giờ | Chọn 15 phút, 30 phút hoặc 1 giờ và một lý do; gửi cho bố mẹ; hủy yêu cầu đang chờ. Bố mẹ trả lời thì có thông báo nhỏ |
 | Màn hình minh bạch | Đúng dữ liệu bố mẹ thấy (cùng một nguồn `/transparency` của máy chủ): hôm nay, 7 ngày, những lần bố mẹ đã xem, các yêu cầu của trẻ |
-| Cài đặt và đồng thuận | Danh sách bố mẹ thấy và không thấy; **gửi yêu cầu thu hồi đồng thuận** (bố mẹ chỉ có nút xác nhận); **gỡ Giờ Xanh** ngay, không cần chờ ai |
+| Cài đặt và đồng thuận | Danh sách bố mẹ thấy và không thấy; **gửi yêu cầu thu hồi đồng thuận** (bố mẹ chỉ có nút xác nhận); **gỡ Giờ Xanh** ngay, không cần chờ ai; hoặc bố mẹ gỡ bằng mật khẩu của mình (cần có mạng, có ghi nhật ký) |
 
 Không có nút ẩn biểu tượng hay thoát (Quy định 4): trẻ phải luôn thấy Giờ Xanh đang chạy. Biểu tượng chỉ tự biến mất khi máy ngừng được quản lý (thu hồi, gỡ), và trẻ được báo trước. Nếu agent không chạy, cửa sổ nói thẳng điều đó thay vì im lặng.
 Khi chưa khóa máy thật, màn hình nói rõ "Bản này chưa khóa máy thật: nó chỉ báo cho bạn biết", để trẻ không hiểu nhầm. Cửa sổ nổi trên cùng tới khi trẻ đóng (nút X hoặc phím Esc).

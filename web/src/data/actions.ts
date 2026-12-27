@@ -31,6 +31,7 @@ export type Action =
   | { type: 'missionDone'; missionId: string }
   // máy của trẻ
   | { type: 'uninstallApp'; deviceId: string }
+  | { type: 'uninstallByParent'; deviceId: string }
   // chính sách
   | { type: 'addBonusTime'; childId: string; minutes: number }
   | { type: 'savePolicy'; childId: string; policy: Policy }

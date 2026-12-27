@@ -23,7 +23,7 @@ from .icon import render_icon
 from ..actions import Actions
 from ..policy import Decision
 from ..sensors import Sensor
-from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, MissionsWindow, RequestWindow, SettingsWindow, TransparencyWindow
+from .ui import BaseWindow, BlockedAppWindow, ClockWindow, Fonts, MissionsWindow, ParentUninstallWindow, RequestWindow, SettingsWindow, TransparencyWindow
 
 log = logging.getLogger("ogk_agent")
 
@@ -324,6 +324,9 @@ class TrayApp:
 
     def open_settings(self) -> None:
         self._open(SettingsWindow)
+
+    def open_parent_uninstall(self) -> None:
+        self._open(ParentUninstallWindow)
 
     # ---- chạy và dừng -------------------------------------------------------------------------
 
