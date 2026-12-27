@@ -23,10 +23,12 @@ from ..clock import aware
 from ..context import AppContext
 from ..deps import active_device, current_account, current_device, get_ctx, get_db
 from ..models import Account, AuditEntry, Child, Command, Deletion, Device, Mission, Pairing, Policy, Request, UsageEvent
+from ..schemas import ParentUninstallIn
 from ..services import devices as device_service
 from ..services import policy as policy_service
 from ..services import reports as report_service
 from ..event_types import APP_USAGE, DOMAIN_USAGE
+from .auth import confirm_parent_on_child_device
 
 router = APIRouter(tags=["sync"])
 
@@ -253,3 +255,15 @@ def uninstall_self(device: Device = Depends(active_device), db: Session = Depend
     """Trẻ tự gỡ app (Quy định 4: trẻ gỡ được, không ai chặn). Máy ngừng được quản lý ngay."""
     device_service.stop_managing(db, ctx, device, status_after="uninstalled")
     audit.record(db, ctx.clock, actor="child", child_id=device.child_id, action="Gỡ app", detail=device.name)
+
+
+@router.post("/devices/self/uninstall-by-parent", status_code=204)
+def uninstall_by_parent(
+    body: ParentUninstallIn, device: Device = Depends(active_device), db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)
+) -> None:
+    """Phụ huynh gỡ app ngay trên máy trẻ bằng mật khẩu của mình (đề F4.5). Đây là đường thêm: trẻ tự gỡ vẫn không cần mật khẩu."""
+    confirm_parent_on_child_device(db, ctx, device.child.account, body.password, body.totp_code)
+    device_service.stop_managing(db, ctx, device, status_after="uninstalled")
+    audit.record(
+        db, ctx.clock, actor="parent", child_id=device.child_id, action="Gỡ app bằng mật khẩu phụ huynh", detail=device.name, from_child_device=True
+    )

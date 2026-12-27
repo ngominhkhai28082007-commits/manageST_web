@@ -32,7 +32,7 @@ from ogk_agent.enroll import pair  # noqa: E402
 from ogk_agent.local_api import LocalApi  # noqa: E402
 from ogk_agent.sensors import Sample  # noqa: E402
 from ogk_agent.store import LocalStore  # noqa: E402
-from ogk_agent.tray.client import LocalClient  # noqa: E402
+from ogk_agent.tray.client import AgentError, LocalClient  # noqa: E402
 
 TZ = "Asia/Ho_Chi_Minh"
 
@@ -479,6 +479,45 @@ async def test_the_child_asks_to_revoke_through_the_tray_port_and_the_parent_can
         assert await world.agent.sync_once() is False
         status = await asyncio.to_thread(tray.status)
         assert status["state"] == "revoked" and "today" not in status  # Tray biết để báo "đã ngừng được quản lý"
+    finally:
+        await api.stop()
+
+
+async def test_the_parent_uninstalls_on_the_childs_machine_with_their_password(world: World, tmp_path: Path) -> None:
+    """Đề F4.5, trọn đường: Tray, cổng nội bộ, agent, máy chủ thật. Sai mật khẩu thì không có gì bị gỡ."""
+    await world.agent.sync_once()
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        tray = LocalClient(tmp_path)
+        with pytest.raises(AgentError) as wrong:
+            await asyncio.to_thread(tray.uninstall_by_parent, "sai-mat-khau", None)
+        assert wrong.value.detail == "Mật khẩu chưa đúng." and not wrong.value.stopped
+        assert world.store.state == "active"
+
+        await asyncio.to_thread(tray.uninstall_by_parent, "matkhau123", None)
+        assert world.store.state == "unpaired"
+        seen = world.parent.get("/sync/parent").json()
+        assert seen["devices"][0]["status"] == "uninstalled"
+        assert [e["actor"] for e in seen["audit"] if e["action"] == "Gỡ app bằng mật khẩu phụ huynh"] == ["parent"]
+    finally:
+        await api.stop()
+
+
+async def test_with_two_step_on_the_tray_is_told_to_ask_for_the_code(world: World, tmp_path: Path) -> None:
+    from ogk_server import totp
+
+    secret = world.parent.post("/auth/totp/setup").json()["secret"]
+    codes = world.parent.post("/auth/totp/enable", json={"code": totp.code_at(secret, totp.step_of(utcnow()))}).json()["backupCodes"]
+    api = LocalApi(world.agent, tmp_path)
+    await api.start()
+    try:
+        tray = LocalClient(tmp_path)
+        with pytest.raises(AgentError) as asked:
+            await asyncio.to_thread(tray.uninstall_by_parent, "matkhau123", None)
+        assert asked.value.code == "totp_required" and "mã 6 số" in asked.value.detail
+        await asyncio.to_thread(tray.uninstall_by_parent, "matkhau123", codes[0])
+        assert world.store.state == "unpaired"
     finally:
         await api.stop()
 

@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from ogk_agent.dns_proxy import FORMERR, NXDOMAIN, SERVFAIL, DnsProxy, disable_udp_connreset, parse_query, reply
+from ogk_agent.dns_proxy import FORMERR, NXDOMAIN, SERVFAIL, DnsProxy, candidate_ports, disable_udp_connreset, parse_query, reply
 
 ANSWER_IP = bytes([192, 0, 2, 1])
 
@@ -57,11 +57,11 @@ class FakeUpstream:
             await writer.drain()
             writer.close()
 
-        # DNS dùng cùng số cổng cho UDP và TCP. Xin cổng TCP trước rồi mở UDP cùng số: Windows giữ riêng nhiều dải cổng TCP
-        # (Hyper-V, WSL), nên cổng UDP hệ điều hành cấp hay rơi vào dải TCP bị cấm; chiều ngược lại hiếm khi vướng.
-        for _ in range(50):
-            self.tcp = await asyncio.start_server(tcp, "127.0.0.1", 0)
-            port = self.tcp.sockets[0].getsockname()[1]
+        for port in candidate_ports():  # DNS dùng cùng số cổng cho UDP và TCP
+            try:
+                self.tcp = await asyncio.start_server(tcp, "127.0.0.1", port)
+            except OSError:
+                continue
             try:
                 self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", port))
                 return "127.0.0.1", port
@@ -316,6 +316,24 @@ async def test_the_watchdog_gives_up_and_says_so_when_reopening_does_not_help(up
         proxy.start_watchdog(interval=0.05, on_unhealthy=lambda: gave_up.append(True))
         await asyncio.sleep(1.5)
         assert gave_up == [True]  # đúng một lần
+    finally:
+        await proxy.stop()
+
+
+async def test_port_zero_finds_a_port_even_when_windows_reserves_the_ports_it_hands_out(monkeypatch) -> None:  # noqa: ANN001
+    """Windows cấp cổng liền nhau từ 49152 trở lên, và Hyper-V/WSL giữ riêng cả dải ở đó (đã gặp 170 cổng UDP liền nhau)."""
+    open_udp = DnsProxy._open_udp  # noqa: SLF001
+
+    async def refuse_reserved(self) -> None:  # noqa: ANN001
+        if self.port >= 49152:
+            raise PermissionError(10013, "Cổng bị Windows giữ riêng")
+        await open_udp(self)
+
+    monkeypatch.setattr(DnsProxy, "_open_udp", refuse_reserved)
+    proxy = DnsProxy([("127.0.0.1", 9)], port=0)
+    await proxy.start()
+    try:
+        assert 0 < proxy.port < 49152
     finally:
         await proxy.stop()
 

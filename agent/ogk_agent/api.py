@@ -20,9 +20,11 @@ from .tls import context_for
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, message: str) -> None:
+    def __init__(self, status: int, message: str, code: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        #: Mã cho máy đọc, khi máy chủ gửi kèm (ví dụ "totp_required": cần thêm mã hai bước).
+        self.code = code
 
 
 class Revoked(ApiError):
@@ -43,12 +45,15 @@ def ws_url(base_url: str) -> str:
     return f"{scheme}://{base.split('://', 1)[1]}/ws/agent"
 
 
-def _message(response: httpx.Response) -> str:
+def _error(response: httpx.Response) -> tuple[str, str | None]:
+    """Câu báo lỗi, và mã cho máy đọc nếu máy chủ gửi kèm (`{"code", "message"}`)."""
     try:
         detail = response.json()["detail"]
     except (ValueError, KeyError, TypeError):
-        return f"Máy chủ trả về lỗi {response.status_code}."
-    return detail if isinstance(detail, str) else "Dữ liệu gửi lên không hợp lệ."
+        return f"Máy chủ trả về lỗi {response.status_code}.", None
+    if isinstance(detail, dict) and isinstance(detail.get("message"), str):
+        return detail["message"], detail.get("code")
+    return (detail if isinstance(detail, str) else "Dữ liệu gửi lên không hợp lệ."), None
 
 
 #: Xin token truy cập mới khi cái đang có còn dưới ngần này giây: không bao giờ gửi một token sắp hết hạn giữa đường.
@@ -116,11 +121,11 @@ class ServerClient:
         if status >= 500:
             raise Unreachable(f"Máy chủ đang lỗi ({status}).")
         if status == 401:
-            raise Unauthorized(status, _message(response))
+            raise Unauthorized(status, *_error(response))
         if status == 403:
-            raise Revoked(status, _message(response))
+            raise Revoked(status, *_error(response))
         if status >= 400:
-            raise ApiError(status, _message(response))
+            raise ApiError(status, *_error(response))
         return response
 
     # ---- ghép nối (chưa có token) -------------------------------------------------------------
@@ -162,6 +167,10 @@ class ServerClient:
 
     async def uninstall_self(self) -> None:
         await self._request("POST", "/devices/self/uninstall")
+
+    async def uninstall_by_parent(self, password: str, totp_code: str | None) -> None:
+        """Phụ huynh gõ mật khẩu trên máy trẻ (đề F4.5). Máy chủ kiểm; agent không giữ và không ghi lại mật khẩu."""
+        await self._request("POST", "/devices/self/uninstall-by-parent", json={"password": password, "totpCode": totp_code})
 
     # ---- màn hình của trẻ (Tray UI hỏi agent, agent hỏi máy chủ: Tray không giữ token) --------------
 

@@ -1,5 +1,5 @@
 import { formatDuration } from '../lib/time.ts'
-import type { Account } from './types.ts'
+import type { Account, AppState } from './types.ts'
 
 export { isScheduleOverlap } from './schedule.ts'
 
@@ -113,6 +113,15 @@ export function verifyLogin(accounts: readonly Account[], id: string, password: 
   const account = findAccount(accounts, id)
   if (!account || account.password === undefined) return null
   return account.password === password ? account : null
+}
+
+/** Phụ huynh gõ mật khẩu trên máy trẻ để gỡ app (bản không có máy chủ). Trả câu báo lỗi, hoặc null nếu đúng. */
+export function parentPasswordError(state: Pick<AppState, 'accounts' | 'sessionUser'>, password: string): string | null {
+  const account = state.accounts.find((a) => a.username === state.sessionUser) ?? state.accounts[0]
+  if (account && account.password === undefined) {
+    return 'Tài khoản này đăng nhập bằng Google nên không có mật khẩu. Bố mẹ hãy gỡ máy này trong trang của bố mẹ, mục Chính sách.'
+  }
+  return account?.password === password ? null : 'Mật khẩu chưa đúng.'
 }
 
 /** "https://Game.Example:8080/abc?x=1" -> "game.example". Phụ huynh hay dán cả địa chỉ, nên ta chỉ giữ tên miền. */

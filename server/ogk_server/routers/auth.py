@@ -73,6 +73,29 @@ def _second_factor(db: Session, ctx: AppContext, account: Account, code: str | N
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_wrong", "message": "Mã không đúng hoặc đã dùng rồi. Chờ mã 6 số mới, hoặc dùng một mã dự phòng chưa dùng."})
 
 
+def confirm_parent_on_child_device(db: Session, ctx: AppContext, account: Account, password: str, totp_code: str | None) -> None:
+    """Đúng là phụ huynh đang ngồi ở máy trẻ (đề F4.5): kiểm mật khẩu và mã hai bước, tối đa 5 lần sai trong 15 phút cho cả tài khoản.
+
+    Bộ đếm tách khỏi bộ đếm đăng nhập: ai đó gõ bừa trên máy trẻ không khóa được phụ huynh ra khỏi trang của mình.
+    Mọi lần sai trả 400, không trả 401 hay 403: agent hiểu hai mã đó là "token hỏng" và "máy đã ngừng được quản lý"."""
+    if account.password_hash is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Tài khoản này đăng nhập bằng Google nên không có mật khẩu. Bố mẹ hãy gỡ máy này trong trang của bố mẹ, mục Chính sách.",
+        )
+    key = f"uninstall:{account.id}"
+    if ctx.login_failures.blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.")
+    if not verify_password(password, account.password_hash):
+        ctx.login_failures.hit(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mật khẩu chưa đúng.")
+    try:
+        _second_factor(db, ctx, account, totp_code, key)
+    except HTTPException as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, error.detail) from None
+    ctx.login_failures.reset(key)
+
+
 def _token(db: Session, ctx: AppContext, account: Account, response: Response, *, created: bool = False) -> TokenOut:
     """Mở phiên mới (đề F5.2): cookie HttpOnly cho web, kèm mã phiên trong thân cho công cụ gọi bằng Bearer."""
     token, csrf = sessions.start(db, ctx, account, response)
@@ -126,7 +149,12 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db), ctx:
 
 @router.post("/google", response_model=TokenOut)
 def google(body: GoogleIn, response: Response, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
-    """Đăng nhập bằng Google. Bản thật phải kiểm tra id_token do Google ký; bản này tin email gửi lên (chỉ để thử)."""
+    """Đăng nhập bằng Google, giả lập: tin email gửi lên. Chưa kiểm id_token do Google ký thì chỉ được dùng ở chế độ phát triển,
+    nếu không ai biết email của phụ huynh cũng vào được tài khoản."""
+    if not ctx.settings.dev_mode:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Máy chủ này chưa hỗ trợ đăng nhập bằng Google. Hãy dùng số điện thoại hoặc tên đăng nhập và mật khẩu."
+        )
     account = db.scalars(select(Account).where(Account.google_email == body.email)).first()
     if account is not None:
         key = body.email

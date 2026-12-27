@@ -55,6 +55,8 @@ export function describeParentAction(entry: AuditEntry): ParentActionView {
       return { text: 'Bố mẹ thu hồi đồng thuận', icon: ShieldCheck, tile: GREEN, detail }
     case 'Gỡ thiết bị':
       return { text: 'Bố mẹ gỡ một thiết bị khỏi tài khoản', icon: Trash2, tile: RED, detail }
+    case 'Gỡ app bằng mật khẩu phụ huynh':
+      return { text: 'Bố mẹ gỡ app trên máy của bạn bằng mật khẩu', icon: Trash2, tile: RED, detail }
     case 'Sửa thông tin trẻ':
       return { text: 'Bố mẹ sửa thông tin của bạn', icon: Eye, tile: BLUE, detail }
     case 'Giao nhiệm vụ':

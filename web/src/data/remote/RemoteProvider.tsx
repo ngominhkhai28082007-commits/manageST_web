@@ -292,10 +292,18 @@ export function RemoteProvider({ kind, children }: { kind: Kind; children: React
     [accept],
   )
 
+  const uninstallByParent = useCallback(
+    async (password: string, totpCode?: string) => {
+      await api('POST', '/devices/self/uninstall-by-parent', { token, body: { password, ...(totpCode ? { totpCode } : {}) } })
+      await sync()
+    },
+    [token, sync],
+  )
+
   const store = useMemo(() => ({ state, dispatch }), [state, dispatch])
   const remote = useMemo<Remote>(
-    () => ({ kind, signIn, signOut, pair, forgetDevice: signOut, paired: creds !== null, agentOnline }),
-    [kind, signIn, signOut, pair, creds, agentOnline],
+    () => ({ kind, signIn, signOut, pair, forgetDevice: signOut, uninstallByParent, paired: creds !== null, agentOnline }),
+    [kind, signIn, signOut, pair, uninstallByParent, creds, agentOnline],
   )
 
   if (token && !ready) {

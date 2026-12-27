@@ -121,6 +121,7 @@ Mọi lỗi trả về dạng `{"detail": ...}`. Phụ huynh dùng phiên phía 
 | `/audit`, `/audit/views` | nhật ký phân trang; trẻ xem những lần phụ huynh đụng tới dữ liệu | phụ huynh; agent |
 | `/sync/parent`, `/sync/device` | "Ảnh chụp trạng thái" đúng hình dạng AppState của web; phụ huynh mặc định nhận 7 ngày sử dụng (`?usageDays=`), trẻ nhận 30 ngày | web phụ huynh; web máy trẻ |
 | `POST /devices/self/uninstall` | trẻ tự gỡ app, máy ngừng được quản lý ngay | máy trẻ |
+| `POST /devices/self/uninstall-by-parent` | phụ huynh gõ mật khẩu (và mã hai bước) trên máy trẻ để gỡ; sai trả 400, quá 5 lần trả 429 | máy trẻ |
 | `/ws/agent` | WebSocket báo "có lệnh mới" tới agent | agent |
 
 ## Những điều được bảo đảm trong mã (Quy định 4)

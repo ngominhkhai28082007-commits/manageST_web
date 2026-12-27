@@ -75,6 +75,11 @@ class FakeClient:
         if self.uninstall_error:
             raise self.uninstall_error
 
+    async def uninstall_by_parent(self, password: str, totp_code: str | None) -> None:
+        self.calls.append(("uninstall-by-parent", password, totp_code))
+        if self.uninstall_error:
+            raise self.uninstall_error
+
 
 class FakeSensor:
     def sample(self) -> Sample:
@@ -316,6 +321,53 @@ async def test_uninstalling_works_even_when_the_server_cannot_be_reached(api: Lo
         reply = await client.post("/uninstall")
     assert reply.json() == {"informedServer": False}
     assert agent.store.state == "unpaired"
+
+
+# ---- phụ huynh gỡ bằng mật khẩu ngay trên máy trẻ (đề F4.5) -------------------------------------------------------
+
+
+async def test_the_parents_password_goes_to_the_server_and_a_yes_wipes_the_machine(api: LocalApi, agent: Agent, server: FakeClient) -> None:
+    agent.meter.record("chrome", 600)
+    async with http(api) as client:
+        reply = await client.post("/uninstall/parent", json={"password": "matkhau123"})
+    assert reply.status_code == 200
+    assert ("uninstall-by-parent", "matkhau123", None) in server.calls
+    assert agent.store.state == "unpaired" and agent.store.credentials() is None and agent.meter.used_minutes() == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (ApiError(400, "Mật khẩu chưa đúng."), 400, None),
+        (ApiError(400, "Nhập mã 6 số.", code="totp_required"), 400, "totp_required"),
+        (ApiError(429, "Nhập sai quá nhiều lần."), 429, None),
+        (Unreachable("mất mạng"), 503, None),  # không hỏi được máy chủ thì không biết mật khẩu đúng hay sai: không gỡ
+    ],
+)
+async def test_nothing_is_removed_until_the_server_says_the_password_is_right(
+    api: LocalApi, agent: Agent, server: FakeClient, error: Exception, status: int, code: str | None
+) -> None:
+    server.uninstall_error = error
+    async with http(api) as client:
+        reply = await client.post("/uninstall/parent", json={"password": "sai", "totpCode": "123456"})
+    assert reply.status_code == status and reply.json().get("code") == code
+    assert ("uninstall-by-parent", "sai", "123456") in server.calls
+    assert agent.store.state == "active"
+
+
+@pytest.mark.parametrize("body", [{}, {"password": ""}, {"password": 5}, {"password": "x" * 1001}, {"password": "x", "totpCode": 1}, {"password": "x", "la": 1}, []])
+async def test_a_malformed_parent_uninstall_never_reaches_the_server(api: LocalApi, server: FakeClient, body: object) -> None:
+    async with http(api) as client:
+        assert (await client.post("/uninstall/parent", json=body)).status_code == 422
+    assert server.calls == []
+
+
+async def test_the_parents_password_is_never_written_to_the_log(api: LocalApi, server: FakeClient, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("DEBUG")
+    server.uninstall_error = RuntimeError("lỗi lạ")
+    async with http(api) as client:
+        assert (await client.post("/uninstall/parent", json={"password": "bi-mat-cua-me"})).status_code == 500
+    assert "bi-mat-cua-me" not in caplog.text
 
 
 # ---- Tray gửi mẫu cảm biến (lát 4, C1) ---------------------------------------------------------------------------

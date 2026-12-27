@@ -16,6 +16,7 @@ import type { Device } from '../../data/types.ts'
 import { useStore } from '../../data/useStore.ts'
 import { formatClock, formatDate } from '../../lib/time.ts'
 import { ChildWindow } from '../ChildWindow.tsx'
+import { ParentUninstallForm } from './ParentUninstallForm.tsx'
 
 type Props = {
   device: Device
@@ -24,7 +25,7 @@ type Props = {
   readOnly?: boolean
 }
 
-type Confirm = 'revoke' | 'uninstall' | null
+type Confirm = 'revoke' | 'uninstall' | 'parent' | null
 
 /**
  * Chính sách nhìn từ phía trẻ. Đây là cách trẻ dừng việc quản lý bất cứ lúc nào, không bị che giấu (Quy định 4):
@@ -95,6 +96,15 @@ export function ChildPolicyWindow({ device, onClose, readOnly = false }: Props) 
                 </Button>
               </div>
             )}
+            {active && (
+              <button
+                type="button"
+                onClick={() => setConfirm('parent')}
+                className="mt-3 rounded-md text-[13px] font-semibold text-primary underline underline-offset-4"
+              >
+                Bố mẹ gỡ app bằng mật khẩu
+              </button>
+            )}
           </Panel>
         )}
 
@@ -158,6 +168,10 @@ export function ChildPolicyWindow({ device, onClose, readOnly = false }: Props) 
         }
       >
         App sẽ ngừng ghi dữ liệu ngay và biến khỏi máy này. Bố mẹ sẽ được báo là máy đã gỡ app. Dữ liệu cũ tự xóa sau tối đa 90 ngày.
+      </Dialog>
+
+      <Dialog open={confirm === 'parent'} onClose={() => setConfirm(null)} title="Bố mẹ gỡ app khỏi máy này">
+        <ParentUninstallForm device={device} onCancel={() => setConfirm(null)} onDone={onClose} />
       </Dialog>
     </ChildWindow>
   )

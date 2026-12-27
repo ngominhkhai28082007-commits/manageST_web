@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import random
 import secrets
 import socket
 import struct
@@ -116,6 +117,12 @@ Decide = Callable[[Query, bytes], bytes | None]
 Rewrite = Callable[[Query], str | None]
 
 
+def candidate_ports(tries: int = 50) -> list[int]:
+    """Các cổng để thử mở cả UDP lẫn TCP cùng số. Không xin hệ điều hành (cổng 0): Windows cấp cổng liền nhau từ 49152 trở lên,
+    còn Hyper-V và WSL giữ riêng từng dải hàng trăm cổng ở đó, nên thử lại vẫn rơi vào cùng một dải bị cấm."""
+    return random.sample(range(20000, 49152), tries)
+
+
 class DnsProxy:
     def __init__(self, upstreams: list[tuple[str, int]], *, host: str = "127.0.0.1", port: int = 53, decide: Decide | None = None,
                  rewrite: Rewrite | None = None, timeout: float = UPSTREAM_TIMEOUT, probe_timeout: float = PROBE_TIMEOUT) -> None:
@@ -169,11 +176,12 @@ class DnsProxy:
             await self._open_udp()
             self._tcp = await asyncio.start_server(self._serve_tcp, self.host, self.port)
             return
-        # Cổng 0 (test): xin cổng TCP trước rồi mở UDP cùng số. Windows giữ riêng nhiều dải cổng TCP (Hyper-V, WSL), nên cổng UDP
-        # hệ điều hành cấp hay rơi vào dải TCP bị cấm; chiều ngược lại hiếm khi vướng.
-        for _ in range(50):
-            self._tcp = await asyncio.start_server(self._serve_tcp, self.host, 0)
-            self.port = self._tcp.sockets[0].getsockname()[1]
+        for port in candidate_ports():  # cổng 0: test và công cụ đo
+            try:
+                self._tcp = await asyncio.start_server(self._serve_tcp, self.host, port)
+            except OSError:
+                continue
+            self.port = port
             try:
                 await self._open_udp()
                 return
