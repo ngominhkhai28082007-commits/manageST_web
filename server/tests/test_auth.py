@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
+from ogk_server.clock import Clock
+from ogk_server.db import make_engine
+from ogk_server.main import create_app
+
+from .conftest import make_settings
 from .helpers import bearer, register
 
 
@@ -102,6 +109,20 @@ def test_google_accounts_have_no_password_and_cannot_log_in_with_one(client):
     assert client.post("/auth/login", json={"id": "a@gmail.com", "password": "bat-ky-gi-8-ky-tu"}).status_code == 401
 
 
+def test_outside_dev_mode_knowing_a_google_email_is_not_enough_to_sign_in(clock):
+    """Máy chủ chưa kiểm id_token do Google ký, nên khi chạy thật phải từ chối: nếu không, ai biết email cũng vào được tài khoản."""
+    engine = make_engine("sqlite:///:memory:")
+    body = {"email": "me@example.com", "create": True}
+    with TestClient(create_app(make_settings(), Clock("Asia/Ho_Chi_Minh", now_fn=lambda: clock.now), engine)) as dev:
+        assert dev.post("/auth/google", json=body).status_code == 200  # tài khoản có sẵn từ lúc chạy thử
+    with TestClient(create_app(make_settings(dev_mode=False), Clock("Asia/Ho_Chi_Minh", now_fn=lambda: clock.now), engine)) as real:
+        for attempt in (body, {"email": "me@example.com"}, {"email": "nguoi-moi@example.com", "create": True}):
+            refused = real.post("/auth/google", json=attempt)
+            assert refused.status_code == 403
+            assert "Google" in refused.json()["detail"]
+            assert not refused.cookies
+
+
 def test_forgot_password_flow_and_old_sessions_are_logged_out(client):
     old = register(client)
     r = client.post("/auth/password/forgot", json={"id": "an.me"})
@@ -148,15 +169,7 @@ def test_otp_is_locked_after_too_many_wrong_guesses_and_expires(client, clock, a
 
 
 def test_production_mode_never_returns_the_otp(app):
-    from fastapi.testclient import TestClient
-
-    from ogk_server.config import Settings
-    from ogk_server.db import make_engine
-    from ogk_server.main import create_app
-
-    from .conftest import make_settings
-
-    settings: Settings = make_settings(dev_mode=False)
+    settings = make_settings(dev_mode=False)
     with TestClient(create_app(settings, engine=make_engine(settings.database_url))) as c:
         register(c)
         assert "devCode" not in c.post("/auth/password/forgot", json={"id": "an.me"}).json()

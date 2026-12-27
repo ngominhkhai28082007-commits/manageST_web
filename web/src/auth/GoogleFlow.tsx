@@ -42,6 +42,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
       return
     }
     setEmail(chosen)
+    setError(undefined)
     setLoading(true)
     // Chưa có tài khoản dùng email này thì hỏi có muốn tạo không (create=false chỉ đăng nhập, không tự tạo).
     const result = await auth.google(chosen, false)
@@ -142,6 +143,11 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
     )
   }
 
+  const pick = (useOther: boolean) => {
+    setOther(useOther)
+    setError(undefined)
+  }
+
   return (
     <Dialog
       open
@@ -164,7 +170,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
       <p className="mt-3 text-xs">Chọn tài khoản để tiếp tục với Giờ Xanh</p>
       <div role="radiogroup" aria-label="Tài khoản Google" className="mt-2 flex flex-col gap-2 text-ink">
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
-          <input type="radio" name="g" checked={!other} onChange={() => setOther(false)} className="size-4 accent-primary" />
+          <input type="radio" name="g" checked={!other} onChange={() => pick(false)} className="size-4 accent-primary" />
           <Avatar name="Tên phụ huynh" tone="blue" size="sm" />
           <span className="text-sm">
             <b className="block">Tên phụ huynh</b>
@@ -172,7 +178,7 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
           </span>
         </label>
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
-          <input type="radio" name="g" checked={other} onChange={() => setOther(true)} className="size-4 accent-primary" />
+          <input type="radio" name="g" checked={other} onChange={() => pick(true)} className="size-4 accent-primary" />
           <span className="text-sm font-semibold">Sử dụng tài khoản khác</span>
         </label>
         {other && (
@@ -190,6 +196,11 @@ export function GoogleFlow({ onClose }: { onClose: () => void }) {
           />
         )}
       </div>
+      {!other && error && (
+        <p role="alert" className="mt-2 text-[13px] text-danger">
+          {error}
+        </p>
+      )}
     </Dialog>
   )
 }

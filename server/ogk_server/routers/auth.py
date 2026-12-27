@@ -126,7 +126,12 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db), ctx:
 
 @router.post("/google", response_model=TokenOut)
 def google(body: GoogleIn, response: Response, db: Session = Depends(get_db), ctx: AppContext = Depends(get_ctx)) -> TokenOut:
-    """Đăng nhập bằng Google. Bản thật phải kiểm tra id_token do Google ký; bản này tin email gửi lên (chỉ để thử)."""
+    """Đăng nhập bằng Google, giả lập: tin email gửi lên. Chưa kiểm id_token do Google ký thì chỉ được dùng ở chế độ phát triển,
+    nếu không ai biết email của phụ huynh cũng vào được tài khoản."""
+    if not ctx.settings.dev_mode:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Máy chủ này chưa hỗ trợ đăng nhập bằng Google. Hãy dùng số điện thoại hoặc tên đăng nhập và mật khẩu."
+        )
     account = db.scalars(select(Account).where(Account.google_email == body.email)).first()
     if account is not None:
         key = body.email

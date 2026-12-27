@@ -38,7 +38,7 @@ class Settings:
     offline_after_seconds: int = field(default_factory=lambda: int(os.environ.get("OGK_OFFLINE_AFTER_SECONDS", "180")))
     #: Giới hạn tần suất: tối đa bao nhiêu yêu cầu mỗi phút cho mỗi địa chỉ IP. 0 là tắt.
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.environ.get("OGK_RATE_LIMIT_PER_MINUTE", "300")))
-    #: Chế độ phát triển: trả mã OTP trong phản hồi để thử mà không cần SMS thật. KHÔNG bật khi chạy thật.
+    #: Chế độ phát triển: trả mã OTP trong phản hồi để thử mà không cần SMS thật, và cho đăng nhập Google giả lập. KHÔNG bật khi chạy thật.
     dev_mode: bool = field(default_factory=lambda: _bool("OGK_DEV_MODE", False))
     #: Cookie phiên có cờ Secure (chỉ gửi qua HTTPS). None: bật khi chạy thật, tắt ở chế độ phát triển (http://localhost).
     cookie_secure_setting: bool | None = field(
