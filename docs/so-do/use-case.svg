@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 940" width="1200" height="940" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1200" height="940" fill="#fff"/>
+<text x="600" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#0F1F33">Sơ đồ use case của Giờ Xanh</text>
+<rect x="185" y="58" width="830" height="866" rx="14" fill="#F7FAFD" stroke="#667588" stroke-width="2"/>
+<text x="600" y="86" text-anchor="middle" font-size="16" font-weight="700" fill="#0F1F33">Hệ thống Giờ Xanh</text>
+<line x1="160" y1="145" x2="206" y2="145" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="249" x2="206" y2="249" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="353" x2="206" y2="353" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="457" x2="206" y2="457" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="561" x2="206" y2="561" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="665" x2="206" y2="665" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="769" x2="206" y2="769" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="197" x2="488" y2="197" stroke="#667588" stroke-width="1.6"/>
+<line x1="712" y1="197" x2="1040" y2="197" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="405" x2="488" y2="405" stroke="#667588" stroke-width="1.6"/>
+<line x1="712" y1="405" x2="1040" y2="405" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="613" x2="488" y2="613" stroke="#667588" stroke-width="1.6"/>
+<line x1="712" y1="613" x2="1040" y2="613" stroke="#667588" stroke-width="1.6"/>
+<line x1="994" y1="301" x2="1040" y2="301" stroke="#667588" stroke-width="1.6"/>
+<line x1="994" y1="509" x2="1040" y2="509" stroke="#667588" stroke-width="1.6"/>
+<line x1="994" y1="717" x2="1040" y2="717" stroke="#667588" stroke-width="1.6"/>
+<line x1="160" y1="145" x2="160" y2="769" stroke="#667588" stroke-width="1.6"/>
+<line x1="118" y1="457" x2="160" y2="457" stroke="#667588" stroke-width="1.6"/>
+<line x1="1040" y1="197" x2="1040" y2="717" stroke="#667588" stroke-width="1.6"/>
+<line x1="1082" y1="457" x2="1040" y2="457" stroke="#667588" stroke-width="1.6"/>
+<line x1="1082" y1="850" x2="994" y2="850" stroke="#667588" stroke-width="1.6"/>
+<ellipse cx="318" cy="145" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="127" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC01</text><text x="318" y="147" text-anchor="middle" font-size="15" fill="#0F1F33">Đăng ký, đăng nhập,</text><text x="318" y="166" text-anchor="middle" font-size="15" fill="#0F1F33">xác thực hai bước</text>
+<ellipse cx="318" cy="249" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC03</text><text x="318" y="251" text-anchor="middle" font-size="15" fill="#0F1F33">Đặt quota</text><text x="318" y="270" text-anchor="middle" font-size="15" fill="#0F1F33">và lịch tuần</text>
+<ellipse cx="318" cy="353" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="335" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC04</text><text x="318" y="355" text-anchor="middle" font-size="15" fill="#0F1F33">Đặt quy tắc ứng dụng</text><text x="318" y="374" text-anchor="middle" font-size="15" fill="#0F1F33">và tên miền</text>
+<ellipse cx="318" cy="457" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="439" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC05</text><text x="318" y="459" text-anchor="middle" font-size="15" fill="#0F1F33">Xử lý yêu cầu</text><text x="318" y="478" text-anchor="middle" font-size="15" fill="#0F1F33">của trẻ</text>
+<ellipse cx="318" cy="561" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="543" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC07</text><text x="318" y="563" text-anchor="middle" font-size="15" fill="#0F1F33">Khóa ngay, tạm nghỉ,</text><text x="318" y="582" text-anchor="middle" font-size="15" fill="#0F1F33">cho thêm giờ</text>
+<ellipse cx="318" cy="665" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="647" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC08</text><text x="318" y="667" text-anchor="middle" font-size="15" fill="#0F1F33">Xem và tải báo cáo,</text><text x="318" y="686" text-anchor="middle" font-size="15" fill="#0F1F33">nhật ký</text>
+<ellipse cx="318" cy="769" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="318" y="751" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC09</text><text x="318" y="771" text-anchor="middle" font-size="15" fill="#0F1F33">Xóa dữ liệu</text><text x="318" y="790" text-anchor="middle" font-size="15" fill="#0F1F33">hoặc tài khoản</text>
+<ellipse cx="600" cy="197" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="600" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC02</text><text x="600" y="199" text-anchor="middle" font-size="15" fill="#0F1F33">Ghép nối thiết bị,</text><text x="600" y="218" text-anchor="middle" font-size="15" fill="#0F1F33">hai bên cùng đồng ý</text>
+<ellipse cx="600" cy="405" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="600" y="387" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC06</text><text x="600" y="407" text-anchor="middle" font-size="15" fill="#0F1F33">Giao và làm nhiệm vụ</text><text x="600" y="426" text-anchor="middle" font-size="15" fill="#0F1F33">có thưởng giờ</text>
+<ellipse cx="600" cy="613" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="600" y="595" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC10</text><text x="600" y="615" text-anchor="middle" font-size="15" fill="#0F1F33">Thu hồi đồng thuận</text><text x="600" y="634" text-anchor="middle" font-size="15" fill="#0F1F33">hoặc gỡ app</text>
+<ellipse cx="882" cy="301" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="882" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC11</text><text x="882" y="303" text-anchor="middle" font-size="15" fill="#0F1F33">Xem giờ còn lại,</text><text x="882" y="322" text-anchor="middle" font-size="15" fill="#0F1F33">nhận lời nhắc</text>
+<ellipse cx="882" cy="509" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="882" y="491" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC12</text><text x="882" y="511" text-anchor="middle" font-size="15" fill="#0F1F33">Xin thêm giờ, xin mở</text><text x="882" y="530" text-anchor="middle" font-size="15" fill="#0F1F33">ứng dụng, trang web</text>
+<ellipse cx="882" cy="717" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="882" y="699" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC13</text><text x="882" y="719" text-anchor="middle" font-size="15" fill="#0F1F33">Xem Màn hình</text><text x="882" y="738" text-anchor="middle" font-size="15" fill="#0F1F33">minh bạch</text>
+<ellipse cx="882" cy="850" rx="112" ry="43" fill="#EAF2FC" stroke="#2463BC" stroke-width="2"/><text x="882" y="832" text-anchor="middle" font-size="12" font-weight="700" fill="#2463BC">UC14</text><text x="882" y="852" text-anchor="middle" font-size="15" fill="#0F1F33">Xem danh sách tài khoản</text><text x="882" y="871" text-anchor="middle" font-size="15" fill="#0F1F33">(chỉ số lượng)</text>
+<g stroke="#0F1F33" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="88" cy="409" r="15" fill="#fff"/><path d="M88 424V469M64 439H112M88 469L68 499M88 469L108 499"/></g><text x="88" y="523" text-anchor="middle" font-size="17" font-weight="700" fill="#0F1F33">Phụ huynh</text>
+<g stroke="#0F1F33" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="1112" cy="409" r="15" fill="#fff"/><path d="M1112 424V469M1088 439H1136M1112 469L1092 499M1112 469L1132 499"/></g><text x="1112" y="523" text-anchor="middle" font-size="17" font-weight="700" fill="#0F1F33">Trẻ</text>
+<g stroke="#0F1F33" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="1112" cy="794" r="15" fill="#fff"/><path d="M1112 809V854M1088 824H1136M1112 854L1092 884M1112 854L1132 884"/></g><text x="1112" y="908" text-anchor="middle" font-size="17" font-weight="700" fill="#0F1F33">Quản trị viên</text>
+</svg>

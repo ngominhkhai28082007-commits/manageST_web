@@ -379,7 +379,7 @@ Chỗ chưa đạt (ví dụ mật khẩu 12 ký tự) ghi thẳng trong file.
 Gặp hàm lạ: "em chưa đọc kỹ hàm này, em xin mở ra đọc", đừng đoán.
 
 ### Câu 74. Có bao nhiêu test?
-**Đáp:** **862** (web 226, máy chủ 218, agent 418).
+**Đáp:** **894** (web 229, máy chủ 227, agent 438, trong đó 25 kịch bản e2e).
 
 ---
 

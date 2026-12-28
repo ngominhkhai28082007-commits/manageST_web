@@ -472,7 +472,7 @@ Token đăng nhập là một **JWT** (JSON Web Token) ký bằng **HS256** (thu
 
 ### 9.5. Đăng nhập bằng Google
 
-Hiện là **giả lập**: cửa sổ "chọn tài khoản" do web vẽ, máy chủ **tin email** web gửi lên. Bản thật phải dùng **OAuth 2.0 / OpenID Connect**: trình duyệt chuyển sang trang của Google, người dùng tự đăng nhập ở đó (ứng dụng **không bao giờ thấy mật khẩu Gmail**), Google trả về một **id_token** có chữ ký của Google; máy chủ phải **kiểm tra chữ ký, người nhận (audience) và hạn** của id_token rồi mới tin email. Chưa làm bước kiểm tra này nên tính năng chỉ dùng để thử.
+Hiện là **giả lập**: cửa sổ "chọn tài khoản" do web vẽ, máy chủ **tin email** web gửi lên. Bản thật phải dùng **OAuth 2.0 / OpenID Connect**: trình duyệt chuyển sang trang của Google, người dùng tự đăng nhập ở đó (ứng dụng **không bao giờ thấy mật khẩu Gmail**), Google trả về một **id_token** có chữ ký của Google; máy chủ phải **kiểm tra chữ ký, người nhận (audience) và hạn** của id_token rồi mới tin email. Chưa làm bước kiểm tra này nên từ 27/12/2026 máy chủ chỉ cho dùng khi bật `OGK_DEV_MODE`; chạy thật thì trả 403.
 
 Với Google, quy tắc là: nếu email đã có tài khoản thì đăng nhập; nếu chưa có thì web hỏi "Tạo tài khoản bằng Google này?" và chỉ tạo khi người dùng xác nhận. Tài khoản tạo bằng Google **không có mật khẩu riêng**, nên không đăng nhập bằng mật khẩu và không dùng được "quên mật khẩu".
 
@@ -623,9 +623,9 @@ Ghi rõ để không ai hiểu nhầm:
 
 | Mục | Tình trạng |
 |---|---|
-| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Mới xong lát 1 và 2 trong 5** (thư mục `agent/`): ghép nối có đồng ý của trẻ, heartbeat, tải chính sách, đếm giờ bằng cảm biến Windows thật, sổ tay SQLite, nhận lệnh qua WebSocket, ngừng ghi khi bị thu hồi. Lát 2 thêm biểu tượng ở khay hệ thống cho trẻ (đồng hồ, xin thêm giờ, Màn hình minh bạch, thu hồi đồng thuận, gỡ). Chạy bằng dòng lệnh và **chưa chặn thật** (chỉ ghi nhật ký và báo cho trẻ). Còn: chặn thật, Windows Service, DNS Proxy. Chi tiết ở `agent/README.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
+| **OGK-Agent thật** (dịch vụ Windows, Tray UI, DNS Proxy 127.0.0.1:53, thực thi chặn) | **Đã có đủ 5 lát** (thư mục `agent/`): lõi, biểu tượng khay, chặn thật (`--enforce`), Windows Service, DNS proxy; đã cài và thử trên máy thật từ 23/11/2026. Chi tiết và giới hạn ở `agent/README.md` và `docs/ky-thuat-mang/ket-qua-chan-dns.md`. Tab máy trẻ trên web vẫn chỉ *mô phỏng* agent |
 | Gửi SMS OTP | **Chưa nối cổng SMS.** Có chế độ phát triển trả mã trong phản hồi. Phần còn lại của luồng OTP đã làm và kiểm thử |
-| Đăng nhập Google | **Giả lập.** Máy chủ tin email gửi lên, chưa kiểm tra `id_token` do Google ký |
+| Đăng nhập Google | **Giả lập.** Máy chủ tin email gửi lên, chưa kiểm tra `id_token` do Google ký, nên chỉ dùng được khi bật `OGK_DEV_MODE`; chạy thật thì từ chối (403) |
 | Phiên phụ huynh | **Đã làm 22/11/2026:** cookie HttpOnly, chống CSRF, đăng xuất hủy phiên phía máy chủ |
 | Token WebSocket đặt trên địa chỉ | Do trình duyệt không cho gắn header; chạy thật nên dùng vé ngắn hạn dùng một lần |
 | Giới hạn tần suất nằm trong bộ nhớ | Chỉ đúng khi chạy một tiến trình. Chạy nhiều tiến trình phải chuyển bộ đếm sang nơi dùng chung |

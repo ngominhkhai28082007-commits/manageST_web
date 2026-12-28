@@ -1,8 +1,10 @@
 # Kịch bản video demo: duyệt hết tính năng của web theo checklist từ trên xuống dưới
 
-> Video do **nhóm tự quay**; file này chỉ đưa ra **kịch bản và checklist** để quay đủ mọi tính năng của web (đề yêu cầu `demo/video.mp4`, **5 đến 7 phút**, có phụ đề hoặc thuyết minh tiếng Việt).
+> **Cập nhật 28/12/2026:** thầy yêu cầu video đăng **YouTube**, **có hình sinh viên**, chỉ nộp link trong file báo cáo. File này là bản **ngắn 7 phút**. Bản **đầy đủ mọi tính năng, chia từng task** ở [`07-kich-ban-youtube.md`](07-kich-ban-youtube.md).
+
+> Video do **nhóm tự quay**; file này chỉ đưa ra **kịch bản và checklist** để quay đủ mọi tính năng của web (bản ngắn **5 đến 7 phút**, có phụ đề hoặc thuyết minh tiếng Việt).
 > Mọi thao tác và tên nút dưới đây **đã được mình chạy thử trên web ở chế độ bản bấm thử** (ngày 2026-11-17, Chrome tự động hóa, địa chỉ `http://127.0.0.1:5173`). Mục 4 ghi rõ chỗ nào đã bấm đủ, chỗ nào mới mở, chỗ nào **chưa thử** (nhóm thử trước khi quay).
-> Thứ tự đi theo **thanh menu của web từ trên xuống**: trang công khai, tài khoản, tám mục của phụ huynh, rồi máy của trẻ.
+> Thứ tự đi theo **thanh menu của web từ trên xuống**: trang công khai, tài khoản, chín mục của phụ huynh, rồi máy của trẻ.
 
 ## 1. Mục tiêu và ràng buộc
 
@@ -12,7 +14,8 @@
 | Ngôn ngữ | Thuyết minh tiếng Việt, hoặc phụ đề tiếng Việt (nên có cả hai) |
 | Phạm vi | Mọi tính năng của **web**: 64 mục ở checklist (mục 4) |
 | Trung thực | Nói rõ: tab "máy trẻ" của web **mô phỏng** agent. Agent thật đã có chặn thật và DNS proxy trong mã, nhưng chỉ nói "đã chạy thử" những phần thành viên A đã kiểm trên máy thật (mục 7) |
-| Tệp nộp | `demo/video.mp4` |
+| Nộp | Link YouTube dán vào `[Dán link YouTube]` ở bìa `docs/BaoCao.docx`. Không nộp tệp video |
+| Hình sinh viên | Cả nhóm lên hình ở đầu S1 và cuối S11 |
 
 ## 2. Chuẩn bị trước khi quay
 
@@ -29,7 +32,7 @@ Tài khoản mẫu: `an.me` hoặc `0912 345 678`, mật khẩu `matkhau123`. Đ
 
 **Bố trí màn hình:** hai cửa sổ trình duyệt cạnh nhau (phím `Windows` cộng mũi tên trái hoặc phải). **Trái** là phụ huynh, **phải** là máy trẻ (`/may-tre`). Hai cửa sổ dùng chung `localStorage` nên đổi bên này thì bên kia tự cập nhật. Nên đặt thu phóng 110% cho chữ rõ; ẩn thanh dấu trang; tắt thông báo hệ thống; đóng các tab có thông tin cá nhân.
 
-**Trước mỗi lần quay thử, bấm "Đặt lại dữ liệu mẫu"** (Công cụ demo ở máy trẻ) để dữ liệu về như ban đầu.
+**Trước mỗi lần quay thử, bấm "Đặt lại dữ liệu mẫu"** (Công cụ demo ở máy trẻ) để dữ liệu về như ban đầu. Nút này cũng **đăng xuất phụ huynh**: đăng nhập lại trước khi quay tiếp.
 
 **Phần máy chủ thật (cảnh S11, tùy chọn):**
 
@@ -53,7 +56,7 @@ Tổng cộng 11 cảnh. Cột **Ưu** là mức ưu tiên khi phải cắt: **1
 
 ### S1. Giới thiệu (0:00 đến 0:25) · Ưu 1 · phủ W01 đến W04
 
-**Màn hình:** `/` (trang giới thiệu). Bấm lần lượt **Tính năng**, **Cách hoạt động**, **Minh bạch**, **Câu hỏi thường gặp** trên thanh trên cùng, rồi bấm **Đăng nhập**.
+**Mở đầu:** các thành viên lên hình, nói tên, MSSV và tên đồ án (khoảng 10 giây). **Màn hình:** `/` (trang giới thiệu). Bấm lần lượt **Tính năng**, **Cách hoạt động**, **Minh bạch**, **Câu hỏi thường gặp** trên thanh trên cùng, rồi bấm **Đăng nhập**.
 
 **Lời thuyết minh gợi ý:** "Giờ Xanh giúp phụ huynh và con cùng quản lý thời gian dùng máy tính Windows. Khác với phần mềm theo dõi lén, ở đây cần cả bố mẹ và con cùng đồng ý, con luôn thấy biểu tượng app đang chạy, và con xem lại được đúng những gì bố mẹ xem. Em xin đi qua toàn bộ chức năng của web, từ trên xuống dưới."
 
@@ -72,18 +75,18 @@ Tổng cộng 11 cảnh. Cột **Ưu** là mức ưu tiên khi phải cắt: **1
 ### S3. Ghép nối có sự đồng ý của hai bên (0:55 đến 1:40) · Ưu 1 · phủ W19, W23, W24, W49, W64
 
 1. Menu **Trẻ em và thiết bị**: chỉ hai trẻ; Bé An có máy "Đang kết nối" và máy "Đã gỡ app"; cột **Đồng thuận** ("Cả hai đã đồng ý (01/10)"). Bé Minh có máy "Chờ trẻ đồng ý".
-2. Bấm **Xem mã ghép nối** của Bé Minh: màn **Thêm thiết bị cho trẻ** (bốn bước: Thông tin trẻ, Đồng thuận, Ghép nối, Hoàn tất), mã **483 915**, "Mã có hiệu lực tới 20:40", ba dòng trạng thái (Phụ huynh đã đồng ý, Máy của trẻ nhập mã, Trẻ đã đồng ý), nút **Sao chép mã**, **Tạo mã mới**, **Hủy ghép nối**.
+2. Bấm **Xem mã ghép nối** của Bé Minh: màn **Thêm thiết bị cho trẻ** (bốn bước: Thông tin trẻ, Đồng thuận, Ghép nối, Hoàn tất), **bấm ngay Tạo mã mới** (mã mẫu `4839 15` chỉ có 6 ký tự nên máy trẻ không nhận), thấy mã 8 ký tự, "Mã có hiệu lực tới 20:40", ba dòng trạng thái (Phụ huynh đã đồng ý, Máy của trẻ nhập mã, Trẻ đã đồng ý), nút **Sao chép mã**, **Tạo mã mới**, **Hủy ghép nối**.
 3. Bấm **Mở máy của trẻ để thử (tab mới)** (hoặc mở `/may-tre/ghep-noi` ở cửa sổ phải). **Nhập mã 8 ký tự** đang hiện ở màn phụ huynh, bấm **Tiếp tục**. Dòng trạng thái bên phụ huynh đổi thành "Máy của trẻ đã nhập mã".
 4. Màn đồng thuận của trẻ: "Bố mẹ muốn quản lý thời gian dùng máy cùng bạn", hai danh sách **Bố mẹ sẽ thấy** và **Bố mẹ sẽ KHÔNG thấy**, ô **Mình đã đọc và hiểu**, nút **Không đồng ý** và **Mình đồng ý**. Tích ô rồi bấm **Mình đồng ý** → "Giờ Xanh đã được kích hoạt trên máy này".
 5. Quay lại cửa sổ phụ huynh: tự đổi thành **Đã ghép nối thành công** (Phụ huynh đồng ý 20:18, Trẻ đồng ý 20:30) **mà không tải lại trang**.
 
-**Lời thuyết minh:** "Mỗi trẻ có thể có nhiều máy, kèm trạng thái và việc hai bên đã đồng ý hay chưa. Em mở mã ghép nối: sáu số, hết hạn sau mười phút. Bên máy trẻ, trẻ nhập mã rồi đọc bố mẹ sẽ thấy gì và sẽ không thấy gì. Chỉ khi trẻ tự đồng ý, máy mới được kích hoạt. Phía phụ huynh tự cập nhật, không cần tải lại."
+**Lời thuyết minh:** "Mỗi trẻ có thể có nhiều máy, kèm trạng thái và việc hai bên đã đồng ý hay chưa. Em mở mã ghép nối: tám ký tự, hết hạn sau mười phút. Bên máy trẻ, trẻ nhập mã rồi đọc bố mẹ sẽ thấy gì và sẽ không thấy gì. Chỉ khi trẻ tự đồng ý, máy mới được kích hoạt. Phía phụ huynh tự cập nhật, không cần tải lại."
 
 ### S4. Tổng quan và Yêu cầu (1:40 đến 2:25) · Ưu 1 · phủ W10 đến W18, W25 đến W27
 
 | Thao tác | Điều cần thấy |
 |---|---|
-| Menu **Tổng quan** | Bốn thẻ (Đã dùng hôm nay 2 giờ 15 phút; Còn lại 1 giờ 45 phút; Yêu cầu chờ duyệt 4; Thiết bị trực tuyến 1 / 1); vòng **Quota hôm nay** theo bốn nhóm; **Thời gian dùng 7 ngày** ("Cả ống = quota của ngày"); **Ứng dụng dùng nhiều nhất** |
+| Menu **Tổng quan** | Năm thẻ (Đã dùng hôm nay 2 giờ 15 phút; Còn lại 1 giờ 45 phút; Yêu cầu chờ duyệt 4; Thiết bị trực tuyến 1 / 1; Bị chặn hôm nay); vòng **Quota hôm nay** theo bốn nhóm; **Thời gian dùng 7 ngày** ("Cả ống = quota của ngày"); **Ứng dụng dùng nhiều nhất** |
 | Bấm **Duyệt** ở yêu cầu "xin thêm 30 phút" | Ba nấc **Đã gửi, Máy trẻ đã nhận, Đã áp dụng** lần lượt xong; "Quota hôm nay: 4 giờ 30 phút" |
 | Bấm **Xem như trẻ** | Hộp thoại "Xem như Bé An" (bản xem trước màn hình của trẻ); bấm **Đóng** |
 | Bấm **Chọn trẻ: Bé An** và chuông "Thông báo: N yêu cầu đang chờ" | Đổi giữa hai trẻ; chuông dẫn tới mục Yêu cầu |
@@ -113,7 +116,7 @@ Tổng cộng 11 cảnh. Cột **Ưu** là mức ưu tiên khi phải cắt: **1
 
 ### S7. Báo cáo và Nhật ký truy cập (3:35 đến 4:05) · Ưu 1 · phủ W39 đến W44
 
-1. Menu **Báo cáo**: bấm **7 ngày** rồi **30 ngày**. Bốn thẻ (Tổng thời gian; Trung bình mỗi ngày, "Nhiều hơn tuần trước 15 phút"; Ngày dùng nhiều nhất; Yêu cầu xin thêm giờ), biểu đồ **Thời gian dùng theo ngày** (rê chuột vào một ống để xem chi tiết từng nhóm), vòng **Theo nhóm ứng dụng**, **Ứng dụng dùng nhiều nhất**, **Tên miền vào nhiều nhất**, danh sách yêu cầu xin thêm giờ.
+1. Menu **Báo cáo**: bấm **7 ngày** rồi **30 ngày**. Năm thẻ (Số lần bị chặn; Tổng thời gian; Trung bình mỗi ngày, "Nhiều hơn tuần trước 15 phút"; Ngày dùng nhiều nhất; Yêu cầu xin thêm giờ), biểu đồ **Thời gian dùng theo ngày** (rê chuột vào một ống để xem chi tiết từng nhóm), vòng **Theo nhóm ứng dụng**, **Ứng dụng dùng nhiều nhất**, **Tên miền vào nhiều nhất**, danh sách yêu cầu xin thêm giờ.
 2. Menu **Nhật ký truy cập**: lọc **Tất cả / Phụ huynh / Bé An / Hệ thống**; khoảng **7, 30, 90 ngày qua**; phân trang ("Trang 1 / 2 · 18 dòng"). **Chỉ vào hai dòng của phụ huynh "Xem báo cáo" và "Xem nhật ký truy cập"**.
 
 **Lời thuyết minh:** "Báo cáo bảy ngày và ba mươi ngày: tổng thời gian, trung bình, ngày dùng nhiều nhất, biểu đồ theo nhóm, ứng dụng và tên miền nhiều nhất. Nhật ký ghi mọi thay đổi và cả việc phụ huynh xem báo cáo, để trẻ thấy được."
@@ -135,7 +138,7 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 | Ở khay bấm **Xin thêm giờ**, chọn **15 phút**, lý do, bấm **Gửi yêu cầu** | "Đã gửi cho bố mẹ · Đang chờ bố mẹ trả lời..." và nút **Hủy yêu cầu** |
 | Cửa sổ phụ huynh: mục **Yêu cầu**, bấm **Duyệt 15 phút** | Máy trẻ hiện "Bố mẹ đã đồng ý · Bố mẹ cho thêm 15 phút." (phần **Còn lại hôm nay**) |
 
-**Lời thuyết minh:** "Giờ sang máy của trẻ. Biểu tượng đồng hồ ở khay cho biết còn bao lâu. Bảng Công cụ demo chỉ có ở bản bấm thử. Nhảy tới 20:50 thì có thông báo còn 10 phút là tới giờ ngủ. 21:05 máy khóa theo lịch và nói rõ vì sao. Mở Trò chơi A thì bị chặn, kèm lý do và giờ dùng lại. Vào một trang trong danh sách chặn thì không mở được, nhưng có nút xin phép. Dùng hết quota thì hiện màn hình hết giờ. Trẻ có thể xin thêm giờ, và nhận kết quả ngay khi phụ huynh duyệt. **Lưu ý: đây là mô phỏng trên web; agent thật chưa khóa máy.**"
+**Lời thuyết minh:** "Giờ sang máy của trẻ. Biểu tượng đồng hồ ở khay cho biết còn bao lâu. Bảng Công cụ demo chỉ có ở bản bấm thử. Nhảy tới 20:50 thì có thông báo còn 10 phút là tới giờ ngủ. 21:05 máy khóa theo lịch và nói rõ vì sao. Mở Trò chơi A thì bị chặn, kèm lý do và giờ dùng lại. Vào một trang trong danh sách chặn thì không mở được, nhưng có nút xin phép. Dùng hết quota thì hiện màn hình hết giờ. Trẻ có thể xin thêm giờ, và nhận kết quả ngay khi phụ huynh duyệt. **Đây là mô phỏng trên web; ứng dụng thật trên Windows em chiếu ở phần cuối.**"
 
 ### S9. Màn hình minh bạch, Chính sách của trẻ, thu hồi (5:05 đến 5:50) · Ưu 1 · phủ W58 đến W61
 
@@ -144,13 +147,13 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 3. **Thu hồi:** ở cửa sổ phụ huynh, mục **Yêu cầu**, bấm **Xác nhận thu hồi** (yêu cầu thu hồi của trẻ có sẵn trong dữ liệu mẫu). Máy trẻ hiện **"Đã thu hồi đồng thuận · Bố mẹ đã xác nhận thu hồi. Giờ Xanh đã ngừng ghi dữ liệu trên máy này. Dữ liệu cũ tự xóa sau tối đa 90 ngày."**
 4. Bấm **Đặt lại dữ liệu mẫu** để quay tiếp.
 
-> **Hai nút chỉ thấy được khi KHÔNG có yêu cầu thu hồi đang chờ:** **Gửi yêu cầu thu hồi** (hộp thoại "Gửi yêu cầu thu hồi đồng thuận?", có ô lời nhắn, ghi "Bố mẹ chỉ xác nhận, không từ chối được") và **Gỡ app** (hộp thoại "Gỡ app khỏi máy này?"). Trong dữ liệu mẫu đã có sẵn một yêu cầu thu hồi đang chờ nên hai nút này **bị ẩn**. Muốn quay chúng: dùng **chế độ máy chủ thật** (mục S11, máy mới ghép nối) hoặc nói bằng lời và chiếu mục "Bạn muốn dừng?" của Chính sách.
+> **Hai nút chỉ thấy được khi KHÔNG có yêu cầu thu hồi đang chờ:** **Gửi yêu cầu thu hồi** (hộp thoại "Gửi yêu cầu thu hồi đồng thuận?", có ô lời nhắn, ghi "Bố mẹ chỉ xác nhận, không từ chối được") và **Gỡ app** (hộp thoại "Gỡ app khỏi máy này?"). Trong dữ liệu mẫu đã có sẵn một yêu cầu thu hồi đang chờ nên hai nút này **bị ẩn**. Muốn quay chúng ở bản bấm thử: ghép nối máy của Bé Minh (S3) rồi mở `/may-tre?may=device-minh-pc`; ở đó còn có **Bố mẹ gỡ app bằng mật khẩu**. Không thì nói bằng lời và chiếu mục "Bạn muốn dừng?" của Chính sách.
 
 **Lời thuyết minh:** "Màn hình minh bạch cho trẻ xem đúng dữ liệu bố mẹ xem, kể cả danh sách những lần bố mẹ đã xem. Trong Chính sách, trẻ thấy bố mẹ thấy gì, không thấy gì, và có hai lựa chọn: gửi yêu cầu thu hồi hoặc tự gỡ app. Khi phụ huynh xác nhận thu hồi, máy trẻ ngừng ghi ngay."
 
 ### S10. Cài đặt và đồng thuận của phụ huynh, xóa dữ liệu (5:50 đến 6:20) · Ưu 2 · phủ W20 đến W22, W45 đến W48
 
-1. Menu **Cài đặt và đồng thuận**: mục lục bảy phần; bảng **Dữ liệu thu thập** (cột Dữ liệu, Dùng để làm gì, Ai xem được); **Dữ liệu không thu thập**; **Lưu trữ và bảo mật** ("Dữ liệu lưu 90 ngày, sau đó tự xóa"); **Quyền của trẻ**; **Thu hồi và gỡ app**; **Thiết bị của Bé An** với hai nút **Thu hồi đồng thuận** và **Gỡ thiết bị**; **Lịch sử đồng thuận** (hai dòng, bản 1.0).
+1. Menu **Cài đặt và đồng thuận**: mục lục bảy phần; bảng **Dữ liệu thu thập** (cột Dữ liệu, Dùng để làm gì, Ai xem được); **Dữ liệu không thu thập**; **Lưu trữ và bảo mật** ("Dữ liệu lưu 90 ngày, sau đó tự xóa"); **Quyền của trẻ**; **Thu hồi và gỡ app**; **Thiết bị của Bé An** với hai nút **Thu hồi đồng thuận** và **Gỡ thiết bị**; **Lịch sử đồng thuận** (hai dòng, bản 1.2).
 2. Menu **Trẻ em và thiết bị**: bấm **Sửa** (đổi tên hoặc năm sinh, việc này được ghi nhật ký để trẻ thấy); bấm **Xóa toàn bộ dữ liệu**: hộp thoại "Xóa toàn bộ dữ liệu của Bé An?... **Vẫn được giữ: quota, lịch tuần, danh sách ứng dụng và tên miền, nhật ký truy cập.** Bé An sẽ thấy việc xóa này trong nhật ký và Màn hình minh bạch." Bấm nút xóa; thấy "Chưa có dữ liệu để xóa."; sang máy trẻ mở **Màn hình minh bạch**: **0 phút** và dòng "**Bố mẹ xóa toàn bộ dữ liệu của bạn**".
 
 **Lời thuyết minh:** "Phụ huynh có mục Cài đặt và đồng thuận nêu rõ dữ liệu thu thập, mục đích, ai xem được, thời hạn chín mươi ngày và lịch sử đồng thuận của hai bên. Nút Xóa toàn bộ dữ liệu xóa trên máy chủ và máy trẻ; trẻ thấy việc xóa trong Màn hình minh bạch."
@@ -159,10 +162,11 @@ Chuyển sang cửa sổ phải, `/may-tre`.
 
 1. **Máy chủ thật** (đã chuẩn bị ở mục 2): đăng ký tài khoản mới, thêm thiết bị, ghép nối ở tab thứ hai, "Công cụ demo" bấm **Cộng 15 phút sử dụng**, ở máy trẻ **Xin thêm giờ**, phụ huynh **Duyệt**: máy trẻ nhận **sau khoảng một giây** nhờ WebSocket. (Tab nền có thể chậm tới ~10 giây: để tab đang quay ở phía trước.)
 2. **Agent Windows thật** (ngắn, vài giây): ở cửa sổ dòng lệnh, chiếu `python -m ogk_agent status` hoặc cửa sổ Tray, nói "ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến Windows thật, biểu tượng ở khay". Nếu A đã cài dịch vụ xong: chiếu thêm `sc query GioXanhAgent` (RUNNING) và ảnh `nslookup` tên bị chặn ra `Non-existent domain` (xem mục 7).
-3. **Test:** chiếu ba dòng tổng kết `220 passed`, `207 passed`, `413 passed` (tổng 840).
-4. **Kết luận thẳng thắn** (đọc to, chọn câu đúng với thực tế lúc quay): nếu **chưa** thử trên máy thật: "Agent đã có mã chặn thật, dịch vụ Windows và DNS proxy, nhưng nhóm chưa thử trên máy thật." Nếu **đã** thử: "Nhóm đã thử trên máy thật; giới hạn còn lại là ..." (nêu giới hạn từ phần A và B).
+3. **Test:** chiếu ba dòng tổng kết `229 passed`, `227 passed`, `438 passed` (tổng 894; nếu lúc quay ra số khác thì đọc theo màn hình).
+4. **Kết luận thẳng thắn** (đọc to): "Nhóm đã cài và thử trên máy Windows thật, và thử giữa hai máy qua Wi-Fi. Chưa thử trên máy thật: khóa khi hết quota, khởi động từ USB và gỡ dịch vụ. VPN vượt được bộ lọc tên miền." Bỏ mục nào đã thử được trước khi quay.
+5. **Kết thúc:** các thành viên lên hình, nói phần mình phụ trách và cảm ơn thầy.
 
-**Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows có đủ năm lát: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, chặn thật, dịch vụ Windows và DNS proxy. Nhóm có bảy trăm chín mươi test đều đạt. Phần nhóm nói thẳng: [điền theo thực tế đã thử trên máy thật, xem câu kết luận ở bước 4]."
+**Lời thuyết minh:** "Ngoài chế độ mô phỏng, web nối được máy chủ thật: bấm duyệt thì máy trẻ nhận sau khoảng một giây nhờ WebSocket. Agent Windows có đủ năm lát: ghép nối có đồng ý của trẻ, đếm giờ bằng cảm biến thật, chặn thật, dịch vụ Windows và DNS proxy. Nhóm có tám trăm chín mươi bốn test đều đạt. Phần nhóm nói thẳng: VPN vượt được bộ lọc tên miền, và việc khóa máy khi hết quota chưa thử trên máy thật."
 
 ## 4. Checklist tính năng của web, từ trên xuống dưới
 
@@ -186,7 +190,7 @@ Tích vào cột **Đã quay** khi video có cảnh tương ứng. Cột **Đã 
 
 | ID | Tính năng | Ở đâu | Cảnh | Đã thử | Đã quay |
 |---|---|---|---|---|---|
-| W10 | Bốn thẻ số liệu (đã dùng, còn lại, yêu cầu chờ duyệt, thiết bị trực tuyến) | `/phu-huynh/tong-quan` | S4 | Đủ | [ ] |
+| W10 | Năm thẻ số liệu (đã dùng, còn lại, yêu cầu chờ duyệt, thiết bị trực tuyến, bị chặn) | `/phu-huynh/tong-quan` | S4 | Đủ | [ ] |
 | W11 | Yêu cầu xin thêm giờ: **Duyệt**, **Từ chối**; ba nấc lệnh; **Gửi lại** khi thất bại | Tổng quan | S4 | Đủ (Gửi lại: Chưa) | [ ] |
 | W12 | Vòng **Quota hôm nay** theo bốn nhóm | Tổng quan | S4 | Đủ | [ ] |
 | W13 | Ống **Thời gian dùng 7 ngày** | Tổng quan | S4 | Đủ | [ ] |
@@ -230,7 +234,7 @@ Tích vào cột **Đã quay** khi video có cảnh tương ứng. Cột **Đã 
 
 | ID | Tính năng | Ở đâu | Cảnh | Đã thử | Đã quay |
 |---|---|---|---|---|---|
-| W39 | **7 ngày / 30 ngày** và bốn thẻ tóm tắt | `/phu-huynh/bao-cao` | S7 | Đủ | [ ] |
+| W39 | **7 ngày / 30 ngày** và năm thẻ tóm tắt | `/phu-huynh/bao-cao` | S7 | Đủ | [ ] |
 | W40 | Ống xếp chồng **Thời gian dùng theo ngày** (rê chuột xem chi tiết) | Báo cáo | S7 | Đủ (rê chuột: Chưa) | [ ] |
 | W41 | Vòng **Theo nhóm ứng dụng** | Báo cáo | S7 | Đủ | [ ] |
 | W42 | **Ứng dụng dùng nhiều nhất**, **Tên miền vào nhiều nhất**, danh sách yêu cầu xin thêm giờ | Báo cáo | S7 | Đủ | [ ] |
@@ -239,13 +243,13 @@ Tích vào cột **Đã quay** khi video có cảnh tương ứng. Cột **Đã 
 | W45 | Mục lục, bảng **Dữ liệu thu thập**, **Dữ liệu không thu thập** | `/phu-huynh/chinh-sach` | S10 | Đủ | [ ] |
 | W46 | **Lưu trữ và bảo mật** (HTTPS, 90 ngày), **Quyền của trẻ**, **Thu hồi và gỡ app** | Chính sách | S10 | Đủ | [ ] |
 | W47 | **Thiết bị của Bé An** với nút **Thu hồi đồng thuận** và **Gỡ thiết bị** | Chính sách | S10 | Mở (chưa bấm) | [ ] |
-| W48 | **Lịch sử đồng thuận** của hai bên (bản 1.0) | Chính sách | S10 | Đủ | [ ] |
+| W48 | **Lịch sử đồng thuận** của hai bên (bản 1.2) | Chính sách | S10 | Đủ | [ ] |
 
 ### Máy của trẻ và công cụ trình bày
 
 | ID | Tính năng | Ở đâu | Cảnh | Đã thử | Đã quay |
 |---|---|---|---|---|---|
-| W49 | Ghép nối phía trẻ: nhập mã 6 ô, đọc đồng thuận, **Mình đồng ý** hoặc **Không đồng ý** | `/may-tre/ghep-noi` | S3 | Đủ (Không đồng ý: Chưa) | [ ] |
+| W49 | Ghép nối phía trẻ: nhập mã 8 ô, đọc đồng thuận, **Mình đồng ý** hoặc **Không đồng ý** | `/may-tre/ghep-noi` | S3 | Đủ (Không đồng ý: Chưa) | [ ] |
 | W50 | Khay hệ thống: đồng hồ **Còn lại hôm nay**, bốn nhóm, "Sắp tới: giờ ngủ" | `/may-tre` | S8 | Đủ | [ ] |
 | W51 | **Xin thêm giờ** (15 phút, 30 phút, 1 giờ, Khác; lý do; lời nhắn), **Hủy yêu cầu** | Máy trẻ | S8 | Đủ (Hủy, Khác: Chưa) | [ ] |
 | W52 | Nhận kết quả: "Bố mẹ cho thêm 15 phút"; trường hợp bị từ chối kèm lời nhắn | Máy trẻ | S8 | Đủ (từ chối: Chưa) | [ ] |
@@ -261,6 +265,8 @@ Tích vào cột **Đã quay** khi video có cảnh tương ứng. Cột **Đã 
 | W62 | **Công cụ demo**: Cộng 15 phút, Dùng hết quota, Nhảy giờ, Mở Trò chơi A, Vào trang bị chặn, Cho máy trẻ ngoại tuyến, Đặt lại dữ liệu mẫu | Máy trẻ | S8 | Đủ (Cộng 15 phút, Ngoại tuyến: Chưa) | [ ] |
 | W63 | Hai chế độ chạy: bản bấm thử (dữ liệu mẫu) và nối máy chủ thật (`npm run dev:api`) | cả hai | S11 | Mở (bản bấm thử đủ; máy chủ thật: Chưa trong đợt này) | [ ] |
 | W64 | Đồng bộ hai tab: đổi bên này, bên kia tự cập nhật | cả hai | S3, S8 | Đủ | [ ] |
+
+> Danh sách 64 mục lập ngày 17/11/2026, trước khi có: nhiệm vụ, khóa ngay, tạm nghỉ, ngân sách theo nhóm, ma trận tuần, nhóm tên miền, đường dẫn, CSV và PDF, xác thực hai bước, gỡ bằng mật khẩu. Các mục đó nằm ở `07-kich-ban-youtube.md`.
 
 ## 5. Những lỗi dễ gặp khi quay (đã gặp khi mình thử)
 
@@ -289,7 +295,7 @@ Không cắt S1, S3, S4, S5, S7, S8, S9: đó là phần chứng minh đồng th
 | Không nói | Vì sao |
 |---|---|
 | "Agent khóa được máy" hoặc "chặn được ứng dụng" khi chưa quay cảnh thật | Mã có chặn thật (`run --enforce`) nhưng cảnh khóa và chặn ở tab "máy trẻ" của web là **mô phỏng**. Chỉ nói "agent thật khóa và chặn" nếu video có cảnh quay agent thật làm việc đó |
-| "DNS proxy chặn trên máy thật", "SafeSearch" khi chưa quay cảnh thật | DNS proxy có trong mã và đã đo độ trễ trên cổng cao; chạy ở cổng 53 chỉ được nói sau khi thành viên A kiểm xong. Chặn website ở tab web là mô phỏng |
+| "DNS proxy chặn trên máy thật", "SafeSearch" mà không nói nguồn | **Nói được** vì đã thử thật từ 23 đến 30/11/2026 (`ket-qua-chan-dns.md`); nếu không quay cảnh thật thì nói rõ là kết quả đã đo. Chặn website ở tab web là mô phỏng |
 | "Chạy được trên điện thoại" | **Nói được** (từ 22/11/2026 dashboard dùng được ở 390 px), nhưng chỉ khi video có cảnh thu nhỏ cửa sổ hoặc dùng chế độ thiết bị của Chrome |
 | "Đăng nhập Google thật", "gửi SMS thật" | Cả hai đang giả lập |
 | Con số độ trễ, CPU, RAM, sai số đếm giờ | Chỉ nói số **đã đo thật** trong báo cáo kỹ thuật mạng (agent rảnh 0,05% một lõi và 39 MB RAM; chính sách tới máy trẻ 0,375 giây khi có chuông; DNS qua proxy thật thêm khoảng 1,5 ms ở p50; đo trên một máy; sai số đếm giờ +0,2 giây trong một giờ đo thật ngày 26/11/2026, một lần, so với đồng hồ máy). Nói kèm "một lần đo", không nói "đã bấm tay" |
@@ -298,7 +304,7 @@ Không cắt S1, S3, S4, S5, S7, S8, S9: đó là phần chứng minh đồng th
 ## 8. Phụ đề, xuất file và kiểm tra cuối
 
 - **Phụ đề tiếng Việt** (đề: "phụ đề hoặc thuyết minh"): viết bằng đúng lời thuyết minh ở mục 3; đặt mỗi dòng 1 đến 2 câu, không quá 42 ký tự mỗi dòng; xuất `.srt` hoặc nhúng cứng vào hình.
-- **Xuất file:** MP4, H.264, 1920×1080, 30 khung hình mỗi giây, âm thanh AAC; đặt tên `video.mp4` trong thư mục `demo/`.
+- **Xuất file:** MP4, H.264, 1920×1080, 30 khung hình mỗi giây, âm thanh AAC; tải lên YouTube ở chế độ **Không công khai** hoặc **Công khai** (không chọn Riêng tư), mở thử link bằng cửa sổ ẩn danh, rồi dán vào bìa báo cáo.
 - **Kiểm tra cuối** (tích khi xong):
   - [ ] Độ dài từ 5:00 đến 7:00.
   - [ ] Cả 64 mục ở mục 4 đều có cảnh, hoặc được nói rõ là "xem tài liệu".

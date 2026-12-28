@@ -154,8 +154,9 @@ def test_the_web_consent_text_says_exactly_what_the_agent_shows():
 
     from ogk_server import content
 
-    web = Path(__file__).resolve().parents[2] / "web" / "src" / "content" / "policy.ts"
-    if not web.exists():
+    root = Path(__file__).resolve().parents[2]
+    web = next((f for name in ("web", "dashboard") if (f := root / name / "src" / "content" / "policy.ts").exists()), root / "web")  # bản nộp đổi web thành dashboard
+    if not web.is_file():
         import pytest
 
         pytest.skip("Không có mã web cạnh máy chủ.")
