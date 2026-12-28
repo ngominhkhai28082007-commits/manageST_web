@@ -165,7 +165,6 @@ alembic current           # đang ở bản nào
 
 ## Chưa làm (ghi rõ để khỏi hiểu nhầm)
 
-- **OGK-Agent** (dịch vụ Windows, Tray UI, DNS proxy) chưa có; máy chủ đã sẵn API cho nó.
-- Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật.
-- Đăng nhập Google chưa kiểm tra `id_token` do Google ký; gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
+- Giao diện web đã nối được vào máy chủ (`npm run dev:api`), nhưng tab máy trẻ trong web chỉ **mô phỏng** agent (heartbeat, nhận lệnh, báo số phút); không chặn gì thật. Chặn thật là việc của OGK-Agent (`agent/README.md`).
+- Đăng nhập Google chưa kiểm tra `id_token` do Google ký nên chỉ dùng được khi bật `OGK_DEV_MODE` (chạy thật trả 403); gửi SMS mã xác minh chưa có (chế độ phát triển trả mã trực tiếp).
 - Giới hạn tần suất nằm trong bộ nhớ nên chỉ đúng khi chạy một tiến trình.

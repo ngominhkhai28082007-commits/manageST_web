@@ -22,10 +22,10 @@ App dựa trên sự đồng thuận của hai bên, không chạy ngầm:
 | OGK-Agent, **Windows Service** (`install-service`): dịch vụ `GioXanhAgent` chạy dưới SYSTEM, tự khởi động lại sau 5 giây, thư mục dữ liệu có ACL | `agent/` | Đã cài và thử trên máy thật (tài khoản trẻ là người dùng tiêu chuẩn) |
 | OGK-Agent, **DNS proxy** `127.0.0.1:53` và `[::1]:53`: chặn tên miền, trỏ DNS card mạng về proxy, tường lửa chặn DNS và DoH đi vòng, tự hồi phục khi ổ cắm UDP hỏng | `agent/` | Đã thử: kết quả và giới hạn ở [docs/ky-thuat-mang/ket-qua-chan-dns.md](docs/ky-thuat-mang/ket-qua-chan-dns.md) |
 
-Còn lại của phần mạng (xem [docs/phan-cong/A-cai-dat-va-mang.md](docs/phan-cong/A-cai-dat-va-mang.md)): thử SafeSearch trên trình duyệt, thử ghi hoặc xóa trong thư mục dữ liệu bằng tài khoản trẻ, đo thời gian dịch vụ tự sống lại, đo sai số đếm giờ, ghi giới hạn khi dùng VPN, khởi động USB và Safe Mode, và kiểm lại `uninstall-service`.
+Còn lại của phần mạng (xem [docs/phan-cong/A-cai-dat-va-mang.md](docs/phan-cong/A-cai-dat-va-mang.md)): thử khóa máy khi hết quota và tới giờ ngủ trên máy trẻ, khởi động từ USB, gỡ bằng mật khẩu phụ huynh trên máy đã cài dịch vụ, và kiểm `uninstall-service` xong thì DNS cùng tường lửa về như cũ. Kết quả đo trên hai máy thật (30/11/2026) ở [docs/ra-soat/06-kiem-thu-hai-may.md](docs/ra-soat/06-kiem-thu-hai-may.md).
 
 Những chỗ đang làm giả hoặc chưa làm: mã OTP quên mật khẩu hiện ra ngay trong phản hồi khi bật `OGK_DEV_MODE` (chưa nối cổng SMS thật);
-đăng nhập Google chưa kiểm tra `id_token`. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
+đăng nhập Google là giả lập (chưa kiểm tra `id_token`) nên máy chủ chỉ cho dùng khi bật `OGK_DEV_MODE`, chạy thật thì từ chối. Chi tiết ở `docs/bao-cao-web.md`, mục 12.
 
 ## Chạy thử nhanh (không cần máy chủ)
 
@@ -81,11 +81,11 @@ Mở http://localhost:5173 (đúng là `localhost`, vì máy chủ chỉ cho ph�
 ## Kiểm thử
 
 ```bash
-cd web && npm test          # 226 test giao diện và logic
+cd web && npm test          # 229 test giao diện và logic
 cd web && npm run lint      # oxlint
 cd web && npm run build     # kiểm tra kiểu (tsc) rồi đóng gói
-cd server && .venv/Scripts/python.exe -m pytest     # 218 test máy chủ
-cd agent && .venv/Scripts/python.exe -m pytest      # 418 test agent, có 23 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
+cd server && .venv/Scripts/python.exe -m pytest     # 227 test máy chủ
+cd agent && .venv/Scripts/python.exe -m pytest      # 438 test agent, có 25 kịch bản e2e với máy chủ thật (cách cài và chạy: agent/README.md)
 ```
 
 Ảnh chụp và nhật ký chạy test để nộp kèm: [docs/ket-qua-test/](docs/ket-qua-test/README.md) (trong bản nộp là thư mục `tests/`).

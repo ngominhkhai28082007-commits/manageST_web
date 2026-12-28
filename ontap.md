@@ -269,7 +269,7 @@ Nhóm đã sửa bằng 2 cách (`dns_proxy.py`):
 | Trung bình | Thu thập gì, giữ bao lâu, luật nào liên quan? | Chỉ tên tiến trình và tên miền (không phím, ảnh màn hình, camera/micro, URL đầy đủ của HTTPS). Tự xóa sau 90 ngày, có nút "Xóa toàn bộ dữ liệu". Nghị định 13/2023 về dữ liệu cá nhân của trẻ em. |
 | Trung bình | So sánh `hosts` / DNS proxy / HTTP proxy / WFP, vì sao chọn DNS proxy? | Câu 47 trong `05-van-dap.md`: DNS proxy bao phủ mọi ứng dụng mà không cần cấu hình từng trình duyệt và không giải mã HTTPS. |
 | Trung bình | Em có hiểu mã không, AI viết bao nhiêu? | Câu 89 trong `05-van-dap.md` và `docs/AI_USAGE.md`. Chuẩn bị chỉ được **file và tên hàm** khi thầy hỏi về mã. |
-| Thấp | Có bao nhiêu test? | **862** (web 226, máy chủ 218, agent 418). |
+| Thấp | Có bao nhiêu test? | **894** (web 229, máy chủ 227, agent 438, trong đó 25 kịch bản e2e). |
 
 ### 6.2. Số liệu đo cần nhớ
 
