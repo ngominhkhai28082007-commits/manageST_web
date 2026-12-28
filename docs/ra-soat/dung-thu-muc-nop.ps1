@@ -2,7 +2,7 @@
 # Cách chạy (từ gốc kho):
 #   powershell -ExecutionPolicy Bypass -File docs\ra-soat\dung-thu-muc-nop.ps1
 #   powershell -ExecutionPolicy Bypass -File docs\ra-soat\dung-thu-muc-nop.ps1 -Dst D:\Nop\GioXanh -Video D:\Quay\video.mp4 -Force
-# Kết quả: thư mục $Dst (agent, server, web = dashboard, docs, tests, demo, README.md) và tệp nén $Dst.zip.
+# Kết quả: thư mục $Dst (agent, server, dashboard, docs, tests, demo, README.md) và tệp nén $Dst.zip.
 # Cuối cùng script liệt kê những chỗ còn để trống, để nhóm điền trước khi nộp.
 param(
     [string]$Dst = 'D:\Nop\GioXanh',
@@ -27,6 +27,17 @@ git -C $repo archive --format=zip -o $zip HEAD
 Expand-Archive $zip $Dst
 Remove-Item $zip
 Remove-Item (Join-Path $Dst '.claude') -Recurse -Force -ErrorAction SilentlyContinue
+
+# 1b. Đề đặt tên thư mục giao diện là /dashboard: đổi tên web và sửa các đường dẫn trong tài liệu hướng dẫn chạy.
+Rename-Item (Join-Path $Dst 'web') 'dashboard'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+foreach ($md in 'README.md', 'dashboard\README.md', 'server\README.md', 'agent\README.md', 'docs\ket-qua-test\README.md') {
+    $f = Join-Path $Dst $md
+    $t = [IO.File]::ReadAllText($f, $utf8)
+    $t = $t -replace '\bcd web\b', 'cd dashboard' -replace '(?<=[`(/])web/', 'dashboard/'
+    $t = $t.Replace('Chính là `/dashboard` của đề. ', '')
+    [IO.File]::WriteAllText($f, $t, $utf8)
+}
 
 # 2. /tests: ảnh chụp và nhật ký chạy test (test thật nằm cạnh từng phần: web/src, server/tests, agent/tests).
 Copy-Item (Join-Path $Dst 'docs\ket-qua-test') (Join-Path $Dst 'tests') -Recurse
