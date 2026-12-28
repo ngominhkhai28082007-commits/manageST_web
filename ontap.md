@@ -1,4 +1,4 @@
-# Tài Liệu Ôn Tập Vấn Đáp — Hệ Thống Giờ Xanh (OpenGuard Kids)
+# Tài Liệu Ôn Tập Vấn Đáp — Hệ Thống Giờ Xanh
 
 > Tài liệu tổng hợp câu hỏi và đáp án chuẩn bị cho buổi vấn đáp của thầy, bám sát **mã nguồn thực tế** trong `web/`, `server/`, `agent/` và kết quả đo đạc thực tế tại `docs/ky-thuat-mang/ket-qua-chan-dns.md` (một máy, 23–27/11/2026) cùng `docs/ra-soat/06-kiem-thu-hai-may.md` (hai máy thật qua LAN, 30/11/2026).
 
