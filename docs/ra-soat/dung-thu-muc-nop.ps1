@@ -45,7 +45,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($Dst, $nen, [IO.Compression.CompressionLevel]::Optimal, $false)
 
 # 5. Liệt kê những chỗ còn trống.
-$mau = '\[(Họ và tên[^\]]*|Họ tên giảng viên|MSSV|Tên hoặc số nhóm|nhóm xác nhận|nhóm điền|email liên hệ[^\]]*|Thành viên \d|điền|thầy/cô …|Chèn logo[^\]]*)\]'
+$mau = '\[(Họ và tên[^\]]*|Họ tên giảng viên|MSSV|Tên hoặc số nhóm|nhóm xác nhận|nhóm điền|Dán link YouTube|email liên hệ[^\]]*|Thành viên \d|điền|thầy/cô …|Chèn logo[^\]]*)\]'
 $thieu = @()
 if (-not $coVideo) { $thieu += "demo\video.mp4: chưa có video (truyền -Video <đường dẫn> hoặc đặt ở $repo\demo\video.mp4)" }
 foreach ($md in 'docs\PRIVACY.md', 'docs\AI_USAGE.md') {
