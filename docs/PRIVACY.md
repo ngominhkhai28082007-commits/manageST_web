@@ -1,6 +1,6 @@
 # PRIVACY: dữ liệu nào, để làm gì, giữ bao lâu, ai xem được
 
-> Tài liệu dữ liệu của **Giờ Xanh** (OpenGuard Kids: OGK-Agent, OGK-Server và web). Soạn ngày 2026-11-17 từ mã trong kho
+> Tài liệu dữ liệu của **Giờ Xanh** (OGK-Agent, OGK-Server và web). Soạn ngày 2026-11-17 từ mã trong kho
 > (`server/ogk_server/models.py`, `schemas.py`, `agent/ogk_agent/store.py`, `web/src/content/policy.ts`).
 > Khớp với Chính sách **bản 1.2** (cập nhật 21/11/2026) mà app đang cho hai bên đọc.
 > **Nhóm đã đọc và duyệt ngày 27/11/2026.** Còn một chỗ nhóm phải điền: email liên hệ ở cuối mục 7. Chỗ nào lời công bố chưa khớp với mã thì ghi ở mục 6.

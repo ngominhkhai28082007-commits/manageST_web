@@ -1,4 +1,4 @@
-# Ôn vấn đáp — Giờ Xanh (OpenGuard Kids)
+# Ôn vấn đáp — Giờ Xanh
 
 > Soạn lại từ `ontap.md` thành các câu hỏi nhỏ, gom theo chủ đề. Thầy hỏi ngẫu nhiên nên **ai cũng phải trả lời được mọi câu**.
 > Cách ôn: che phần **Đáp**, tự trả lời thành tiếng, rồi mới đọc đáp án.
